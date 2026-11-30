@@ -432,6 +432,15 @@ try
     {
         FechaPago = sctrToday, ReferenciaPago = "PAGO-AFP", ObservacionPago = "Pago del mes", AdjuntosPago = pensionDocs
     };
+    await ExpectFailure(() => payroll.SaveObligationAsync(actor, paidObligation, default),
+        "aportes individuales", "Pensiones no confirma un pago sin desglose guardado");
+    await payroll.SavePensionPlanAsync(actor, personalMonth,
+        [new(obligationId, Convert.ToHexString(savedObligation.VersionFila), "AFP", "Prima AFP",
+            150m, savedObligation.Vencimiento, [new("00001234", 150m)])], default);
+    paidObligation = paidObligation with
+    {
+        VersionFila = (await payroll.ObligationsAsync(actor, personalMonth, default)).Obligaciones.Single(row => row.ObligacionId == obligationId).VersionFila
+    };
     await payroll.SaveObligationAsync(actor, paidObligation, default);
     await ExpectFailure(() => payroll.SaveObligationAsync(actor, paidObligation, default),
         "cambio", "Una versión anterior no sobrescribe el pago de la obligación");
@@ -439,6 +448,8 @@ try
     Check(obligations.Obligaciones.Single(item => item.ObligacionId == obligationId) is
         { Estado: "PAGADA", ReferenciaPago: "PAGO-AFP" }, "La obligación pagada conserva fecha y referencia");
     var paidForScheduling = obligations.Obligaciones.Single(item => item.ObligacionId == obligationId);
+    Check(paidForScheduling.AportesCuadrados() && paidForScheduling.Aportes?.Single().Estimado == 150m,
+        "El desglose pagado conserva el aporte guardado y coincide con el total");
     Check(paidForScheduling.ObservacionPago == "Pago del mes" && paidForScheduling.AdjuntosPago?.SequenceEqual(pensionDocs) == true,
         "Pensiones conserva la observación y los dos documentos de una confirmación");
     await ExpectFailure(() => payroll.SaveObligationAsync(actor, paidForScheduling with

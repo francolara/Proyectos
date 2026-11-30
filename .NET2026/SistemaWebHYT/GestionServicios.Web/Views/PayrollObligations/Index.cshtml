@@ -3,6 +3,7 @@
 @* Firma: FRANCO LARA - 10/11/2026 | Listado independiente con acceso a ficha y tasas previsionales. Muestra la programación y confirma pagos desde la fila. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Alinea y uniforma las acciones de edición y confirmación de pago por fila y agrega la impresión del mes consultado. *@
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación mensual con correlativo, aportes editables por trabajador, total por entidad y confirmación desde el encabezado. Unifica el orden de la confirmación de pago. *@
+@* Firma: FRANCO LARA - 30/11/2026 | Muestra únicamente aportes conciliados en períodos pagados. *@
 @{
     ViewData["Title"] = "Pensiones";
     ViewData["Wide"] = true;
@@ -18,7 +19,7 @@
         var current = Model.Estimates.FirstOrDefault(item => item.Regimen == line.Tipo &&
             string.Equals(item.Entidad, line.Entidad, StringComparison.OrdinalIgnoreCase))?.Trabajadores ?? [];
         var saved = line.Saved?.Aportes;
-        return line.Saved?.FechaPago is not null ? saved ?? current :
+        return line.Saved?.FechaPago is not null ? (line.Saved.AportesCuadrados() ? saved! : []) :
             current.Length == 0 ? saved ?? [] : current.Select(worker => worker with
             {
                 Estimado = saved?.FirstOrDefault(item => item.Documento == worker.Documento)?.Estimado ?? worker.Estimado
@@ -215,6 +216,10 @@
     {
         var line = rows[index];
         var workers = details[index];
+        if (line.Saved?.FechaPago is not null && workers.Length == 0)
+        {
+            <p><strong>@line.Entidad</strong> · Pago registrado sin detalle verificable por trabajador.</p>
+        }
         if (workers.Length == 0) { continue; }
         var editable = Model.CanEdit && line.Saved?.FechaPago is null && Model.Estimates.Any(item => item.Regimen == line.Tipo &&
             string.Equals(item.Entidad, line.Entidad, StringComparison.OrdinalIgnoreCase));
@@ -222,7 +227,7 @@
             <summary>@line.Entidad · @workers.Length trabajadores</summary>
             <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Trabajadores de @line.Entidad">
                 <table class="hyt-table hyt-pay-plan-table">
-                    <thead><tr><th scope="col">Documento</th><th scope="col">Trabajador</th>@if (Model.CanEdit) { <th scope="col">Sueldo mensual</th><th scope="col">Aporte estimado</th> }</tr></thead>
+                    <thead><tr><th scope="col">Documento</th><th scope="col">Trabajador</th>@if (Model.CanEdit) { <th scope="col">Sueldo mensual</th><th scope="col">@(line.Saved?.FechaPago is not null ? "Aporte pagado" : "Aporte estimado")</th> }</tr></thead>
                     <tbody>
                     @for (var workerIndex = 0; workerIndex < workers.Length; workerIndex++)
                     {

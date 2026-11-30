@@ -4,7 +4,10 @@ namespace GestionServicios.Application.Payroll;
 
 public sealed record PayrollObligation(long ObligacionId, string Tipo, string Entidad, DateOnly Mes,
     decimal Importe, DateOnly Vencimiento, DateOnly? FechaPago, string? ReferenciaPago, byte[] VersionFila, string Estado,
-    string? ObservacionPago = null, DocumentAttachment[]? AdjuntosPago = null, PensionEstimateWorker[]? Aportes = null);
+    string? ObservacionPago = null, DocumentAttachment[]? AdjuntosPago = null, PensionEstimateWorker[]? Aportes = null)
+{
+    public bool AportesCuadrados() => Aportes is { Length: > 0 } && Aportes.Sum(row => row.Estimado) == Importe;
+}
 public sealed record SctrPolicy(long PolizaId, string Aseguradora, string NumeroPoliza, string Cobertura,
     DateOnly VigenciaDesde, DateOnly VigenciaHasta, byte[] VersionFila, string Estado, SctrWorker[]? Trabajadores = null,
     long? ArchivoId = null, string? NombreAdjunto = null);

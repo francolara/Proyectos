@@ -9,6 +9,7 @@
 -- Description:   Exige alta pendiente y conserva pagos anteriores al editar la programacion.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Asigna un registro mensual, confirma con evidencia y protege pagos cerrados y el total calculado.
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Exige aportes individuales conciliados antes de confirmar el pago.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ObligacionPersonalHYT_Guardar
@@ -101,7 +102,20 @@ BEGIN
                     AND obligacion.Aportes IS NOT NULL AND (@FechaPago IS NULL OR @Importe<>obligacion.Importe))
                 THROW 51000,N'El importe se calcula desde los aportes de la planificacion.',1;
             IF @FechaPago IS NOT NULL
+            BEGIN
+                IF EXISTS (
+                    SELECT 1
+                    FROM dbo.ObligacionPersonalHYT AS obligacion WITH (UPDLOCK, HOLDLOCK)
+                    OUTER APPLY (
+                        SELECT SUM(aporte.Estimado) AS Total
+                        FROM OPENJSON(obligacion.Aportes) WITH (Estimado DECIMAL(20,4)) AS aporte
+                    ) AS detalle
+                    WHERE obligacion.ObligacionId = @ObligacionId AND obligacion.VersionFila = @VersionFila
+                        AND (detalle.Total IS NULL OR detalle.Total <> @Importe OR obligacion.Importe <> @Importe
+                            OR obligacion.Tipo <> @Tipo OR obligacion.Entidad <> @Entidad OR obligacion.Mes <> @Mes))
+                    THROW 51000, N'Guarde los aportes individuales y verifique que coincidan con el total antes de confirmar.', 1;
                 SET @Accion = N'CONFIRMAR_PAGO';
+            END;
 
             UPDATE dbo.ObligacionPersonalHYT
             SET Tipo = @Tipo, Entidad = @Entidad, Mes = @Mes, Importe = @Importe, Vencimiento = @Vencimiento,

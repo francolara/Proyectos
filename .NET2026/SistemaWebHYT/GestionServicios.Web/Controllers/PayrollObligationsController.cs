@@ -184,18 +184,20 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
                     ListingReport.Filter("N.º de planificación", data.PlanId?.ToString("D6") ?? "Sin guardar"),
                     ListingReport.Filter("Régimen", string.IsNullOrEmpty(regime) ? "AFP y ONP" : regime),
                     ListingReport.Filter("Administradora", string.IsNullOrEmpty(entity) ? "Todas" : entity)], rows.Length,
-                new(null, ["Tipo", "Entidad", "Vencimiento", "Importe (PEN)", "Estado", "Fecha de pago", "Referencia de pago", "Observación"],
+                new(null, ["Tipo", "Entidad", "Vencimiento", "Importe (PEN)", "Estado", "Fecha de pago", "Referencia de pago", "Observación", "Detalle del pago"],
                     rows.Select(row => new[] { row.Tipo, row.Entidad, ListingReport.Date(row.Vencimiento), ListingReport.Money(row.Importe),
-                        row.Estado.Replace('_', ' '), ListingReport.Date(row.FechaPago), row.ReferenciaPago ?? "", row.ObservacionPago ?? "" })),
+                        row.Estado.Replace('_', ' '), ListingReport.Date(row.FechaPago), row.ReferenciaPago ?? "", row.ObservacionPago ?? "",
+                        row.FechaPago is null ? "—" : row.AportesCuadrados() ? "Guardado" : "Sin detalle verificable" })),
                 new("Totales", ["Moneda", "Pendiente", "Pagado", "Total"],
                     new[] { new[] { "PEN", ListingReport.Money(rows.Where(row => row.FechaPago is null).Sum(row => row.Importe)),
                         ListingReport.Money(rows.Where(row => row.FechaPago is not null).Sum(row => row.Importe)),
                         ListingReport.Money(rows.Sum(row => row.Importe)) } }),
-                new("Trabajadores en el estimado", CanEdit
-                        ? ["Régimen", "Entidad", "Documento", "Trabajador", "Base (PEN)", "Estimado (PEN)"]
+                new("Detalle por trabajador", CanEdit
+                        ? ["Régimen", "Entidad", "Documento", "Trabajador", "Base (PEN)", "Aporte (PEN)"]
                         : ["Régimen", "Entidad", "Documento", "Trabajador"],
-                    rows.SelectMany(item => (item.Aportes ?? filteredEstimates.FirstOrDefault(estimate =>
-                        estimate.Regimen == item.Tipo && string.Equals(estimate.Entidad, item.Entidad, StringComparison.OrdinalIgnoreCase))?.Trabajadores ?? [])
+                    rows.SelectMany(item => (item.FechaPago is not null ? (item.AportesCuadrados() ? item.Aportes! : []) :
+                        item.Aportes ?? filteredEstimates.FirstOrDefault(estimate => estimate.Regimen == item.Tipo &&
+                            string.Equals(estimate.Entidad, item.Entidad, StringComparison.OrdinalIgnoreCase))?.Trabajadores ?? [])
                         .Select(worker => new[]
                     { item.Tipo, item.Entidad, worker.Documento, worker.Nombre, ListingReport.Money(worker.SueldoMensual),
                         ListingReport.Money(worker.Estimado) }.Take(CanEdit ? 6 : 4).ToArray())))));
@@ -292,6 +294,8 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
 
         try
         {
+            if (!obligation.AportesCuadrados())
+                return PaymentResult(month, regime, entity, "Guarda los aportes de los trabajadores y verifica el total antes de confirmar.", true);
             var kind = new DocumentKind("pago-pensiones", "PAGOPENSIONES", "Pago de pensiones", "OBLIGACIONES");
             var folder = DocumentUploadRules.Folder(kind.Code, id.ToString(CultureInfo.InvariantCulture));
             var evidence = await PayPlanningController.SavePaymentEvidenceAsync(input, kind, folder, files, ct);

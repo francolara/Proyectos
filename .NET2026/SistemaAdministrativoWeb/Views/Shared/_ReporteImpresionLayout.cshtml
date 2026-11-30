@@ -1,10 +1,18 @@
 @* Firma: FRANCO LARA - 18/11/2026 | Define la pestaña común de impresión y CSV de los reportes HTML. *@
+@* Firma: FRANCO LARA - 30/11/2026 | Usa la empresa seleccionada en el título de impresión. *@
+@using SistemaAdministrativoWeb.Infrastructure.Empresas
+@inject ICurrentCompanyAccessor CurrentCompanyAccessor
+@{
+    var reportTitle = ViewData["Title"]?.ToString() ?? "Reporte";
+    var companyName = CurrentCompanyAccessor.EmpresaNombre?.Trim();
+    var printTitle = string.IsNullOrWhiteSpace(companyName) ? reportTitle : $"{reportTitle} - {companyName}";
+}
 <!doctype html>
 <html lang="es">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@ViewData["Title"] - Fralse Cont</title>
+    <title>@printTitle</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/balance-comprobacion.css" asp-append-version="true" />
     <script src="~/js/balance-comprobacion.js" asp-append-version="true" defer></script>
