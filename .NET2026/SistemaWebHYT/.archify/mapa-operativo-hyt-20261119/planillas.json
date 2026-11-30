@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Obligaciones",
+    "title": "Planillas y logística",
     "locale": "es",
     "output": "GestionServicios.Web/OperationalMaps/planillas.html",
     "quality_profile": "showcase",
@@ -19,7 +19,7 @@
       "sublabel": "Catálogos de planilla",
       "pos": [
         26,
-        58
+        160
       ],
       "size": [
         155,
@@ -33,7 +33,7 @@
       "sublabel": "Ficha y vínculo laboral",
       "pos": [
         268,
-        58
+        160
       ],
       "size": [
         188,
@@ -58,24 +58,24 @@
       "id": "pago",
       "type": "cloud",
       "label": "Confirmación de pago",
-      "sublabel": "Movimientos del período",
+      "sublabel": "Fecha, operación y sustentos",
       "pos": [
-        752,
-        58
+        772,
+        160
       ],
       "size": [
         188,
-        72
+        88
       ]
     },
     {
       "id": "reportes",
       "type": "messagebus",
-      "label": "Reportes de planillas",
-      "sublabel": "Personal, AFP/ONP y proveedores",
+      "label": "Reportes de Planillas",
+      "sublabel": "Períodos, pagos y adjuntos",
       "pos": [
-        994,
-        58
+        1020,
+        160
       ],
       "size": [
         188,
@@ -88,8 +88,8 @@
       "label": "Asistencia y extras",
       "sublabel": "Tiempo extra aprobado",
       "pos": [
-        268,
-        206
+        26,
+        254
       ],
       "size": [
         188,
@@ -102,7 +102,7 @@
       "label": "Vacaciones del personal",
       "sublabel": "Días reconocidos y salidas",
       "pos": [
-        510,
+        268,
         354
       ],
       "size": [
@@ -112,12 +112,12 @@
     },
     {
       "id": "obligaciones",
-      "type": "cloud",
-      "label": "Obligaciones",
-      "sublabel": "AFP y ONP",
+      "type": "backend",
+      "label": "Pensiones",
+      "sublabel": "Mensual · AFP y ONP",
       "pos": [
-        752,
-        206
+        510,
+        349
       ],
       "size": [
         188,
@@ -131,7 +131,7 @@
       "sublabel": "Pólizas y cobertura",
       "pos": [
         268,
-        354
+        254
       ],
       "size": [
         188,
@@ -144,7 +144,7 @@
       "sublabel": "Historial del trabajador",
       "pos": [
         26,
-        206
+        58
       ],
       "type": "backend",
       "size": [
@@ -157,8 +157,8 @@
       "label": "Exportar Telecrédito",
       "sublabel": "Archivo de abonos BCP",
       "pos": [
-        510,
-        206
+        772,
+        34
       ],
       "type": "cloud",
       "size": [
@@ -225,8 +225,8 @@
     {
       "id": "reportes-proveedores",
       "type": "messagebus",
-      "label": "Reporte de proveedores",
-      "sublabel": "Consulta de pagos",
+      "label": "Reporte de Logística",
+      "sublabel": "Pagos y detracciones",
       "pos": [
         1036,
         500
@@ -256,8 +256,36 @@
       "label": "Configuración HYT",
       "sublabel": "Cuenta de cargo de Telecrédito",
       "pos": [
-        752,
-        354
+        1020,
+        34
+      ],
+      "size": [
+        188,
+        72
+      ]
+    },
+    {
+      "id": "gratificaciones",
+      "type": "backend",
+      "label": "Gratificaciones",
+      "sublabel": "Planificación semestral",
+      "pos": [
+        510,
+        155
+      ],
+      "size": [
+        188,
+        72
+      ]
+    },
+    {
+      "id": "cts",
+      "type": "backend",
+      "label": "CTS",
+      "sublabel": "Planificación semestral",
+      "pos": [
+        510,
+        252
       ],
       "size": [
         188,
@@ -292,47 +320,14 @@
       "label": "registra"
     },
     {
-      "from": "trabajadores",
-      "to": "vacaciones",
-      "label": "gestiona vacaciones",
-      "fromSide": "bottom",
-      "toSide": "left",
-      "via": [
-        [
-          362,
-          164
-        ],
-        [
-          480,
-          164
-        ],
-        [
-          480,
-          390
-        ]
-      ]
-    },
-    {
       "from": "asistencia",
       "to": "sctr",
       "label": "cobertura"
     },
     {
-      "from": "obligaciones",
-      "to": "reportes",
-      "label": "aportes"
-    },
-    {
       "from": "trabajadores",
       "to": "ceses",
       "label": "cese o retorno"
-    },
-    {
-      "from": "plan",
-      "to": "telecredito",
-      "label": "exporta TXT",
-      "fromSide": "bottom",
-      "toSide": "top"
     },
     {
       "from": "proveedor",
@@ -365,25 +360,41 @@
       "label": "cuenta BCP"
     },
     {
-      "from": "reportes-proveedores",
-      "to": "reportes",
-      "label": "solo reportes",
-      "fromSide": "right",
-      "toSide": "right",
-      "via": [
-        [
-          1228,
-          536
-        ],
-        [
-          1228,
-          94
-        ]
-      ],
-      "labelAt": [
-        1161,
-        317
-      ]
+      "from": "trabajadores",
+      "to": "vacaciones"
+    },
+    {
+      "from": "trabajadores",
+      "to": "gratificaciones"
+    },
+    {
+      "from": "trabajadores",
+      "to": "cts"
+    },
+    {
+      "from": "trabajadores",
+      "to": "obligaciones"
+    },
+    {
+      "from": "gratificaciones",
+      "to": "pago"
+    },
+    {
+      "from": "cts",
+      "to": "pago"
+    },
+    {
+      "from": "obligaciones",
+      "to": "pago"
+    },
+    {
+      "from": "plan",
+      "to": "telecredito"
+    },
+    {
+      "from": "detracciones",
+      "to": "reportes-proveedores",
+      "label": "consulta"
     }
   ]
 }

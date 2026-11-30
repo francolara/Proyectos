@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Guarda importes de CTS y Gratificaciones; la cuenta CTS se administra en el maestro y el correlativo se asigna por serie.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -25,16 +26,20 @@ BEGIN
         IF dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PERSONAL.EDITAR') = 0
             THROW 51000, N'No tiene permiso para guardar la planificacion.', 1;
 
-        IF @Frecuencia IS NULL OR @Frecuencia NOT IN ('SEMANAL', 'QUINCENAL', 'MENSUAL')
+        IF @Frecuencia IS NULL OR @Frecuencia NOT IN ('SEMANAL', 'QUINCENAL', 'MENSUAL', 'CTS', 'GRATIF')
            OR @Desde IS NULL OR @Desde > '99991224'
            OR (@Frecuencia = 'SEMANAL' AND DATEDIFF(DAY, '19000101', @Desde) % 7 <> 0)
            OR (@Frecuencia = 'QUINCENAL' AND DAY(@Desde) NOT IN (1,16))
            OR (@Frecuencia = 'MENSUAL' AND DAY(@Desde) <> 1)
+           OR (@Frecuencia = 'CTS' AND (DAY(@Desde) <> 1 OR MONTH(@Desde) NOT IN (5,11) OR @Desde >= '99991101'))
+           OR (@Frecuencia = 'GRATIF' AND (DAY(@Desde) <> 1 OR MONTH(@Desde) NOT IN (1,7)))
             THROW 51000, N'Seleccione el inicio valido del periodo.', 1;
 
         DECLARE @Hasta DATE = CASE WHEN @Frecuencia = 'SEMANAL' THEN DATEADD(DAY, 6, @Desde)
             WHEN @Frecuencia = 'QUINCENAL' AND DAY(@Desde) = 1 THEN DATEADD(DAY, 14, @Desde)
+            WHEN @Frecuencia IN ('CTS','GRATIF') THEN EOMONTH(@Desde, 5)
             ELSE EOMONTH(@Desde) END;
+        DECLARE @Beneficio BIT = CASE WHEN @Frecuencia IN ('CTS','GRATIF') THEN 1 ELSE 0 END;
 
         IF COALESCE(ISJSON(@Filas, ARRAY), 0) <> 1
             THROW 51000, N'La planificacion no es valida.', 1;
@@ -48,6 +53,11 @@ BEGIN
             ImporteExtra DECIMAL(20,4), Descuento DECIMAL(20,4), Ajustes NVARCHAR(MAX) AS JSON, Incluido BIT) AS fila;
         IF EXISTS (SELECT 1 FROM @Datos AS fila WHERE fila.Ajustes IS NOT NULL AND ISJSON(fila.Ajustes, ARRAY) <> 1)
             THROW 51000, N'Los ajustes del periodo no son validos.', 1;
+
+        IF @Beneficio=1 AND EXISTS (SELECT 1 FROM @Datos AS fila
+            WHERE fila.MinutosExtra<>0 OR fila.ImporteExtra<>0 OR fila.Descuento<>0
+                OR EXISTS (SELECT 1 FROM OPENJSON(fila.Ajustes)))
+            THROW 51000, N'Ingrese el importe final del beneficio por trabajador.', 1;
 
         DECLARE @Ajustes TABLE (Orden INT IDENTITY(1,1), TrabajadorId BIGINT, Tipo VARCHAR(10), Fecha DATE, Presupuesto NVARCHAR(40),
             Concepto NVARCHAR(300), Horas INT, Importe DECIMAL(20,4), ConceptoId BIGINT, Porcentaje DECIMAL(7,4), BasePorcentaje DECIMAL(18,2));
@@ -109,6 +119,12 @@ BEGIN
             THROW 51000, N'Revise los importes y minutos de la planificacion.', 1;
 
         BEGIN TRANSACTION;
+        DECLARE @Serie VARCHAR(10) = CASE WHEN @Frecuencia IN ('CTS','GRATIF') THEN @Frecuencia ELSE 'PLANILLA' END;
+        DECLARE @Recurso NVARCHAR(255) = CONCAT(N'HYT:PlanPago:Correlativo:', @Serie);
+        DECLARE @Bloqueo INT;
+        EXEC @Bloqueo=sys.sp_getapplock @Resource=@Recurso,@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000;
+        IF @Bloqueo<0
+            THROW 51000,N'No se pudo reservar el correlativo de la planificacion. Reintente.',1;
         DECLARE @PlanId BIGINT, @Actual BINARY(8), @FechaPago DATE;
         SELECT @PlanId = periodo.PlanId, @Actual = periodo.VersionFila, @FechaPago = periodo.FechaPago
         FROM dbo.PlanPagoHYT AS periodo WITH (UPDLOCK, HOLDLOCK)
@@ -138,13 +154,27 @@ BEGIN
             SELECT 1 FROM @Datos AS fila
             LEFT JOIN dbo.TrabajadorHYT AS trabajador WITH (HOLDLOCK) ON trabajador.TrabajadorId = fila.TrabajadorId
             LEFT JOIN dbo.PlanPagoDetalleHYT AS detalle ON detalle.PlanId = @PlanId AND detalle.TrabajadorId = fila.TrabajadorId
-            WHERE detalle.TrabajadorId IS NULL AND (trabajador.TrabajadorId IS NULL OR trabajador.Activo = 0
-               OR trabajador.FrecuenciaPago IS DISTINCT FROM @Frecuencia OR trabajador.FechaIngreso > @Hasta))
+            WHERE (detalle.TrabajadorId IS NULL OR (@Beneficio=1 AND fila.Incluido=1))
+                AND (trabajador.TrabajadorId IS NULL OR NOT ((@Beneficio=0 AND trabajador.Activo=1 AND trabajador.FrecuenciaPago=@Frecuencia AND trabajador.FechaIngreso<=@Hasta) OR (@Beneficio=1 AND trabajador.Tipo='PLANILLA' AND
+            (trabajador.FechaIngreso<=@Hasta OR EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado>=@Hasta
+                  AND cese.FechaReingreso<=trabajador.FechaIngreso))
+            AND (trabajador.Activo=1 OR EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado>=@Hasta))
+            AND NOT EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado<@Hasta
+                  AND (cese.FechaReingreso IS NULL OR cese.FechaReingreso>@Hasta))))))
             THROW 51000, N'El personal del periodo cambio. Vuelva a consultarlo.', 1;
 
         IF @PlanId IS NULL
         BEGIN
-            INSERT INTO dbo.PlanPagoHYT (Frecuencia, Desde, Hasta) VALUES (@Frecuencia, @Desde, @Hasta);
+            DECLARE @Numero BIGINT;
+            SELECT @Numero=COALESCE(MAX(periodo.NumeroPlan),0)+1 FROM dbo.PlanPagoHYT AS periodo WHERE periodo.SeriePlan=@Serie;
+            INSERT INTO dbo.PlanPagoHYT (Frecuencia, Desde, Hasta, SeriePlan, NumeroPlan)
+            VALUES (@Frecuencia, @Desde, @Hasta, @Serie, @Numero);
             SET @PlanId = SCOPE_IDENTITY();
         END
         ELSE

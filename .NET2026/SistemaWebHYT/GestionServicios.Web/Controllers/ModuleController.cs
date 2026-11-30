@@ -27,10 +27,13 @@ public sealed class ModuleController(IAuthorizationService authorization) : Cont
         if (entry.Code == "pagos-proveedores") return RedirectToAction("Index", "SupplierPayments");
         if (entry.Code == "proveedores") return RedirectToAction("Index", "Suppliers");
         if (entry.Code == "trabajadores") return RedirectToAction("Index", "Workers");
+        if (entry.Code == "gratificaciones") return RedirectToAction("Index", "PayPlanning", new { frequency = "GRATIF" });
+        if (entry.Code == "cts") return RedirectToAction("Index", "PayPlanning", new { frequency = "CTS" });
         if (entry.Code == "planificacion-pagos") return RedirectToAction("Index", "PayPlanning");
         if (entry.Code == "conceptos-planilla") return RedirectToAction("Index", "PayrollConcepts");
         if (entry.Code == "cargos") return RedirectToAction("Index", "WorkerPositions");
-        if (entry.Code == "reporte-planillas") return RedirectToAction("Index", "PayrollReports");
+        if (entry.Code == "reporte-planillas") return RedirectToAction("Payroll", "OperationalReports");
+        if (entry.Code == "reportes-logisticos") return RedirectToAction("Logistics", "OperationalReports");
         if (entry.Code == "obligaciones-planillas") return RedirectToAction("Index", "PayrollObligations");
         if (entry.Code == "sctr") return RedirectToAction("Sctr", "PayrollObligations");
         if (code == "pago-detracciones") return RedirectToAction("Index", "WithholdingPayments");

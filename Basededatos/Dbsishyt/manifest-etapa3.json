@@ -44,6 +44,7 @@
     "StoreProcedure/spu_MantTipoServicio_Guardar.sql",
     "StoreProcedure/spu_MantServicioMaterial_Listar.sql",
     "StoreProcedure/spu_MantServicioMaterial_Obtener.sql",
+    "Script/080_SecuenciaCodigoMaterialHYT.sql",
     "StoreProcedure/spu_MantServicioMaterial_Guardar.sql",
     "Script/012_PermisosEtapa3.sql"
   ]

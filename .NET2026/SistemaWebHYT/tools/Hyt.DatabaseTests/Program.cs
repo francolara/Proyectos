@@ -389,6 +389,22 @@ try
     Check(prima is { Porcentaje: 10m, BaseMensual: 1500.50m, Estimado: 150.05m } &&
         prima.Trabajadores?.Single() is { Documento: "00001234", SueldoMensual: 1500.50m, Estimado: 150.05m },
         "La estimación de AFP detalla los trabajadores afiliados y sus aportes");
+    var pensionDetailTest = new DateOnly(2026,10,1);
+    var contribution = new PensionPlanLine(0,null,"AFP","Prima AFP",999m,pensionDetailTest.AddDays(10),
+        [new("00001234",175.45m)]);
+    await ExpectFailure(() => payroll.SavePensionPlanAsync(actor,pensionDetailTest,
+        [contribution with { Aportes=[new("INVALIDO",175.45m)] }],default),
+        "trabajadores ajenos", "Pensiones rechaza trabajadores ajenos a la entidad");
+    var detailMonth = pensionDetailTest.AddMonths(1);
+    var eligiblePrima = (await payroll.PensionEstimatesAsync(actor,detailMonth,default,true)).Single(row => row.Entidad=="Prima AFP");
+    var editedContributions = eligiblePrima.Trabajadores!.Select(row => new PensionWorkerContribution(row.Documento,7.25m)).ToArray();
+    await payroll.SavePensionPlanAsync(actor,detailMonth,[contribution with
+        { Vencimiento=detailMonth.AddDays(10), Aportes=editedContributions }],default);
+    var savedContributions = (await payroll.ObligationsAsync(actor,detailMonth,default)).Obligaciones.Single(row => row.Tipo=="AFP");
+    Check(savedContributions.Importe==editedContributions.Sum(row => row.Aporte) &&
+        savedContributions.Aportes?.Length==editedContributions.Length &&
+        savedContributions.Aportes.All(row => row.Estimado==7.25m),
+        "Pensiones calcula el total desde los aportes editados y recupera su detalle");
     await payroll.SavePensionRateAsync(actor, "Prima AFP", 12.5m, default);
     prima = (await payroll.PensionEstimatesAsync(actor, personalMonth, default)).Single(row => row.Entidad == "Prima AFP");
     Check(prima is { Porcentaje: 12.5m, Estimado: 187.56m } &&
@@ -407,7 +423,15 @@ try
     Check(obligations.Obligaciones.Length == 2 && savedObligation.Estado == "VENCIDA" &&
         obligations.Polizas.Single().Estado == "POR_VENCER", "AFP, ONP y SCTR muestran sus vencimientos");
     Check(obligations.Polizas.Single().Trabajadores?.Length == 2, "Una póliza SCTR cubre a dos trabajadores");
-    var paidObligation = savedObligation with { FechaPago = sctrToday, ReferenciaPago = "PAGO-AFP" };
+    var pensionDocs = new GestionServicios.Application.Followup.DocumentAttachment[]
+    {
+        new("pago.pdf", $"PagoPensiones/{obligationId}/{Guid.NewGuid():N}.pdf", "application/pdf", 10, new string('A',64)),
+        new("constancia.png", $"PagoPensiones/{obligationId}/{Guid.NewGuid():N}.png", "image/png", 20, new string('B',64))
+    };
+    var paidObligation = savedObligation with
+    {
+        FechaPago = sctrToday, ReferenciaPago = "PAGO-AFP", ObservacionPago = "Pago del mes", AdjuntosPago = pensionDocs
+    };
     await payroll.SaveObligationAsync(actor, paidObligation, default);
     await ExpectFailure(() => payroll.SaveObligationAsync(actor, paidObligation, default),
         "cambio", "Una versión anterior no sobrescribe el pago de la obligación");
@@ -415,11 +439,33 @@ try
     Check(obligations.Obligaciones.Single(item => item.ObligacionId == obligationId) is
         { Estado: "PAGADA", ReferenciaPago: "PAGO-AFP" }, "La obligación pagada conserva fecha y referencia");
     var paidForScheduling = obligations.Obligaciones.Single(item => item.ObligacionId == obligationId);
-    await payroll.SaveObligationAsync(actor, paidForScheduling with
-        { Vencimiento = paidForScheduling.Vencimiento.AddDays(1), FechaPago = null, ReferenciaPago = null },
-        default, preservePayment: true);
-    Check((await payroll.ObligationsAsync(actor, personalMonth, default)).Obligaciones.Single(item => item.ObligacionId == obligationId)
-        is { Estado: "PAGADA", ReferenciaPago: "PAGO-AFP" }, "Editar la programación conserva los datos de pagos anteriores");
+    Check(paidForScheduling.ObservacionPago == "Pago del mes" && paidForScheduling.AdjuntosPago?.SequenceEqual(pensionDocs) == true,
+        "Pensiones conserva la observación y los dos documentos de una confirmación");
+    await ExpectFailure(() => payroll.SaveObligationAsync(actor, paidForScheduling with
+        { Vencimiento = paidForScheduling.Vencimiento.AddDays(1), FechaPago = null, ReferenciaPago = null, ObservacionPago = null, AdjuntosPago = null },
+        default, preservePayment: true), "pagada y cerrada", "Pensiones protege contra cambios una obligación pagada");
+    var pensionPlanMonth = new DateOnly(2025,3,1);
+    var monthlyLines = new PensionPlanLine[]
+    {
+        new(0,null,"AFP","Prima AFP",170.25m,pensionPlanMonth.AddDays(10)),
+        new(0,null,"ONP","ONP",130.75m,pensionPlanMonth.AddDays(12))
+    };
+    await ExpectFailure(() => payroll.SavePensionPlanAsync(actor, pensionPlanMonth,
+        [monthlyLines[0], monthlyLines[1] with { Importe = 0 }], default),
+        "Revise la entidad", "Pensiones revierte todo el mes si una entidad no es válida");
+    var revertedPension = await payroll.ObligationsAsync(actor,pensionPlanMonth,default);
+    Check(revertedPension.PlanId is null && revertedPension.Obligaciones.Length==0,
+        "Pensiones no conserva un correlativo ni filas parciales tras un guardado fallido");
+    var pensionPlanId = await payroll.SavePensionPlanAsync(actor,pensionPlanMonth,monthlyLines,default);
+    var monthlyPlan = await payroll.ObligationsAsync(actor,pensionPlanMonth,default);
+    var monthlyAfp = monthlyPlan.Obligaciones.Single(row => row.Tipo=="AFP");
+    Check(monthlyPlan.PlanId==pensionPlanId && monthlyPlan.Obligaciones.Length==2,
+        "Pensiones registra dos entidades bajo un correlativo mensual");
+    var updatedPensionId = await payroll.SavePensionPlanAsync(actor,pensionPlanMonth,
+        [monthlyLines[0] with { Id=monthlyAfp.ObligacionId, VersionHex=Convert.ToHexString(monthlyAfp.VersionFila), Importe=175.50m }],default);
+    Check(updatedPensionId==pensionPlanId &&
+        (await payroll.ObligationsAsync(actor,pensionPlanMonth,default)).Obligaciones.Single(row => row.Tipo=="AFP").Importe==175.50m,
+        "Editar una entidad conserva el correlativo mensual y guarda el importe");
     var advance = new PersonalMovementInput(Guid.NewGuid(), workerId, "ADELANTO", personalMonth,
         "Adelanto regular", 200m, "PEN", "SEMANAL", personalMonth, personalMonth.AddDays(6), "A-01", null);
     var advanceId = await payroll.RegisterMovementAsync(actor, advance, default);
@@ -1263,6 +1309,36 @@ try
     Check(numberCheck=="0","Número visible usa año/mes de la fecha de registro de Lima");
     var parallelNumbers=await Task.WhenAll(Enumerable.Range(0,6).Select(async _=>{await using var concurrent=new SqlConnection(localConnection+"Initial Catalog="+testDatabase+";");await concurrent.OpenAsync();return (await Save(concurrent,Payload([]))).Number;}));
     Check(parallelNumbers.Distinct().Count()==6,"Altas concurrentes reciben correlativos mensuales distintos");
+    var lastBudgetNumber = await companyRepository.GetLastBudgetNumberAsync(actor, CancellationToken.None);
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, lastBudgetNumber, "Retroceso", CancellationToken.None),
+        "superar", "El ajuste rechaza un valor igual al contador global");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync("usuario-inexistente", lastBudgetNumber + 1, "Sin permiso", CancellationToken.None),
+        "permiso", "El ajuste exige permiso de configuración en SQL");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, lastBudgetNumber + 1, " ", CancellationToken.None),
+        "motivo", "El ajuste exige motivo en SQL");
+    var historicalNumber = parallelNumbers[0];
+    var historicalSuffix = lastBudgetNumber + 50;
+    await Execute(connection, $"UPDATE dbo.Presupuesto SET NumeroPresupuesto=N'{historicalNumber[..6]}{historicalSuffix:D6}' WHERE NumeroPresupuesto=N'{historicalNumber}';");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, historicalSuffix, "Duplicado histórico", CancellationToken.None),
+        "superar", "El ajuste compara el sufijo histórico aunque supere al contador global");
+    Check(await companyRepository.GetLastBudgetNumberAsync(actor, CancellationToken.None) == historicalSuffix,
+        "La configuración informa el mínimo según el histórico");
+    var configuredNext = historicalSuffix + 1;
+    const string adjustmentReason = "Continuación del sistema anterior";
+    await companyRepository.SaveNextBudgetNumberAsync(actor, configuredNext, adjustmentReason, CancellationToken.None);
+    var budgetNumberAudit = (await companyRepository.GetAsync(actor, 1, CancellationToken.None))!.Audit
+        .Single(item => item.Changes?.Contains("SiguienteCorrelativoNuevo") == true);
+    using var adjustmentJson = JsonDocument.Parse(budgetNumberAudit.Changes!);
+    var auditedReason = Convert.ToString(await Scalar(connection,
+        "SELECT TOP (1) evento.Motivo FROM dbo.EventoAuditoria AS evento WHERE evento.Accion=N'AJUSTAR_CORRELATIVO_PRESUPUESTO' ORDER BY evento.EventoId DESC"));
+    Check(auditedReason == adjustmentReason &&
+        adjustmentJson.RootElement.GetProperty("SiguienteCorrelativoAnterior").GetInt64() == lastBudgetNumber + 1 &&
+        adjustmentJson.RootElement.GetProperty("SiguienteCorrelativoNuevo").GetInt64() == configuredNext,
+        "El ajuste registra el valor anterior, el nuevo y el motivo");
+    var budgetAfterAdjustment = await Save(connection, Payload([]));
+    Check(long.Parse(budgetAfterAdjustment.Number[6..]) == configuredNext, "El próximo presupuesto consume el correlativo configurado");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, configuredNext, "Pantalla desactualizada", CancellationToken.None),
+        "superar", "Tras emitir el presupuesto se rechaza un ajuste basado en una consulta anterior");
     var priorNumbers=Convert.ToString(await Scalar(connection,"SELECT p.PresupuestoId,p.NumeroPresupuesto FROM dbo.Presupuesto AS p ORDER BY p.PresupuestoId FOR JSON PATH"));
     var migrationText=(await File.ReadAllTextAsync(Path.Combine(sources,"Script/026_NumeroPresupuestoMensual.sql"))).Replace("SistemaWebHYT",testDatabase,StringComparison.Ordinal);
     foreach(var batch in Regex.Split(migrationText,@"^[ \t]*GO[ \t]*(?:--[^\r\n]*)?\r?$",RegexOptions.Multiline|RegexOptions.IgnoreCase))if(!string.IsNullOrWhiteSpace(batch))await Execute(connection,batch);
@@ -1475,14 +1551,99 @@ try
     payrollSelectionLines.Single(row => row.TrabajadorId == includedWorker).Incluido = true;
     await payroll.SavePlanAsync(actor, "QUINCENAL", selectionStart, emptySelection.VersionFila, payrollSelectionLines, default);
     var payableSelection = await payroll.PlanAsync(actor, "QUINCENAL", selectionStart, default);
+    var payrollEvidence = new PaymentEvidence("Comprobantes de prueba", [
+        new("cargo.pdf", $"PagoPlanilla/{selectionPlanId}/{Guid.NewGuid():N}.pdf", "application/pdf", 10, new string('A',64)),
+        new("constancia.png", $"PagoPlanilla/{selectionPlanId}/{Guid.NewGuid():N}.png", "image/png", 20, new string('B',64))
+    ]);
     await payroll.ConfirmPlanAsync(actor, "QUINCENAL", selectionStart, payableSelection.VersionFila!,
-        selectionStart, "SELECCION QA", default);
+        selectionStart, "SELECCION QA", default, payrollEvidence);
     var paidSelection = await payroll.PlanAsync(actor, "QUINCENAL", selectionStart, default);
     Check(paidSelection.FechaPago == selectionStart && paidSelection.PlanId == selectionPlanId
         && paidSelection.Filas.Single(row => row.TrabajadorId == excludedWorker).Incluido == false
         && Convert.ToInt64(await Scalar(connection, "SELECT COUNT_BIG(1) FROM dbo.MovimientoPersonalHYT WHERE Referencia=N'SELECCION QA'")) == 1
         && Convert.ToInt64(await Scalar(connection, $"SELECT COUNT_BIG(1) FROM dbo.MovimientoPersonalHYT WHERE Referencia=N'SELECCION QA' AND TrabajadorId={includedWorker}")) == 1,
         "Confirmar cambia el estado a pagado y genera el pago únicamente para la persona incluida");
+    Check(paidSelection.ObservacionPago == payrollEvidence.Observation &&
+        paidSelection.AdjuntosPago?.SequenceEqual(payrollEvidence.Attachments) == true,
+        "La confirmación de Planilla recupera observación y dos documentos privados");
+
+    foreach (var (benefit, start, end, payment, folder) in new[]
+    {
+        ("GRATIF", new DateOnly(2026,1,1), new DateOnly(2026,6,30), new DateOnly(2026,7,1), "PagoGratificacion"),
+        ("CTS", new DateOnly(2026,5,1), new DateOnly(2026,10,31), new DateOnly(2026,11,1), "PagoCTS")
+    })
+    {
+        var draft = await payroll.PlanAsync(actor, benefit, start, default);
+        Check(draft.Hasta == end && draft.Filas.Length > 0 && draft.Filas.All(row => row.Tipo == "PLANILLA" && row.Base == 0 && row.ImporteExtra == 0),
+            $"{benefit} filtra planilla y precarga el período semestral sin sueldo ni ajustes regulares");
+        var beneficiary = draft.Filas[0].TrabajadorId;
+        if (benefit == "CTS")
+        {
+            var ctsWorker = (await workers.WorkersAsync(actor, beneficiary, null, null, 1, default)).Single();
+            var bankUpdate = new WorkerInput(ctsWorker.Id, ctsWorker.Document, ctsWorker.Name, ctsWorker.Kind,
+                DateOnly.FromDateTime(ctsWorker.StartDate), ctsWorker.Active, ctsWorker.Version, false, null, null,
+                CuentaCts: "004-000999-123456789", UpdateCtsAccount: true, BancoCts: "Interbank", CciCts: "00300123456789012345");
+            await workers.SaveWorkerAsync(actor,bankUpdate,default);
+            var differentBank = (await workers.WorkersAsync(actor, beneficiary, null, null, 1, default)).Single();
+            Check(differentBank.BancoCts=="Interbank" && differentBank.CciCts=="00300123456789012345" &&
+                differentBank.CuentaCts=="004-000999-123456789" && differentBank.Bank==ctsWorker.Bank && differentBank.Account==ctsWorker.Account,
+                "Trabajadores guarda banco, cuenta y CCI CTS independientes de salarios");
+            ctsWorker = differentBank;
+            await workers.SaveWorkerAsync(actor, new(ctsWorker.Id, ctsWorker.Document, ctsWorker.Name, ctsWorker.Kind,
+                DateOnly.FromDateTime(ctsWorker.StartDate), ctsWorker.Active, ctsWorker.Version, false, null, null,
+                CuentaCts: "19100000000034", UpdateCtsAccount: true, BancoCts: "BCP", CciCts: "00219100000000000034"), default);
+            Check((await workers.WorkersAsync(actor, beneficiary, null, null, 1, default)).Single().CuentaCts == "19100000000034",
+                "La ficha del trabajador guarda y devuelve la cuenta CTS");
+            var unsavedCts = await payroll.PlanAsync(actor, benefit, start, default);
+            Check(unsavedCts.Filas.Single(row => row.TrabajadorId == beneficiary).CuentaCts == "19100000000034",
+                "CTS muestra la cuenta del maestro antes de guardar la planificación");
+        }
+        var detail = draft.Filas.Select(row => new PayPlanLineInput
+        {
+            TrabajadorId = row.TrabajadorId,
+            Incluido = row.TrabajadorId == beneficiary,
+            Base = row.TrabajadorId == beneficiary ? 147.35m : 0m
+        }).ToArray();
+        var id = await payroll.SavePlanAsync(actor, benefit, start, null, detail, default);
+        var benefitSaved = await payroll.PlanAsync(actor, benefit, start, default);
+        var report = await payroll.ReportPlanAsync(actor, benefit, start, default);
+        var storedPlanReport = await payroll.ReportPlansAsync(actor, benefit, start, end, null, draft.Filas[0].Nombre, default);
+        Check(storedPlanReport.Single(row => row.PlanId == id) is { NumeroPlan: 1, Importe: 147.35m, Trabajadores: 1 },
+            $"{benefit} aparece en reportes por tipo, período y trabajador con el importe guardado");
+        Check(benefitSaved.NumeroPlan == 1 && report.NumeroPlan == 1 && id != benefitSaved.NumeroPlan,
+            $"{benefit} tiene correlativo propio desde uno y conserva el identificador interno");
+        Check(benefitSaved.PlanId == id && report.Filas.Single().Neto == 147.35m,
+            $"{benefit} imprime el importe incluido y guardado");
+        if (benefit == "GRATIF")
+        {
+            var batch = await payroll.ReadBatchAsync(actor, id, benefitSaved.VersionFila!, "GRATIF", default);
+            Check(batch.Abonos is { Length: 1 } && batch.Abonos[0].TrabajadorId == beneficiary && batch.Abonos[0].Neto == 147.35m,
+                "GRATIF exporta únicamente el importe guardado del personal incluido");
+            await ExpectFailure(() => payroll.ReadBatchAsync(actor, id, benefitSaved.VersionFila!, "PLANILLA", default),
+                "planificación cambió", "GRATIF no se exporta como Haberes de quinta categoría");
+        }
+        if (benefit == "CTS")
+        {
+            Check(report.Filas.Single() is { Banco: "BCP", Cuenta: "19100000000034", Cci: "00219100000000000034" },
+                "CTS devuelve sus tres datos bancarios en el reporte");
+            var batch = await payroll.ReadBatchAsync(actor, id, benefitSaved.VersionFila!, "CTS", default);
+            Check(benefitSaved.Filas.Single(row => row.TrabajadorId == beneficiary).CuentaCts == "19100000000034" &&
+                batch.Abonos is { Length: 1 } && batch.Abonos[0].Cuenta == "19100000000034" && batch.Abonos[0].Neto == 147.35m,
+                "CTS exporta la cuenta CTS dedicada y el importe del detalle incluido");
+        }
+        if (payment <= DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)))
+        {
+            var evidence = new PaymentEvidence("Abono semestral", [
+                new("abono.pdf", $"{folder}/{id}/{Guid.NewGuid():N}.pdf", "application/pdf", 10, new string('C',64))
+            ]);
+            await payroll.ConfirmPlanAsync(actor, benefit, start, benefitSaved.VersionFila!, payment, $"PAGO {benefit} QA", default, evidence);
+            var paid = await payroll.PlanAsync(actor, benefit, start, default);
+            Check(paid.FechaPago == payment && paid.ObservacionPago == evidence.Observation &&
+                paid.AdjuntosPago?.SequenceEqual(evidence.Attachments) == true, $"{benefit} confirma y conserva evidencia");
+            await ExpectFailure(() => payroll.SavePlanAsync(actor, benefit, start, paid.VersionFila, detail, default),
+                "pagada y cerrada", $"{benefit} confirmado queda en solo lectura");
+        }
+    }
 
     await Execute(connection, "UPDATE dbo.AspNetUsers SET PasswordHash=N'hash-fixture-admin',SecurityStamp=N'stamp-fixture-admin',ConcurrencyStamp=N'version-fixture-admin' WHERE Id=N'sql-test-editor';");
     // Firma: FRANCO LARA - 10/11/2026 | Compras y ventas: RUC, proveedores, saldos y vínculos.
@@ -1821,21 +1982,24 @@ try
         "duplicado.xml","El lote de compras identifica el archivo duplicado");
     Check(Convert.ToInt32(await Scalar(connection,"SELECT COUNT(1) FROM dbo.ProveedorHYT WHERE Ruc='20655555553'"))==0,
         "Un duplicado revierte también el alta automática del proveedor");
+    var firstFactoringInvoice = await commercial.SaveAsync(actor,true,salesDocument with {Numero="9500",Presupuestos=[]},null,default);
     var secondFactoringInvoice = await commercial.SaveAsync(actor,true,salesDocument with {Numero="9501",Presupuestos=[]},null,default);
     var factoringDate = new DateOnly(2026,11,10);
     var factoring = new GestionServicios.Application.Billing.FactoringLot("Financiera de prueba",factoringDate,factoringDate.AddDays(1),
-        3.125m,"REF-001",null,Guid.NewGuid(),[salesId,secondFactoringInvoice]);
+        3.125m,"REF-001",null,Guid.NewGuid(),[firstFactoringInvoice,secondFactoringInvoice]);
     var factoringId = await commercial.SaveFactoringAsync(actor,factoring,default);
     Check(await commercial.SaveFactoringAsync(actor,factoring,default)==factoringId,"Reintentar el registro de factoring conserva un solo lote");
     var factoringDetail=await commercial.ReadFactoringAsync(actor,factoringId,null,null,null,1,false,default);
     Check(factoringDetail.GetProperty("Lote").GetProperty("Facturas").GetArrayLength()==2,"El reporte de factoring recupera todas las facturas del lote");
     var withoutFactoring=await commercial.ReadAsync(actor,true,null,factoringDate.AddDays(-30),factoringDate,null,null,1,null,null,default,true);
-    Check(withoutFactoring.GetProperty("Filas").EnumerateArray().All(row=>row.GetProperty("ComprobanteId").GetInt64()!=salesId && row.GetProperty("ComprobanteId").GetInt64()!=secondFactoringInvoice),
+    Check(withoutFactoring.GetProperty("Filas").EnumerateArray().All(row=>row.GetProperty("ComprobanteId").GetInt64()!=firstFactoringInvoice && row.GetProperty("ComprobanteId").GetInt64()!=secondFactoringInvoice),
         "El filtro Sin factoring excluye ambas facturas negociadas");
     var linkedSales = (await commercial.ReadAsync(actor, true, null, factoringDate.AddDays(-30), factoringDate,
         "01", null, 1, null, null, default, hasFactoring: true)).GetProperty("Filas").EnumerateArray().ToArray();
-    Check(linkedSales.Length == 2 && linkedSales.All(row => row.GetProperty("LoteId").GetInt64() == factoringId &&
-        row.GetProperty("FactoringFechaDesembolso").GetString() == "2026-11-11"),
+    var selectedLotSales = linkedSales.Where(row => row.GetProperty("LoteId").GetInt64() == factoringId).ToArray();
+    Check(selectedLotSales.Select(row => row.GetProperty("ComprobanteId").GetInt64()).Order()
+        .SequenceEqual(new[] { firstFactoringInvoice, secondFactoringInvoice }.Order()) &&
+        selectedLotSales.All(row => row.GetProperty("FactoringFechaDesembolso").GetString() == "2026-11-11"),
         "El filtro Factoring Sí devuelve las dos ventas vinculadas con el lote y su fecha de desembolso");
     var unlinkedSales = (await commercial.ReadAsync(actor, true, null, factoringDate.AddDays(-30), factoringDate,
         null, null, 1, null, null, default, hasFactoring: false)).GetProperty("Filas").EnumerateArray().ToArray();

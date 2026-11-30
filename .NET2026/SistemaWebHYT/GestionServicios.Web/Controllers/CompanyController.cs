@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 30/11/2026 | Configura el siguiente correlativo de presupuesto con motivo obligatorio y campo inicialmente vacío.
 // Firma: FRANCO LARA - 17/11/2026 | Consulta y alta de series y firmas nombradas con estado y predeterminada.
 // Firma: FRANCO LARA - 06/11/2026 | Ubigeo HYT, firma de presupuesto JPG/PNG privada en R2 y subtítulo de cotización configurable. Firma almacenada en ConfigHYT/Firma.
 using System.Security.Claims;
@@ -27,6 +28,43 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
         if(record is null)input.Fields["SubtituloCotizacion"]=CompanySettings.DefaultSubtitle;
         return View(new CompanyModel(input,record,CanEdit,page){Catalogs=await maintenance.CatalogsAsync(Actor,ct),Signatures=await repository.ListBudgetSignaturesAsync(Actor,ct)});
     }
+    [HttpGet("CorrelativoPresupuesto")]
+    public async Task<IActionResult> BudgetNumber(CancellationToken ct)
+        => View(await LoadBudgetNumberAsync(null, null, ct));
+
+    [HttpPost("CorrelativoPresupuesto")]
+    [Authorize(Policy = "perm:CONFIGURACION.EDITAR")]
+    public async Task<IActionResult> SaveBudgetNumber(string? next, string? reason, CancellationToken ct)
+    {
+        if (!long.TryParse(next, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number < 1)
+            ModelState.AddModelError("Next", "Ingresa un número entero positivo de hasta 19 dígitos.");
+        reason = reason?.Trim();
+        if (reason is not { Length: > 0 and <= 1000 })
+            ModelState.AddModelError("Reason", "Escribe un motivo de hasta 1000 caracteres.");
+        if (ModelState.IsValid)
+        {
+            try
+            {
+                await repository.SaveNextBudgetNumberAsync(Actor, number, reason!, ct);
+                TempData["Notice"] = "Siguiente correlativo guardado.";
+                return RedirectToAction(nameof(BudgetNumber));
+            }
+            catch (MaintenanceException error)
+            {
+                ModelState.AddModelError("", error.Message);
+            }
+        }
+        return View(nameof(BudgetNumber), await LoadBudgetNumberAsync(next, reason, ct));
+    }
+
+    private async Task<BudgetNumberModel> LoadBudgetNumberAsync(string? next, string? reason, CancellationToken ct)
+    {
+        var minimum = (decimal)await repository.GetLastBudgetNumberAsync(Actor, ct) + 1;
+        var lima = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return new(minimum, lima.ToString("yyyyMM", culture), CanEdit, next ?? string.Empty, reason);
+    }
+
     [HttpGet("ComprobantesElectronicos")]
     public async Task<IActionResult> ElectronicDocuments(CancellationToken ct)
         => View((await repository.ListSeriesAsync(Actor,ct),CanEdit));

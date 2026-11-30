@@ -82,12 +82,27 @@
 <section class="hyt-internal-code hyt-plan-period-card" aria-labelledby="pay-plan-period-heading">
     <h2 id="pay-plan-period-heading">@(quincenal ? (firstHalf ? "Primera quincena · " : "Segunda quincena · ") : "")@plan.Desde.ToString("dd/MM/yyyy") al @plan.Hasta.ToString("dd/MM/yyyy")</h2>
     <span>N.º de planificación</span>
-    <output id="pay-plan-number">@(plan.PlanId?.ToString("D6") ?? "Sin guardar")</output>
+    <output id="pay-plan-number">@(plan.NumeroPlan?.ToString("D6") ?? "Sin guardar")</output>
     <span class="hyt-status">@(plan.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</span>
 </section>
 @if (plan.FechaPago is DateOnly paid)
 {
+    @* Firma: FRANCO LARA | Create date: 24/11/2026 | Captura y muestra observación y documentos del pago. Unifica el orden de la confirmación de pago. Muestra el correlativo de su tipo. *@
     <p>Pagada y cerrada el @paid.ToString("dd/MM/yyyy") · Operación @plan.ReferenciaPago</p>
+    @if (!string.IsNullOrWhiteSpace(plan.ObservacionPago))
+    {
+        <p><strong>Observación</strong> @plan.ObservacionPago</p>
+    }
+    @if (plan.AdjuntosPago is { Length: > 0 } documents)
+    {
+        <ul aria-label="Documentos del pago">
+            @for (var index = 0; index < documents.Length; index++)
+            {
+                <li><a asp-action="PaymentDocument" asp-route-frequency="@plan.Frecuencia"
+                       asp-route-from="@start" asp-route-index="@index">@documents[index].NombreOriginal</a></li>
+            }
+        </ul>
+    }
 }
 else
 {
@@ -322,7 +337,7 @@ else
         <div class="hyt-modal-body">
             <p>Se registrarán los importes de la planificación guardada y el período quedará cerrado.</p>
             <p>Total neto <strong>S/ @includedRows.Sum(row => row.Neto).ToString("N2")</strong></p>
-            <form asp-action="ConfirmPayment" method="post" class="hyt-payroll-form">
+            <form asp-action="ConfirmPayment" method="post" enctype="multipart/form-data" class="hyt-payroll-form">
                 <input type="hidden" name="frequency" value="@plan.Frecuencia" />
                 <input type="hidden" name="from" value="@start" />
                 <input type="hidden" name="Version" value="@Convert.ToBase64String(plan.VersionFila!)" />

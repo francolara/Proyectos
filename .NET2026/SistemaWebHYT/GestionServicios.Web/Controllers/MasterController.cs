@@ -56,6 +56,8 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         if(affectedByWithholding.HasValue)query["affectedByWithholding"]=affectedByWithholding.Value.ToString().ToLowerInvariant();
         var returnUrl = Url.Action(nameof(Index), new { entity, search, page, parentId,active,affectedByWithholding })!;
         var canEdit = Allowed(definition, "MODIFICAR");
+        // Firma: FRANCO LARA - 30/11/2026 | El listado de materiales muestra el código SAP retira Información y muestra la tarifa en PEN.
+        var isMaterial = entity == "materiales";
         var showStore = entity == "contactos";
         var showClient = showStore || entity == "tiendas";
         return View(new MaintenanceListModel
@@ -64,8 +66,9 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             Grid = new GridModel
             {
                 Label = definition.Title, Controller = "Master", Query = query, RowQuery = new() { ["entity"] = entity, ["returnUrl"] = returnUrl },
-                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado",entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información","Registro","Registrado por","Actualización","Actualizado por"}).ToArray(),
-                Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status, row.Extra ?? "", PeruDate.Display(row.CreatedAt), row.CreatedBy,
+                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Código SAP", "Descripción", "Tarifa PEN"] : new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(new[]{"Registro","Registrado por","Actualización","Actualizado por"}).ToArray(),
+                Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(isMaterial ? [row.Code, row.SapCode ?? "—", row.Description,
+                    row.PricePen?.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-PE")) ?? "—"] : new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(new[]{PeruDate.Display(row.CreatedAt), row.CreatedBy,
                     row.UpdatedAt.HasValue ? PeruDate.Display(row.UpdatedAt.Value) : "—", row.UpdatedBy ?? "—"}).ToArray(), true, canEdit)).ToArray(),
                 TotalRecords = data.Total, Page = page, Error = error
             }
@@ -84,7 +87,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         var headers = new List<string> { "Código interno", "Código SAP", "Descripción", "Unidad" };
         if (canSeeUnits) headers.Add("Código SUNAT");
         headers.AddRange(["Especialidad", "Afecto a detracción","Detracción", "Zonas", "Estado"]);
-        if (canSeeTariff) headers.AddRange(["Tarifa PEN", "Tarifa USD"]);
+        if (canSeeTariff) headers.AddRange(["Tarifa PEN"]);
 
         var units = new Dictionary<long, string>();
         var rows = new List<string[]>();

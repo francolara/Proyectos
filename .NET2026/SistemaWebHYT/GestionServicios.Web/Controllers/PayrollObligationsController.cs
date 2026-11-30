@@ -23,10 +23,10 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
     private bool CanEdit => User.HasClaim(AccessService.PermissionClaim, "OBLIGACIONES.EDITAR");
 
     [HttpGet("")]
-    public Task<IActionResult> Index(string? month, long? obligationId, CancellationToken ct, bool print = false)
+    public Task<IActionResult> Index(string? month, long? obligationId, CancellationToken ct, bool print = false, string? regime = null, string? entity = null)
         => obligationId.HasValue
             ? Task.FromResult<IActionResult>(RedirectToAction(nameof(ObligationDetails), new { month, obligationId }))
-            : ShowAsync(month, null, null, print ? "ListingReport" : "Index", ct);
+            : ShowAsync(month, null, null, print ? "ListingReport" : "Index", ct, regime, entity);
 
     [HttpGet("Ficha/{obligationId:long?}")]
     [Authorize(Policy = "perm:OBLIGACIONES.EDITAR")]
@@ -150,35 +150,104 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
         catch (MaintenanceException error) { return Conflict(error.Message); }
     }
 
-    private async Task<IActionResult> ShowAsync(string? month, long? obligationId, long? policyId, string view, CancellationToken ct)
+    private async Task<IActionResult> ShowAsync(string? month, long? obligationId, long? policyId, string view, CancellationToken ct, string? regime = null, string? entity = null)
     {
         var today = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
         var period = new DateOnly(today.Year, today.Month, 1);
         if (!ModelState.IsValid || month is not null && !TryMonth(month, out period)) return BadRequest();
         if (!CanEdit && (obligationId.HasValue || policyId.HasValue)) return Forbid();
 
+        regime = regime?.Trim().ToUpperInvariant();
+        entity = regime == "AFP" ? entity?.Trim() : null;
+        if (regime is not (null or "" or "AFP" or "ONP") || entity?.Length > 120) return BadRequest();
         if (view == "ListingReport" && !User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR")) return Forbid();
         var data = await repository.ObligationsAsync(Actor, period, ct);
+        var pensionView = view is "Index" or "ListingReport";
+        bool Matches(string type, string name) =>
+            (string.IsNullOrEmpty(regime) || type == regime) &&
+            (string.IsNullOrEmpty(entity) || string.Equals(name, entity, StringComparison.OrdinalIgnoreCase));
+        var estimates = pensionView || view == "ObligationDetails"
+            ? await repository.PensionEstimatesAsync(Actor, period, ct, includeWorkers: true) : [];
+        var eligibleEstimates = pensionView
+            ? estimates.Where(item => item.Trabajadores is { Length: > 0 }).ToArray() : estimates;
+        var filteredEstimates = eligibleEstimates.Where(item => Matches(item.Regimen, item.Entidad)).ToArray();
+
+        var periodStatus = data.Obligaciones.Length > 0 && data.Obligaciones.All(item => item.FechaPago is not null)
+            ? "PAGADA" : data.Obligaciones.Any(item => item.FechaPago is not null) ? "PAGO PARCIAL" : "PENDIENTE";
+        if (pensionView)
+            data = data with { Obligaciones = data.Obligaciones.Where(row => Matches(row.Tipo, row.Entidad)).ToArray() };
         if (view == "ListingReport")
         {
             var rows = data.Obligaciones;
-            return View(view, new ListingReport("Obligaciones AFP y ONP",
-                [ListingReport.Filter("Mes", period.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("es-PE")))], rows.Length,
-                new(null, ["Tipo", "Entidad", "Vencimiento", "Importe (PEN)", "Estado", "Fecha de pago", "Referencia de pago"],
+            return View(view, new ListingReport("Pensiones AFP y ONP",
+                [ListingReport.Filter("Mes", period.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("es-PE"))),
+                    ListingReport.Filter("N.º de planificación", data.PlanId?.ToString("D6") ?? "Sin guardar"),
+                    ListingReport.Filter("Régimen", string.IsNullOrEmpty(regime) ? "AFP y ONP" : regime),
+                    ListingReport.Filter("Administradora", string.IsNullOrEmpty(entity) ? "Todas" : entity)], rows.Length,
+                new(null, ["Tipo", "Entidad", "Vencimiento", "Importe (PEN)", "Estado", "Fecha de pago", "Referencia de pago", "Observación"],
                     rows.Select(row => new[] { row.Tipo, row.Entidad, ListingReport.Date(row.Vencimiento), ListingReport.Money(row.Importe),
-                        row.Estado.Replace('_', ' '), ListingReport.Date(row.FechaPago), row.ReferenciaPago ?? "" })),
+                        row.Estado.Replace('_', ' '), ListingReport.Date(row.FechaPago), row.ReferenciaPago ?? "", row.ObservacionPago ?? "" })),
                 new("Totales", ["Moneda", "Pendiente", "Pagado", "Total"],
                     new[] { new[] { "PEN", ListingReport.Money(rows.Where(row => row.FechaPago is null).Sum(row => row.Importe)),
                         ListingReport.Money(rows.Where(row => row.FechaPago is not null).Sum(row => row.Importe)),
-                        ListingReport.Money(rows.Sum(row => row.Importe)) } })));
+                        ListingReport.Money(rows.Sum(row => row.Importe)) } }),
+                new("Trabajadores en el estimado", CanEdit
+                        ? ["Régimen", "Entidad", "Documento", "Trabajador", "Base (PEN)", "Estimado (PEN)"]
+                        : ["Régimen", "Entidad", "Documento", "Trabajador"],
+                    rows.SelectMany(item => (item.Aportes ?? filteredEstimates.FirstOrDefault(estimate =>
+                        estimate.Regimen == item.Tipo && string.Equals(estimate.Entidad, item.Entidad, StringComparison.OrdinalIgnoreCase))?.Trabajadores ?? [])
+                        .Select(worker => new[]
+                    { item.Tipo, item.Entidad, worker.Documento, worker.Nombre, ListingReport.Money(worker.SueldoMensual),
+                        ListingReport.Money(worker.Estimado) }.Take(CanEdit ? 6 : 4).ToArray())))));
         }
         var obligation = data.Obligaciones.FirstOrDefault(item => item.ObligacionId == obligationId);
         var policy = data.Polizas.FirstOrDefault(item => item.PolizaId == policyId);
         if (obligationId.HasValue && obligation is null || policyId.HasValue && policy is null) return NotFound();
-        var estimates = view == "ObligationDetails"
-            ? await repository.PensionEstimatesAsync(Actor, period, ct, includeWorkers: true) : [];
+        if (view == "ObligationDetails" && obligation?.FechaPago is not null)
+            return RedirectToAction(nameof(Index), new { month });
         return View(view, new PayrollObligationsPage(data, period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            obligation, policy, CanEdit, estimates));
+            obligation, policy, CanEdit, filteredEstimates, regime, entity,
+            eligibleEstimates.Where(item => item.Regimen == "AFP").Select(item => item.Entidad).ToArray(), periodStatus,
+            eligibleEstimates.Select(item => item.Regimen).Distinct().ToArray()));
+    }
+
+    [HttpPost("GuardarPlanificacion")]
+    [Authorize(Policy = "perm:OBLIGACIONES.EDITAR")]
+    public async Task<IActionResult> SavePensionPlan(string month, List<PensionPlanningInput> rows,
+        string? regime, string? entity, CancellationToken ct)
+    {
+        if (!TryMonth(month, out var period)) return BadRequest();
+        var selected = rows.Where(row => row.Include).ToArray();
+        if (!ModelState.IsValid || selected.Length is < 1 or > 100)
+            return PaymentResult(month, regime, entity, "Selecciona las entidades y revisa sus importes y vencimientos.", true);
+
+        var lines = new List<PensionPlanLine>(selected.Length);
+        foreach (var row in selected)
+        {
+            if (row.Id < 0 || !TryVersion(row.Id, row.Version, out var version) ||
+                row.Type is not ("AFP" or "ONP") || string.IsNullOrWhiteSpace(row.Entity) || row.Entity.Length > 120 ||
+                row.Aportes.Count == 0 || row.Aportes.Any(item => string.IsNullOrWhiteSpace(item.Documento) ||
+                    item.Documento.Length > 40 || item.Aporte is null or < 0 or > 9999999999999999.99m ||
+                    item.Aporte != decimal.Round(item.Aporte.Value, 2)) || row.Due is not DateOnly due)
+                return PaymentResult(month, regime, entity, "Completa un importe positivo y el vencimiento de cada entidad seleccionada.", true);
+
+            var contributions = row.Aportes.Select(item => new PensionWorkerContribution(item.Documento!, item.Aporte!.Value)).ToArray();
+            if (contributions.Select(item => item.Documento).Distinct(StringComparer.OrdinalIgnoreCase).Count() != contributions.Length ||
+                contributions.Sum(item => item.Aporte) is <= 0 or > 9999999999999999.99m)
+                return PaymentResult(month, regime, entity, "Revisa los aportes y el total de cada entidad seleccionada.", true);
+            lines.Add(new PensionPlanLine(row.Id, row.Id == 0 ? null : Convert.ToHexString(version),
+                row.Type, row.Entity.Trim(), 0, due, contributions));
+        }
+
+        try
+        {
+            await repository.SavePensionPlanAsync(Actor, period, lines, ct);
+            return PaymentResult(month, regime, entity, "Planificación guardada.");
+        }
+        catch (SqlException error) when (error.Number is 50000 or 2601 or 2627)
+        {
+            return PaymentResult(month, regime, entity, "No se pudo guardar la planificación. Vuelve a cargar el mes y revisa las entidades.", true);
+        }
     }
 
     [HttpPost("AFP-ONP")]
@@ -205,41 +274,73 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
 
     [HttpPost("{id:long}/ConfirmarPago")]
     [Authorize(Policy = "perm:OBLIGACIONES.EDITAR")]
-    public async Task<IActionResult> ConfirmPayment(long id, string month, PaymentConfirmationForm input, CancellationToken ct)
+    public async Task<IActionResult> ConfirmPayment(long id, string month, PaymentConfirmationForm input, CancellationToken ct, string? regime = null, string? entity = null)
     {
         if (id <= 0 || !TryMonth(month, out var period)) return BadRequest();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
             TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
         if (!ModelState.IsValid || !TryVersion(id, input.Version, out var version) || input.Date > today)
-            return PaymentResult(month, "Revisa la fecha y el número de operación.", true);
+            return PaymentResult(month, regime, entity, "Revisa la fecha, el número de operación y la observación (hasta 1000 caracteres).", true);
 
         var data = await repository.ObligationsAsync(Actor, period, ct);
         var obligation = data.Obligaciones.FirstOrDefault(row => row.ObligacionId == id);
         if (obligation is null) return NotFound();
         if (obligation.FechaPago.HasValue)
-            return PaymentResult(month, "La obligación ya está pagada.", true);
+            return PaymentResult(month, regime, entity, "La obligación ya está pagada.", true);
         if (!obligation.VersionFila.AsSpan().SequenceEqual(version))
-            return PaymentResult(month, "La obligación cambió. Revisa el importe antes de confirmar.", true);
+            return PaymentResult(month, regime, entity, "La obligación cambió. Revisa el importe antes de confirmar.", true);
 
         try
         {
+            var kind = new DocumentKind("pago-pensiones", "PAGOPENSIONES", "Pago de pensiones", "OBLIGACIONES");
+            var folder = DocumentUploadRules.Folder(kind.Code, id.ToString(CultureInfo.InvariantCulture));
+            var evidence = await PayPlanningController.SavePaymentEvidenceAsync(input, kind, folder, files, ct);
             await repository.SaveObligationAsync(Actor, obligation with
             {
                 FechaPago = input.Date,
-                ReferenciaPago = input.Reference.Trim()
+                ReferenciaPago = input.Reference.Trim(),
+                ObservacionPago = evidence.Observation,
+                AdjuntosPago = evidence.Attachments
             }, ct);
-            return PaymentResult(month, "Pago de la obligación confirmado.");
+            return PaymentResult(month, regime, entity, "Pago de la obligación confirmado.");
+        }
+        catch (MaintenanceException error)
+        {
+            return PaymentResult(month, regime, entity, error.Message, true);
         }
         catch (SqlException error) when (error.Number == 50000)
         {
-            return PaymentResult(month, "No se pudo confirmar el pago. Revisa si la obligación cambió.", true);
+            return PaymentResult(month, regime, entity, "No se pudo confirmar el pago. Revisa si la obligación cambió.", true);
         }
     }
 
-    private RedirectToActionResult PaymentResult(string month, string message, bool error = false)
+    [HttpGet("{id:long}/DocumentoPago")]
+    public async Task<IActionResult> PaymentDocument(long id, string month, int index, CancellationToken ct)
+    {
+        if (id <= 0 || !TryMonth(month, out var period)) return BadRequest();
+        var data = await repository.ObligationsAsync(Actor, period, ct);
+        var row = data.Obligaciones.FirstOrDefault(item => item.ObligacionId == id && item.FechaPago is not null);
+        if (row?.AdjuntosPago is not { } documents || index < 0 || index >= documents.Length)
+            return NotFound();
+
+        var document = documents[index];
+        try
+        {
+            var bytes = await files.ReadAsync(document, ct);
+            Response.Headers["Cache-Control"] = "private, no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return bytes is null ? NotFound() : File(bytes, document.TipoContenido, document.NombreOriginal);
+        }
+        catch (MaintenanceException error)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, error.Message);
+        }
+    }
+
+    private RedirectToActionResult PaymentResult(string month, string? regime, string? entity, string message, bool error = false)
     {
         TempData[error ? "ObligationError" : "ObligationMessage"] = message;
-        return RedirectToAction(nameof(Index), new { month });
+        return RedirectToAction(nameof(Index), new { month, regime, entity });
     }
 
     [HttpPost("/Planillas/SCTR")]
@@ -298,7 +399,8 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
 public sealed record SctrList(SctrPolicy[] Policies, bool CanEdit, string? Status, string Worker);
 
 public sealed record PayrollObligationsPage(PayrollObligations Data, string Month,
-    PayrollObligation? Obligation, SctrPolicy? Policy, bool CanEdit, IReadOnlyList<PensionEstimate> Estimates);
+    PayrollObligation? Obligation, SctrPolicy? Policy, bool CanEdit, IReadOnlyList<PensionEstimate> Estimates, string? Regime = null, string? Entity = null,
+    IReadOnlyList<string>? AfpEntities = null, string PeriodStatus = "PENDIENTE", IReadOnlyList<string>? Regimes = null);
 
 public sealed record PensionRatesPage(string Month, IReadOnlyList<PensionEstimate> Rates);
 
@@ -306,6 +408,23 @@ public sealed class PensionRateForm
 {
     [Required, StringLength(100)] public string Entity { get; set; } = "";
     [Range(typeof(decimal), "0.0001", "100")] public decimal Rate { get; set; }
+}
+
+public sealed class PensionPlanningInput
+{
+    public bool Include { get; set; }
+    public long Id { get; set; }
+    public string? Version { get; set; }
+    public string? Type { get; set; }
+    public string? Entity { get; set; }
+    public List<PensionContributionInput> Aportes { get; set; } = [];
+    public DateOnly? Due { get; set; }
+}
+
+public sealed class PensionContributionInput
+{
+    public string? Documento { get; set; }
+    public decimal? Aporte { get; set; }
 }
 
 public sealed class ObligationForm
@@ -336,4 +455,6 @@ public sealed class PaymentConfirmationForm
     [Required] public string Version { get; set; } = "";
     [Required] public DateOnly? Date { get; set; }
     [Required, StringLength(100)] public string Reference { get; set; } = "";
+    [StringLength(1000)] public string? Observation { get; set; }
+    public List<IFormFile> Attachments { get; set; } = [];
 }

@@ -3,6 +3,7 @@
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
 @* Firma: FRANCO LARA - 10/11/2026 | Ficha independiente con estimado, trabajadores incluidos y alta pendiente para programar el pago. *@
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Identifica la ficha mensual como Pensiones. *@
 @{
     var catalog = await PayrollCatalog.CatalogAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, Context.RequestAborted);
     var obligation = Model.Obligation;
@@ -10,7 +11,7 @@
 }
 <header class="hyt-page-header">
     <div><h1>@ViewData["Title"]</h1><p>Período @Model.Month</p></div>
-    <a asp-action="Index" asp-route-month="@Model.Month" class="hyt-button-secondary">Volver a obligaciones</a>
+    <a asp-action="Index" asp-route-month="@Model.Month" class="hyt-button-secondary">Volver a Pensiones</a>
 </header>
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
 @if (obligation is null)

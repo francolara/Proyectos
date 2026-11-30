@@ -1,10 +1,11 @@
 @* Firma: FRANCO LARA - 19/11/2026 | Integra los mapas de Operación y Obligaciones con fichas y accesos autorizados para configuración documental, planillas y proveedores. *@
+@* Firma: FRANCO LARA - 30/11/2026 | Identifica el mapa de Planillas y logística y enlaza los ajustes de correlativo. *@
 @using GestionServicios.Web.Navigation
 @using GestionServicios.Web.Security
 @{
     ViewData["Title"] = "Mapa operativo";
     ViewData["Wide"] = true;
-    var areas = new[] { (Id: "operacion", Label: "Operación"), (Id: "planillas", Label: "Obligaciones") };
+    var areas = new[] { (Id: "operacion", Label: "Operación"), (Id: "planillas", Label: "Planillas y logística") };
 }
 <section class="hyt-operational-map">
     <header>
@@ -47,6 +48,7 @@
     <template id="hyt-map-module-links">
         @if (User.HasClaim(AccessService.PermissionClaim, "CONFIGURACION.CONSULTAR"))
         {
+            <a class="hyt-button-secondary" data-module="correlativo-presupuestos" asp-controller="Company" asp-action="BudgetNumber">Correlativo de presupuestos</a>
             <a class="hyt-button-secondary" data-module="firmas-presupuesto" href="@Url.Action("Index", "Company", null, null, null, "company-signature-heading")">Firmas para presupuestos</a>
             <a class="hyt-button-secondary" data-module="series-venta" asp-controller="Company" asp-action="ElectronicDocuments">Comprobantes electrónicos</a>
             <a class="hyt-button-secondary" data-module="telecredito-config" asp-controller="TelecreditSettings" asp-action="Index">Configurar Telecrédito BCP</a>

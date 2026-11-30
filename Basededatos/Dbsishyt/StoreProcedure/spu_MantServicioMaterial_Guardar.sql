@@ -6,6 +6,7 @@
 -- Firma: FRANCO LARA | Create date: 05/11/2026 | Códigos automáticos inalterables y retiro de posición del maestro de materiales.
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Valida permisos específicos de alta, edición y activación del maestro.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Guarda y audita el código de detracción opcional del catálogo.
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Genera el código MAT con una secuencia exclusiva de materiales.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_MantServicioMaterial_Guardar
@@ -77,7 +78,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoMaterial;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @CodigoInterno=N'MAT-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.ServicioMaterial AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.CodigoInterno=@CodigoInterno) BREAK;

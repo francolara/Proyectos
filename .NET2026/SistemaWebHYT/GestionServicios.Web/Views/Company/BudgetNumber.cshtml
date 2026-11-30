@@ -1,0 +1,47 @@
+@* Firma: FRANCO LARA - 30/11/2026 | Consulta y ajuste del siguiente correlativo con campo inicialmente vacío y vista previa al ingresar un valor. *@
+@using System.Globalization
+@using GestionServicios.Web.ViewModels.Maintenance
+@model BudgetNumberModel
+@{ ViewData["Title"] = "Correlativo de presupuestos"; }
+
+<header class="hyt-page-header">
+    <div><h1>Correlativo de presupuestos</h1><p>Define el número que usará el próximo presupuesto.</p></div>
+    <a asp-action="Index" class="hyt-button-secondary">Volver a Configuración HYT</a>
+</header>
+
+@if (TempData["Notice"] is string notice)
+{
+    <p role="status">@notice</p>
+}
+<section class="hyt-panel hyt-master-form" aria-label="Siguiente correlativo de presupuesto">
+    <p>Mínimo permitido <strong>@Model.Minimum.ToString(CultureInfo.InvariantCulture)</strong></p>
+    @if (Model.CanEdit && Model.Minimum <= long.MaxValue)
+    {
+        <form asp-action="SaveBudgetNumber" method="post" data-hyt-save>
+            <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
+            <div class="hyt-master-fields">
+                <div class="hyt-field">
+                    <label asp-for="Next">Siguiente correlativo de presupuesto</label>
+                    <input asp-for="Next" type="text" inputmode="numeric" pattern="[0-9]{1,19}" maxlength="19" required />
+                </div>
+                <div class="hyt-field">
+                    <label for="budget-number-preview">Vista previa para el mes actual</label>
+                    <output id="budget-number-preview" for="Next" data-period="@Model.Period" data-minimum="@Model.Minimum.ToString(CultureInfo.InvariantCulture)">—</output>
+                </div>
+                <div class="hyt-field hyt-field-wide">
+                    <label asp-for="Reason">Motivo del ajuste</label>
+                    <textarea asp-for="Reason" maxlength="1000" rows="3" required></textarea>
+                </div>
+            </div>
+            <button type="submit" class="hyt-button-primary">Guardar correlativo</button>
+        </form>
+    }
+    else if (Model.Minimum > long.MaxValue)
+    {
+        <p>Se agotó el rango de correlativos.</p>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/hyt-budget-number.js" asp-append-version="true" defer></script>
+}

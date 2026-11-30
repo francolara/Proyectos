@@ -1,0 +1,40 @@
+@model GestionServicios.Application.Payroll.PayPlan
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Imprime los importes guardados de CTS y Gratificaciones. Muestra el correlativo de su tipo. *@
+@* Firma: FRANCO LARA | Create date: 30/11/2026 | Imprime banco, cuenta y CCI con permiso de consulta bancaria. *@
+@{
+    Layout = "_ReportPrintLayout";
+    var title = Model.Frecuencia == "CTS" ? "CTS" : "Gratificaciones";
+    ViewData["Title"] = title;
+    ViewData["ReportSubtitle"] = title;
+    ViewData["ReportFooter"] = "HYT · Importes en soles.";
+}
+<section class="hyt-report-pay-card">
+    <h2>@title</h2>
+    <p>Planificación N.º @Model.NumeroPlan?.ToString("D6") · @Model.Desde.ToString("dd/MM/yyyy") al @Model.Hasta.ToString("dd/MM/yyyy")</p>
+    @if (Model.FechaPago is DateOnly paid)
+    {
+        <p>Pagada el @paid.ToString("dd/MM/yyyy") · Operación @Model.ReferenciaPago</p>
+        @if (!string.IsNullOrWhiteSpace(Model.ObservacionPago)) { <p>Observación: @Model.ObservacionPago</p> }
+    }
+    else { <p>Pendiente de pago</p> }
+</section>
+<table class="hyt-report-table">
+    <thead><tr><th scope="col">Trabajador</th><th scope="col">Cargo</th>
+        @if (Model.VerCuenta)
+        {
+            <th scope="col">Banco</th><th scope="col">N.º de cuenta</th><th scope="col">CCI</th>
+        }
+        <th scope="col" class="hyt-report-money">Importe (S/)</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model.Filas)
+    {
+        <tr><th scope="row">@row.Nombre</th><td>@(row.Cargo ?? "—")</td>
+            @if (Model.VerCuenta)
+            {
+                <td>@(row.Banco ?? "—")</td><td>@(row.Cuenta ?? "—")</td><td>@(row.Cci ?? "—")</td>
+            }
+            <td class="hyt-report-money">@row.Neto.ToString("N2")</td></tr>
+    }
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="@(Model.VerCuenta ? 5 : 2)">Total</th><td>@Model.Filas.Sum(row => row.Neto).ToString("N2")</td></tr></tfoot>
+</table>

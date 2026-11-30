@@ -19,8 +19,12 @@
     "Script/035_PermisosPagosPersonal.sql",
     "Script/064_AdjuntoPolizaSctrHYT.sql",
     "StoreProcedure/spu_PolizaSctrHYT_Adjunto.sql",
+    "Tablas/PlanPensionHYT.sql",
+    "Script/074_EvidenciaPagoPensionesHYT.sql",
+    "Script/078_AportesTrabajadorPensionesHYT.sql",
     "StoreProcedure/spu_ObligacionesHYT_Consultar.sql",
     "StoreProcedure/spu_ObligacionPersonalHYT_Guardar.sql",
+    "StoreProcedure/spu_PlanPensionHYT_Guardar.sql",
     "StoreProcedure/spu_PolizaSctrHYT_Guardar.sql",
     "Script/036_PermisosObligaciones.sql"
   ]

@@ -19,7 +19,8 @@
 </header>
 <form method="get" class="hyt-filters" asp-action="Index" asp-route-entity="@Model.Entity.Key">
 @if (Model.ParentId.HasValue) { <input type="hidden" name="parentId" value="@Model.ParentId" /> }
-<div class="hyt-field"><label for="master-search">@(Model.Entity.Key=="unidades"?"Buscar por código, abreviatura, descripción o código SUNAT":Model.Entity.Key=="contactos"?"Buscar por contacto, cliente o tienda":Model.Entity.Key=="tiendas"?"Buscar por código o descripción del registro o cliente":"Buscar por código o descripción")</label><input id="master-search" name="search" value="@Model.Search" maxlength="200" type="search" /></div>
+@* Firma: FRANCO LARA - 30/11/2026 | Identifica la búsqueda por SAP en el listado de materiales. *@
+<div class="hyt-field"><label for="master-search">@(Model.Entity.Key=="unidades"?"Buscar por código, abreviatura, descripción o código SUNAT":Model.Entity.Key=="contactos"?"Buscar por contacto, cliente o tienda":Model.Entity.Key=="tiendas"?"Buscar por código o descripción del registro o cliente":Model.Entity.Key=="materiales"?"Buscar por código, descripción o SAP":"Buscar por código o descripción")</label><input id="master-search" name="search" value="@Model.Search" maxlength="200" type="search" /></div>
 @if(Model.Entity.Key=="materiales")
 {
     <div class="hyt-field"><label for="material-active">Estado</label><select id="material-active" name="active">

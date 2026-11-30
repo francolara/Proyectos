@@ -71,6 +71,9 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
             Kind = worker.Kind, StartDate = DateOnly.FromDateTime(worker.StartDate),
             Bank = worker.Bank, Account = CanSeeAccount ? worker.Account : worker.MaskedAccount,
             Cci = CanSeeAccount ? worker.Cci : null,
+            CuentaCts = CanSeeAccount ? worker.CuentaCts : null,
+            BancoCts = CanSeeAccount ? worker.BancoCts : null,
+            CciCts = CanSeeAccount ? worker.CciCts : null,
             BcpDocumentType = worker.Telecredit?.DocumentType,
             BcpAccountType = CanSeeAccount ? worker.Telecredit?.AccountType : null,
             BcpCurrency = CanSeeAccount ? worker.Telecredit?.Currency : null,
@@ -102,6 +105,21 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
         var hasAccount = !string.IsNullOrWhiteSpace(input.Account) || !string.IsNullOrWhiteSpace(input.Cci);
         if (CanSeeAccount && string.IsNullOrWhiteSpace(input.Bank) == hasAccount)
             ModelState.AddModelError("", "Completa el banco y el número de cuenta o CCI.");
+
+        if (CanSeeAccount && input.EditCtsAccount)
+        {
+            input.BancoCts = input.BancoCts?.Trim();
+            var isBcp = Telecredit.IsBcp(input.BancoCts);
+            input.CuentaCts = isBcp ? Telecredit.NormalizeAccount(input.CuentaCts) : input.CuentaCts?.Trim();
+            var hasCtsDestination = !string.IsNullOrWhiteSpace(input.CuentaCts) || !string.IsNullOrWhiteSpace(input.CciCts);
+            if (string.IsNullOrEmpty(input.BancoCts) == hasCtsDestination)
+                ModelState.AddModelError(nameof(input.BancoCts), "Completa el banco y el número de cuenta CTS o CCI.");
+            if (!string.IsNullOrEmpty(input.CciCts) &&
+                (input.CciCts.Length != 20 || !input.CciCts.All(char.IsAsciiDigit)))
+                ModelState.AddModelError(nameof(input.CciCts), "El CCI CTS debe tener 20 dígitos.");
+            if (isBcp && !string.IsNullOrEmpty(input.CuentaCts) && !Telecredit.ValidCtsAccount(input.CuentaCts))
+                ModelState.AddModelError(nameof(input.CuentaCts), "Ingresa una cuenta CTS BCP en soles de 14 dígitos.");
+        }
 
         var document = input.Document?.Trim() ?? "";
         if (input.EditTelecredit && input.BcpDocumentType is not null &&
@@ -141,7 +159,9 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
                         input.EditConcepts ? input.Concepts : null,
                         input.EditTelecredit ? new(input.BcpDocumentType, null,
                             CanSeeAccount ? input.BcpAccountType : null, CanSeeAccount ? input.BcpCurrency : null) : null,
-                        CanSeeAccount && input.EditTelecredit, input.GivenNames?.Trim(), input.Surnames?.Trim()), ct);
+                        CanSeeAccount && input.EditTelecredit, input.GivenNames?.Trim(), input.Surnames?.Trim(), CanSeeAccount ? input.CuentaCts : null,
+                        CanSeeAccount && input.EditCtsAccount, CanSeeAccount ? input.BancoCts : null,
+                        CanSeeAccount ? input.CciCts : null), ct);
                 TempData["WorkerSaved"] = "Trabajador guardado.";
                 return RedirectToAction(nameof(Details), new { id = savedId });
             }
@@ -159,6 +179,9 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
         {
             input.Account = null;
             input.Cci = null;
+            input.CuentaCts = null;
+            input.BancoCts = null;
+            input.CciCts = null;
             input.Bank = null;
             input.BcpAccountType = null;
             input.BcpCurrency = null;
@@ -201,6 +224,10 @@ public sealed class WorkerForm
 
     [RegularExpression("[0-9]{20}", ErrorMessage = "El CCI debe tener 20 dígitos.")]
     public string? Cci { get; set; }
+    [StringLength(34)] public string? CuentaCts { get; set; }
+    [StringLength(80)] public string? BancoCts { get; set; }
+    [StringLength(20)] public string? CciCts { get; set; }
+    public bool EditCtsAccount { get; set; }
 
     [Required, RegularExpression("PLANILLA|EXTERNO", ErrorMessage = "Selecciona un tipo de trabajador.")]
     public string Kind { get; set; } = "PLANILLA";

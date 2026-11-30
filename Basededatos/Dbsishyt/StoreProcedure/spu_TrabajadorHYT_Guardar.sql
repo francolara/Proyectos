@@ -5,6 +5,7 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Guarda los conceptos habituales y datos de Telecrédito con los permisos existentes.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Guarda nombres y apellidos y compone el nombre completo en orden Apellidos Nombres.
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Valida y guarda banco, cuenta y CCI CTS de forma independiente con permiso bancario.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_TrabajadorHYT_Guardar
@@ -34,6 +35,7 @@ CREATE OR ALTER PROCEDURE dbo.spu_TrabajadorHYT_Guardar
     @ActualizarIdentidadBcp BIT=0, @TipoDocumentoBcp CHAR(1)=NULL, @DocumentoBcp VARCHAR(40)=NULL,
     @ActualizarAbonoBcp BIT=0, @TipoCuentaBcp CHAR(1)=NULL, @MonedaCuentaBcp CHAR(3)=NULL,
     @Nombres NVARCHAR(180)=NULL, @Apellidos NVARCHAR(180)=NULL
+    , @ActualizarCuentaCts BIT=0, @CuentaCts VARCHAR(100)=NULL, @BancoCts NVARCHAR(80)=NULL, @CciCts VARCHAR(100)=NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -105,6 +107,27 @@ BEGIN
             OR (@FrecuenciaPago IS NOT NULL AND @FrecuenciaPago NOT IN ('SEMANAL', 'QUINCENAL', 'MENSUAL')))
             THROW 51000, N'Revise el horario, regimen previsional y frecuencia de pago.', 1;
 
+        IF @ActualizarCuentaCts=1
+        BEGIN
+            IF dbo.fn_HYTPermiso(@UsuarioId,N'TRABAJADORES.CUENTA')=0
+                THROW 51000,N'No tiene permiso para modificar la cuenta CTS.',1;
+            SET @CuentaCts=NULLIF(TRIM(@CuentaCts),'');
+            SET @BancoCts=NULLIF(TRIM(@BancoCts),N'');
+            SET @CciCts=NULLIF(TRIM(@CciCts),'');
+            IF @BancoCts IS NULL AND @CuentaCts IS NOT NULL AND @CciCts IS NULL SET @BancoCts=N'BCP';
+            IF (@BancoCts IS NULL AND @CciCts IS NOT NULL)
+                OR (@BancoCts IS NOT NULL AND @CuentaCts IS NULL AND @CciCts IS NULL)
+                OR LEN(@CuentaCts)>34
+                OR (@CciCts IS NOT NULL AND (LEN(@CciCts)<>20 OR @CciCts COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9]%'))
+                THROW 51000,N'Revise el banco, la cuenta y el CCI CTS.',1;
+            IF @BancoCts COLLATE Latin1_General_100_CI_AI IN
+                (N'BCP',N'Banco de Crédito',N'Banco de Crédito del Perú',N'Banco de Crédito del Perú (BCP)')
+                AND @CuentaCts IS NOT NULL AND (LEN(@CuentaCts)<>14
+                    OR @CuentaCts COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9]%'
+                    OR SUBSTRING(@CuentaCts,12,1)<>'0' OR @CuentaCts='00000000000000')
+                THROW 51000,N'Revise la cuenta CTS BCP en soles.',1;
+        END;
+
         BEGIN TRANSACTION;
         IF @ActualizarPuesto = 1
         BEGIN
@@ -123,7 +146,7 @@ BEGIN
         BEGIN
             INSERT INTO dbo.TrabajadorHYT (Documento, NombreCompleto, Nombres, Apellidos, Tipo, FechaIngreso, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CargoId, SueldoMensual,
                  HoraEntradaHabitual, HoraSalidaHabitual, RegimenPrevisional, AdministradoraAFP, FrecuenciaPago,
-                 TipoDocumentoBcp, DocumentoBcp, TipoCuentaBcp, MonedaCuentaBcp)
+                 TipoDocumentoBcp, DocumentoBcp, TipoCuentaBcp, MonedaCuentaBcp, CuentaCts, BancoCts, CciCts)
             VALUES (@Documento, @NombreCompleto, @Nombres, @Apellidos, @Tipo, @FechaIngreso, CASE WHEN @ActualizarCuenta = 1 THEN @Banco END,
                     CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END,
                     CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo,
@@ -136,7 +159,10 @@ BEGIN
                     CASE WHEN @ActualizarIdentidadBcp=1 THEN @TipoDocumentoBcp END,
                     CASE WHEN @ActualizarIdentidadBcp=1 THEN @DocumentoBcp END,
                     CASE WHEN @ActualizarAbonoBcp=1 THEN @TipoCuentaBcp END,
-                    CASE WHEN @ActualizarAbonoBcp=1 THEN @MonedaCuentaBcp END);
+                    CASE WHEN @ActualizarAbonoBcp=1 THEN @MonedaCuentaBcp END,
+                    CASE WHEN @ActualizarCuentaCts=1 THEN @CuentaCts END,
+                    CASE WHEN @ActualizarCuentaCts=1 THEN @BancoCts END,
+                    CASE WHEN @ActualizarCuentaCts=1 THEN @CciCts END);
             SET @TrabajadorId = SCOPE_IDENTITY();
             SET @Accion = N'CREAR';
         END
@@ -161,7 +187,10 @@ BEGIN
                 TipoDocumentoBcp=CASE WHEN @ActualizarIdentidadBcp=1 THEN @TipoDocumentoBcp ELSE TipoDocumentoBcp END,
                 DocumentoBcp=CASE WHEN @ActualizarIdentidadBcp=1 THEN @DocumentoBcp ELSE DocumentoBcp END,
                 TipoCuentaBcp=CASE WHEN @ActualizarAbonoBcp=1 THEN @TipoCuentaBcp ELSE TipoCuentaBcp END,
-                MonedaCuentaBcp=CASE WHEN @ActualizarAbonoBcp=1 THEN @MonedaCuentaBcp ELSE MonedaCuentaBcp END
+                MonedaCuentaBcp=CASE WHEN @ActualizarAbonoBcp=1 THEN @MonedaCuentaBcp ELSE MonedaCuentaBcp END,
+                CuentaCts=CASE WHEN @ActualizarCuentaCts=1 THEN @CuentaCts ELSE CuentaCts END,
+                BancoCts=CASE WHEN @ActualizarCuentaCts=1 THEN @BancoCts ELSE BancoCts END,
+                CciCts=CASE WHEN @ActualizarCuentaCts=1 THEN @CciCts ELSE CciCts END
             WHERE TrabajadorId = @TrabajadorId AND VersionFila = @VersionFila;
 
             IF @@ROWCOUNT = 0

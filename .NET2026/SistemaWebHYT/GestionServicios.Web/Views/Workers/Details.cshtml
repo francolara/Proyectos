@@ -1,5 +1,6 @@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Separa cuentas de salarios y CTS en pestañas y mantiene el permiso bancario. *@
 @model GestionServicios.Web.Controllers.WorkerDetails
 @* Firma: FRANCO LARA - 09/11/2026 | Ficha HYT con datos bancarios, cargo, sueldo, horario, previsión, frecuencia y accesos a vacaciones, asistencia y estado de cuenta. Incluye CCI opcional. Ayudas de catálogo en pop-up. Horarios habituales en intervalos de media hora. Encabezado de horario y frecuencia de pago. Quita el acceso a registro horario de la ficha. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Agrega el acceso a Registrar Cese y permite asociar conceptos habituales de planilla y registrar identidad y cuenta de abono para Telecrédito. *@
@@ -161,7 +162,11 @@
         @if (Model.CanSeeAccount)
         {
             <h2 class="hyt-payroll-group-title">Datos bancarios</h2>
-            <div class="hyt-master-fields">
+            <div class="hyt-profile-tabs" role="tablist" aria-label="Datos bancarios" data-worker-bank-tabs hidden>
+                <button type="button" id="worker-salary-tab" role="tab" aria-selected="true" aria-controls="worker-salary-panel">Salarios</button>
+                <button type="button" id="worker-cts-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="worker-cts-panel">CTS</button>
+            </div>
+            <div id="worker-salary-panel" role="tabpanel" aria-labelledby="worker-salary-tab" class="hyt-master-fields">
                 <div class="hyt-field">
                     <label for="workers-bank-1">Banco</label>
                     <div class="hyt-catalog-field">
@@ -200,6 +205,27 @@
                     <input id="workers-cci" name="Cci" value="@input.Cci" inputmode="numeric" pattern="[0-9]{20}" maxlength="20" autocomplete="off" />
                 </div>
             </div>
+            <div id="worker-cts-panel" role="tabpanel" aria-labelledby="worker-cts-tab" class="hyt-master-fields"
+                 data-bank-error="@(!ViewData.ModelState.IsValid && new[] { "BancoCts", "CuentaCts", "CciCts" }.Any(key => ViewData.ModelState[key]?.Errors.Count > 0) ? "true" : "false")">
+                <input type="hidden" name="EditCtsAccount" value="true" />
+                <div class="hyt-field">
+                    <label for="workers-cts-bank">Banco CTS</label>
+                    <div class="hyt-catalog-field">
+                        <input id="workers-cts-bank" name="BancoCts" value="@input.BancoCts" maxlength="80" />
+                        <partial name="_PayrollCatalogPicker" model='@(new PayrollCatalogPicker("worker-cts-bank-lookup", "workers-cts-bank", "banco", catalog!.Bancos))' />
+                    </div>
+                </div>
+                <div class="hyt-field">
+                    <label for="workers-cts">Número de cuenta CTS</label>
+                    <input id="workers-cts" name="CuentaCts" value="@input.CuentaCts" maxlength="34" autocomplete="off" />
+                </div>
+                <div class="hyt-field">
+                    <label for="workers-cts-cci">CCI de la cuenta CTS</label>
+                    <input id="workers-cts-cci" name="CciCts" value="@input.CciCts" inputmode="numeric"
+                           pattern="[0-9]{20}" maxlength="20" autocomplete="off" />
+                </div>
+            </div>
+            <script src="~/hyt-worker-bank-tabs.js" asp-append-version="true" defer></script>
         }
         else if (input.Bank is not null)
         {
@@ -230,6 +256,9 @@ else
         @if (Model.CanSeeAccount)
         {
             <dt>CCI</dt><dd>@(input.Cci ?? "Sin registrar")</dd>
+            <dt>Banco CTS</dt><dd>@(input.BancoCts ?? "Sin registrar")</dd>
+            <dt>Cuenta CTS</dt><dd>@(input.CuentaCts ?? "Sin registrar")</dd>
+            <dt>CCI CTS</dt><dd>@(input.CciCts ?? "Sin registrar")</dd>
             var accountType = GestionServicios.Application.Payroll.Telecredit.IsBcp(input.Bank)
                 ? input.BcpAccountType switch
                     { "A" => "Ahorros BCP", "C" => "Corriente BCP", "M" => "Maestra BCP", _ => "Sin configurar" }

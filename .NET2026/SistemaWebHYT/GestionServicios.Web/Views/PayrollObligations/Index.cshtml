@@ -2,63 +2,183 @@
 @* Firma: FRANCO LARA - 09/11/2026 | Registro de AFP, ONP con catálogo previsional. Aplica el estándar HYT de grillas, filtros y formularios. Ayudas de catálogo en pop-up. Alinea importes y cantidades en la grilla. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Listado independiente con acceso a ficha y tasas previsionales. Muestra la programación y confirma pagos desde la fila. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Alinea y uniforma las acciones de edición y confirmación de pago por fila y agrega la impresión del mes consultado. *@
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación mensual con correlativo, aportes editables por trabajador, total por entidad y confirmación desde el encabezado. Unifica el orden de la confirmación de pago. *@
 @{
-    ViewData["Title"] = "Obligaciones";
+    ViewData["Title"] = "Pensiones";
     ViewData["Wide"] = true;
+    var savedRows = Model.Data.Obligaciones;
+    var pending = savedRows.Where(row => row.FechaPago is null).ToArray();
+    var draftRows = Model.CanEdit ? Model.Estimates.Where(estimate => !savedRows.Any(row =>
+        row.Tipo == estimate.Regimen && string.Equals(row.Entidad, estimate.Entidad, StringComparison.OrdinalIgnoreCase))).ToArray() : [];
+    var rows = savedRows.Select(row => (Saved: (GestionServicios.Application.Payroll.PayrollObligation?)row, row.Tipo, row.Entidad, row.Importe))
+        .Concat(draftRows.Select(row => (Saved: (GestionServicios.Application.Payroll.PayrollObligation?)null,
+            Tipo: row.Regimen, Entidad: row.Entidad, Importe: row.Estimado))).ToArray();
+    var details = rows.Select(line =>
+    {
+        var current = Model.Estimates.FirstOrDefault(item => item.Regimen == line.Tipo &&
+            string.Equals(item.Entidad, line.Entidad, StringComparison.OrdinalIgnoreCase))?.Trabajadores ?? [];
+        var saved = line.Saved?.Aportes;
+        return line.Saved?.FechaPago is not null ? saved ?? current :
+            current.Length == 0 ? saved ?? [] : current.Select(worker => worker with
+            {
+                Estimado = saved?.FirstOrDefault(item => item.Documento == worker.Documento)?.Estimado ?? worker.Estimado
+            }).ToArray();
+    }).ToArray();
 }
 <header class="hyt-page-header">
-    <div><h1>Obligaciones</h1><p>Programa las obligaciones de AFP y ONP.</p></div>
+    <h1>Pensiones</h1>
     <div class="hyt-master-related">
-        @if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+        @if (Model.Data.PlanId.HasValue && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
         {
-            <a class="hyt-button-secondary" asp-action="Index" asp-route-month="@Model.Month" asp-route-print="true" target="_blank" rel="noopener">Imprimir listado</a>
+            <a class="hyt-button-secondary" asp-action="Index" asp-route-month="@Model.Month" asp-route-print="true" asp-route-regime="@Model.Regime" asp-route-entity="@Model.Entity" target="_blank" rel="noopener">Imprimir planificación</a>
         }
 
     @if (Model.CanEdit)
     {
             <a asp-action="Rates" asp-route-month="@Model.Month" class="hyt-button-secondary">Porcentajes AFP y ONP</a>
-            <a asp-action="ObligationDetails" asp-route-month="@Model.Month" class="hyt-button-primary">Registrar obligación</a>
+            @if (pending.Length > 0)
+            {
+                <button type="button" class="hyt-button-primary" data-hyt-open="@(pending.Length == 1 ? $"obligation-payment-{pending[0].ObligacionId}" : "pension-select-payment")">Confirmar pago</button>
+            }
     }
     </div>
 </header>
 <form asp-action="Index" method="get" class="hyt-filters">
     <div class="hyt-field">
-        <label for="payrollobligations-month-1">Mes de AFP y ONP</label>
+        <label for="payrollobligations-month-1">Mes de pensiones</label>
         <input id="payrollobligations-month-1" type="month" name="month" value="@Model.Month" required />
     </div>
-    <button class="hyt-button-primary" type="submit">Consultar</button>
+    <div class="hyt-field">
+        <label for="pensions-regime">Régimen</label>
+        <select id="pensions-regime" name="regime">
+            <option value="">Todos</option>
+            @foreach (var regime in Model.Regimes ?? [])
+            {
+                <option value="@regime" selected="@(Model.Regime == regime)">@regime</option>
+            }
+        </select>
+    </div>
+    <div class="hyt-field">
+        <label for="pensions-entity">Administradora (AFP)</label>
+        <select id="pensions-entity" name="entity" disabled="@(Model.Regime == "ONP" || Model.AfpEntities?.Count == 0)">
+            <option value="">Todas</option>
+            @foreach (var entity in Model.AfpEntities ?? [])
+            {
+                <option value="@entity" selected="@string.Equals(entity, Model.Entity, StringComparison.OrdinalIgnoreCase)">@entity</option>
+            }
+        </select>
+    </div>
+    <button class="hyt-button-primary" type="submit">Cargar período</button>
 </form>
 @if (TempData["ObligationMessage"] is string message) { <p role="status">@message</p> }
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
-<h2>AFP y ONP</h2>
-@if (Model.Data.Obligaciones.Length == 0) { <p class="hyt-panel hyt-grid-message">No hay obligaciones registradas para el mes.</p> }
-else
+<section class="hyt-internal-code hyt-plan-period-card" aria-labelledby="pension-period-heading">
+    <h2 id="pension-period-heading">@Model.Data.Mes.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-PE"))</h2>
+    <span>N.º de planificación</span>
+    <output id="pension-plan-number">@(Model.Data.PlanId?.ToString("D6") ?? "Sin guardar")</output>
+    <span class="hyt-status">@Model.PeriodStatus</span>
+</section>
+@if (savedRows.Length == 0)
 {
-    <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Obligaciones AFP y ONP">
-        <table class="hyt-table hyt-align-payroll-obligations">
-            <thead><tr><th scope="col">Tipo</th><th scope="col">Entidad</th><th scope="col">Importe</th><th scope="col">Vence</th><th scope="col">Estado</th>@if (Model.CanEdit) { <th scope="col">Acción</th> }</tr></thead>
-            <tbody>
-            @foreach (var row in Model.Data.Obligaciones)
-            {
-                <tr><td>@row.Tipo</td><td>@row.Entidad</td><td>S/ @row.Importe.ToString("N2")</td><td>@row.Vencimiento.ToString("dd/MM/yyyy")</td>
-                    <td>@(row.Estado == "PAGADA" ? "Pagada" : row.Estado == "VENCIDA" ? "Pendiente · Vencida" : "Pendiente")</td>
-                    @if (Model.CanEdit)
-                    {
-                        <td>
-                            @if (row.FechaPago is null)
+    <p>No hay obligaciones registradas para el período y los filtros seleccionados.</p>
+}
+@if (rows.Length > 0)
+{
+    <form asp-action="SavePensionPlan" method="post" class="hyt-panel hyt-payroll-section" id="pension-plan-form" data-pension-plan>
+        <input type="hidden" name="month" value="@Model.Month" />
+        <input type="hidden" name="regime" value="@Model.Regime" />
+        <input type="hidden" name="entity" value="@Model.Entity" />
+        <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Planificación de pensiones">
+            <table class="hyt-table hyt-pay-plan-table">
+                <thead><tr>
+                    <th scope="col" class="hyt-numeric">N.º Ítem</th><th scope="col" class="hyt-numeric">Incluir</th>
+                    <th scope="col">Entidad</th><th scope="col">Régimen</th><th scope="col">Vencimiento</th>
+                    <th scope="col" class="hyt-money">Importe (S/)</th><th scope="col">Estado</th><th scope="col">Pago</th>
+                </tr></thead>
+                <tbody>
+                @for (var index = 0; index < rows.Length; index++)
+                {
+                    var line = rows[index];
+                    var row = line.Saved;
+                    var editable = Model.CanEdit && row?.FechaPago is null && Model.Estimates.Any(item => item.Regimen == line.Tipo &&
+                        string.Equals(item.Entidad, line.Entidad, StringComparison.OrdinalIgnoreCase));
+                    var currentTotal = editable ? details[index].Sum(item => item.Estimado) : line.Importe;
+                    var prefix = $"rows[{index}]";
+                    <tr data-pension-entity="@index">
+                        <td class="hyt-numeric">@(index + 1)</td>
+                        <td class="hyt-numeric">
+                            @if (editable)
                             {
-                                <div class="hyt-obligation-row-actions">
-                                    <a class="hyt-button-secondary" asp-action="ObligationDetails" asp-route-month="@Model.Month" asp-route-obligationId="@row.ObligacionId">Editar</a>
-                                    <button type="button" class="hyt-button-secondary" data-hyt-open="obligation-payment-@row.ObligacionId">Confirmar pago</button>
-                                </div>
+                                <input name="@(prefix + ".Include")" type="checkbox" value="true" checked="@(row is not null)" aria-label="Incluir @line.Entidad" data-pension-include />
+                            }
+                            else { <span>—</span> }
+                        </td>
+                        <th scope="row">
+                            @line.Entidad
+                            <input type="hidden" name="@(prefix + ".Id")" value="@(row?.ObligacionId ?? 0)" />
+                            <input type="hidden" name="@(prefix + ".Version")" value="@(row is null ? null : Convert.ToBase64String(row.VersionFila))" />
+                            <input type="hidden" name="@(prefix + ".Type")" value="@line.Tipo" />
+                            <input type="hidden" name="@(prefix + ".Entity")" value="@line.Entidad" />
+                        </th>
+                        <td>@line.Tipo</td>
+                        <td>
+                            @if (editable)
+                            {
+                                <input type="date" name="@(prefix + ".Due")" value="@row?.Vencimiento.ToString("yyyy-MM-dd")"
+                                       aria-label="Vencimiento de @line.Entidad" data-pension-due required="@(row is not null)" />
+                            }
+                            else { @row?.Vencimiento.ToString("dd/MM/yyyy") }
+                        </td>
+                        <td class="hyt-money">
+                            <output data-pension-entity-total>@currentTotal.ToString("N2")</output>
+                        </td>
+                        <td>@(row?.Estado switch { "PAGADA" => "Pagada", "VENCIDA" => "Pendiente · Vencida", "PENDIENTE" => "Pendiente", _ => "Sin guardar" })</td>
+                        <td>
+                            @if (row?.FechaPago is DateOnly paid)
+                            {
+                                <div>@paid.ToString("dd/MM/yyyy") · @row.ReferenciaPago</div>
+                                @if (!string.IsNullOrWhiteSpace(row.ObservacionPago)) { <div>@row.ObservacionPago</div> }
+                                @if (row.AdjuntosPago is { Length: > 0 } documents)
+                                {
+                                    <ul aria-label="Documentos del pago">
+                                        @for (var attachment = 0; attachment < documents.Length; attachment++)
+                                        {
+                                            <li><a asp-action="PaymentDocument" asp-route-id="@row.ObligacionId" asp-route-month="@Model.Month"
+                                                   asp-route-index="@attachment">@documents[attachment].NombreOriginal</a></li>
+                                        }
+                                    </ul>
+                                }
                             }
                         </td>
-                    }
-                </tr>
+                    </tr>
+                }
+                </tbody>
+                <tfoot><tr><th scope="row" colspan="5">Total guardado</th><td class="hyt-money">@savedRows.Sum(row => row.Importe).ToString("N2")</td><td colspan="2"></td></tr></tfoot>
+            </table>
+        </div>
+        @if (Model.CanEdit && (draftRows.Length > 0 || pending.Length > 0))
+        {
+            <button type="submit" class="hyt-button-primary">Guardar planificación</button>
+        }
+    </form>
+}
+@if (Model.CanEdit && pending.Length > 1)
+{
+    <dialog id="pension-select-payment" class="hyt-modal" aria-labelledby="pension-select-title">
+        <header class="hyt-modal-header">
+            <h2 id="pension-select-title">Confirmar pago</h2>
+            <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
+        </header>
+        <div class="hyt-modal-body">
+            <p>Selecciona la entidad que se pagó.</p>
+            @foreach (var row in pending)
+            {
+                <button type="button" class="hyt-button-secondary" data-hyt-open="obligation-payment-@row.ObligacionId">
+                    @row.Entidad · S/ @row.Importe.ToString("N2")
+                </button>
             }
-            </tbody>
-        </table>
-    </div>
+        </div>
+    </dialog>
 }
 
 @if (Model.CanEdit)
@@ -68,17 +188,67 @@ else
         var dialogId = $"obligation-payment-{row.ObligacionId}";
         <dialog id="@dialogId" class="hyt-modal" aria-labelledby="@(dialogId + "-title")">
             <header class="hyt-modal-header">
-                <h2 id="@(dialogId + "-title")">Confirmar pago de obligación</h2>
+                <h2 id="@(dialogId + "-title")">Confirmar pago de pensiones</h2>
                 <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
             </header>
             <div class="hyt-modal-body">
                 <p><strong>@row.Entidad</strong> · @Model.Month · S/ @row.Importe.ToString("N2")</p>
-                <form asp-action="ConfirmPayment" asp-route-id="@row.ObligacionId" method="post" class="hyt-payroll-form">
+                <form asp-action="ConfirmPayment" asp-route-id="@row.ObligacionId" method="post" enctype="multipart/form-data" class="hyt-payroll-form">
                     <input type="hidden" name="month" value="@Model.Month" />
                     <input type="hidden" name="Version" value="@Convert.ToBase64String(row.VersionFila)" />
+                    <input type="hidden" name="regime" value="@Model.Regime" />
+                    <input type="hidden" name="entity" value="@Model.Entity" />
                     <partial name="_PaymentConfirmationFields" model="dialogId" />
                 </form>
             </div>
         </dialog>
     }
 }
+
+<section class="hyt-payroll-section" aria-labelledby="pensions-workers-heading">
+    <h2 id="pensions-workers-heading">Trabajadores del período</h2>
+    @if (!details.Any(workers => workers.Length > 0))
+    {
+        <p>Sin trabajadores para los filtros seleccionados.</p>
+    }
+    @for (var index = 0; index < rows.Length; index++)
+    {
+        var line = rows[index];
+        var workers = details[index];
+        if (workers.Length == 0) { continue; }
+        var editable = Model.CanEdit && line.Saved?.FechaPago is null && Model.Estimates.Any(item => item.Regimen == line.Tipo &&
+            string.Equals(item.Entidad, line.Entidad, StringComparison.OrdinalIgnoreCase));
+        <details class="hyt-panel" open="@(editable || !string.IsNullOrEmpty(Model.Regime))">
+            <summary>@line.Entidad · @workers.Length trabajadores</summary>
+            <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Trabajadores de @line.Entidad">
+                <table class="hyt-table hyt-pay-plan-table">
+                    <thead><tr><th scope="col">Documento</th><th scope="col">Trabajador</th>@if (Model.CanEdit) { <th scope="col">Sueldo mensual</th><th scope="col">Aporte estimado</th> }</tr></thead>
+                    <tbody>
+                    @for (var workerIndex = 0; workerIndex < workers.Length; workerIndex++)
+                    {
+                        var worker = workers[workerIndex];
+                        var prefix = $"rows[{index}].Aportes[{workerIndex}]";
+                        <tr><td>@worker.Documento</td><th scope="row">@worker.Nombre</th>
+                            @if (Model.CanEdit)
+                            {
+                                <td>S/ @worker.SueldoMensual.ToString("N2")</td>
+                                <td class="hyt-money">
+                                    @if (editable)
+                                    {
+                                        <input type="hidden" form="pension-plan-form" name="@(prefix + ".Documento")" value="@worker.Documento" />
+                                        <input form="pension-plan-form" name="@(prefix + ".Aporte")" inputmode="decimal"
+                                               aria-label="Aporte estimado de @worker.Nombre" value="@worker.Estimado.ToString("0.00")"
+                                               data-plan-base data-pension-contribution="@index" />
+                                    }
+                                    else { @worker.Estimado.ToString("N2") }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</section>
+<script src="~/hyt-pension-plan.js" asp-append-version="true" defer></script>

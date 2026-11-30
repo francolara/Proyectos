@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 30/11/2026 | Enlaza el ajuste del correlativo de presupuestos. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Agrega acceso a series y administra firmas nombradas con estado y predeterminada. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Configuración HYT con ubigeo, tarjeta de configuración de presupuesto con subtítulo, firmante, cargo y consideraciones y firma JPG/PNG en Cloudflare con tarjeta y cabecera compactas. *@
 @using GestionServicios.Web.ViewModels.Maintenance
@@ -7,7 +8,7 @@
 @* Firma: FRANCO LARA - 05/11/2026 | Acciones presentadas como botones HYT; Franja común de responsables sin historial en edición. Consideraciones predeterminadas editables para presupuestos. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Acceso al mantenimiento de la cuenta de cargo de Telecrédito BCP. *@
 @{ViewData["Title"]="Datos de HYT";}
-<header class="hyt-page-header"><div><h1>Datos de HYT</h1><p>Identificación y contacto utilizados al preparar nuevas revisiones de presupuesto.</p></div><div class="hyt-payroll-actions"><a class="hyt-button-secondary" asp-controller="TaxRate" asp-action="Index">Vigencias del IGV</a><a class="hyt-button-secondary" asp-controller="TelecreditSettings" asp-action="Index">Telecrédito BCP</a><a class="hyt-button-secondary" asp-action="ElectronicDocuments">Comprobantes electrónicos</a></div></header>
+<header class="hyt-page-header"><div><h1>Datos de HYT</h1><p>Identificación y contacto utilizados al preparar nuevas revisiones de presupuesto.</p></div><div class="hyt-payroll-actions"><a class="hyt-button-secondary" asp-controller="TaxRate" asp-action="Index">Vigencias del IGV</a><a class="hyt-button-secondary" asp-controller="TelecreditSettings" asp-action="Index">Telecrédito BCP</a><a class="hyt-button-secondary" asp-action="ElectronicDocuments">Comprobantes electrónicos</a><a class="hyt-button-secondary" asp-action="BudgetNumber">Correlativo de presupuestos</a></div></header>
 @if(TempData["Notice"] is string notice){<p role="status">@notice</p>}
 <form asp-action="Save" method="post" class="hyt-panel hyt-master-form" data-hyt-save><div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
 <input name="Id" type="hidden" value="@Model.Input.Id" /><input name="RowVersion" type="hidden" value="@Model.Input.RowVersion" />

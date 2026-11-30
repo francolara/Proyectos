@@ -3,6 +3,7 @@
 @* Firma: FRANCO LARA - 10/11/2026 | Presenta abonos y cargos e identifica la primera o segunda quincena en la planificación impresa. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Imprime abonos y cargos debajo del trabajador, con fecha, concepto o descripción e importe. Agrega la tarjeta de planificación, correlativo, cargo y colores de abonos y cargos. *@
 @{
+    @* Firma: FRANCO LARA | Create date: 24/11/2026 | Imprime la observación del pago registrado. Muestra el correlativo de su tipo. *@
     Layout = "_ReportPrintLayout";
     ViewData["Title"] = "Planificación de Planilla";
     ViewData["ReportSubtitle"] = "Reporte de gestión · Planificación de Planilla";
@@ -12,13 +13,14 @@
 }
 <section class="hyt-report-pay-card" aria-labelledby="report-pay-plan-heading">
     <h2 id="report-pay-plan-heading">Planificación de Planilla</h2>
-    <p>N.º de planificación <strong class="hyt-report-pay-number">@Model.PlanId?.ToString("D6")</strong></p>
+    <p>N.º de planificación <strong class="hyt-report-pay-number">@Model.NumeroPlan?.ToString("D6")</strong></p>
     <p><strong>@label</strong> · @Model.Desde.ToString("dd/MM/yyyy") al @Model.Hasta.ToString("dd/MM/yyyy")</p>
     <p><strong class="hyt-report-pay-status">@(Model.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</strong> ·
         @Model.Filas.Length @(Model.Filas.Length == 1 ? "trabajador incluido" : "trabajadores incluidos")</p>
     @if (Model.FechaPago is DateOnly paid)
     {
         <p><strong>Pagada y cerrada</strong> · @paid.ToString("dd/MM/yyyy") · Operación @Model.ReferenciaPago</p>
+        @if (!string.IsNullOrWhiteSpace(Model.ObservacionPago)) { <p>Observación: @Model.ObservacionPago</p> }
     }
 </section>
 <div class="hyt-report-table-region" tabindex="0" role="region" aria-label="Detalle de la planificación">

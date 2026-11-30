@@ -35,9 +35,13 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     }
 
     public Task<TelecreditBatch> ReadBatchAsync(string actor, long planId, byte[] version, string kind, CancellationToken ct)
-        => Task.FromResult(new TelecreditBatch(planId, chargeAccount, kind == "PLANILLA"
+        => Task.FromResult(new TelecreditBatch(planId, chargeAccount, kind == "CTS"
+            ? [new(1, "Pérez Ñahui", "1", "00000042", worker.BancoCts, worker.CuentaCts, worker.CciCts, null, "PEN", payPlan!.Filas.Single().Neto, false)]
+            : kind == "GRATIF"
+            ? [new(1, "Pérez Ñahui", "1", "00000042", "BCP", "1910008791097", null, "C", "PEN", payPlan!.Filas.Single().Neto, false)]
+            : kind == "PLANILLA"
             ? [new(1, "Pérez Ñahui", "1", "00000042", "BCP", "1910008791097", null, "C", "PEN", 375.10m, false)]
-            : [new(2, "López Díaz", "3", "001ABC", "Interbank", null, "00963200000380987111", null, "PEN", 824.90m, false)]));
+            : [new(2, "López Díaz", "3", "001ABC", "Interbank", null, "00963200000380987111", null, "PEN", 824.90m, false)], Ruc: "20655555551"));
 
     public Task<IReadOnlyList<PayrollConcept>> ConceptsAsync(string actor, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<PayrollConcept>>(concepts);
@@ -56,13 +60,24 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
             Conceptos: concepts.Where(item => item.Activo).Select(item =>
                 new PayPlanConcept(item.ConceptoId, item.Nombre, item.Naturaleza, item.Calculo, item.Valor)).ToArray()));
 
+    public Task<StoredPayPlanReport[]> ReportPlansAsync(string actor, string series, DateOnly from, DateOnly to,
+        string? frequency, string? worker, CancellationToken ct)
+        => Task.FromResult<StoredPayPlanReport[]>(payPlan is { } plan && (plan.Frecuencia == series || series == "PLANILLA" && plan.Frecuencia is "SEMANAL" or "QUINCENAL" or "MENSUAL")
+            ? [new(plan.PlanId!.Value, plan.NumeroPlan ?? 1, plan.Frecuencia, plan.Desde, plan.Hasta,
+                plan.FechaPago, plan.ReferenciaPago, plan.ObservacionPago, plan.Filas.Length,
+                plan.Filas.Sum(row => row.Neto), plan.AdjuntosPago)] : []);
+
     public Task<PayPlan> ReportPlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct)
         => PlanAsync(actor, frequency, from, ct);
 
     public Task<long> ConfirmPlanAsync(string actor, string frequency, DateOnly from, byte[] version,
-        DateOnly date, string reference, CancellationToken ct)
+        DateOnly date, string reference, CancellationToken ct, PaymentEvidence? evidence = null)
     {
-        payPlan = payPlan! with { FechaPago = date, ReferenciaPago = reference };
+        payPlan = payPlan! with
+        {
+            FechaPago = date, ReferenciaPago = reference,
+            ObservacionPago = evidence?.Observation, AdjuntosPago = evidence?.Attachments
+        };
         return Task.FromResult(payPlan.PlanId!.Value);
     }
 
@@ -71,12 +86,16 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     {
         var row = lines.Single();
         payPlan = new(1, new byte[8], frequency, from, PeriodEnd(frequency, from),
-            [new(row.TrabajadorId, worker.Name, worker.Kind, row.Base, row.MinutosExtra, row.ImporteExtra, row.Descuento, row.Ajustes, Cargo: "Supervisor", Incluido: row.Incluido)]);
+            [new(row.TrabajadorId, worker.Name, worker.Kind, row.Base, row.MinutosExtra, row.ImporteExtra, row.Descuento, row.Ajustes, Banco: frequency == "CTS" ? worker.BancoCts : worker.Bank,
+                Cuenta: frequency == "CTS" ? worker.CuentaCts : worker.Account,
+                Cci: frequency == "CTS" ? worker.CciCts : worker.Cci, Cargo: "Supervisor",
+                Incluido: row.Incluido, CuentaCts: frequency == "CTS" ? worker.CuentaCts : null)], VerCuenta: true, NumeroPlan: 1);
         return Task.FromResult(1L);
     }
 
     private static DateOnly PeriodEnd(string frequency, DateOnly from) => frequency switch
     {
+        "CTS" or "GRATIF" => from.AddMonths(6).AddDays(-1),
         "SEMANAL" => from.AddDays(6),
         "QUINCENAL" when from.Day == 1 => from.AddDays(14),
         _ => new DateOnly(from.Year, from.Month, DateTime.DaysInMonth(from.Year, from.Month))
@@ -125,13 +144,25 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
 
     public Task<PayrollObligations> ObligationsAsync(string actor, DateOnly month, CancellationToken ct)
         => Task.FromResult(new PayrollObligations(month, obligation?.Mes == month ? [obligation] : [],
-            policy is null ? [] : [policy], [new(worker.Id, worker.Name), new(2, "Segundo trabajador")]));
+            policy is null ? [] : [policy], [new(worker.Id, worker.Name), new(2, "Segundo trabajador")], PlanId: obligation?.Mes == month ? 1 : null));
 
     private decimal pensionRate = 10m;
 
     public Task<IReadOnlyList<PensionEstimate>> PensionEstimatesAsync(string actor, DateOnly month, CancellationToken ct, bool includeWorkers = false)
         => Task.FromResult<IReadOnlyList<PensionEstimate>>([new("Prima AFP", "AFP", pensionRate, 1500m, 15m * pensionRate,
-            includeWorkers ? [new(worker.Document, worker.Name, 1500m, 15m * pensionRate)] : null)]);
+            includeWorkers ? [new(worker.Document, worker.Name, 1500m, 15m * pensionRate)] : null),
+            new("AFP sin afiliados", "AFP", 10m, 0m, 0m, []),
+            new("ONP", "ONP", 13m, 1000m, 130m,
+                includeWorkers ? [new("00000003", "Trabajador ONP de prueba", 1000m, 130m)] : null)]);
+
+    public async Task<long> SavePensionPlanAsync(string actor, DateOnly month, IReadOnlyList<PensionPlanLine> lines, CancellationToken ct)
+    {
+        foreach (var line in lines)
+            await SaveObligationAsync(actor, new(line.Id, line.Tipo, line.Entidad, month, line.Aportes?.Sum(item => item.Aporte) ?? line.Importe,
+                line.Vencimiento, null, null, new byte[8], "", Aportes: line.Aportes?.Select(item =>
+                    new PensionEstimateWorker(item.Documento, "Trabajador ONP de prueba", 1000m, item.Aporte)).ToArray()), ct);
+        return 1;
+    }
 
     public Task<long> SavePensionRateAsync(string actor, string entity, decimal rate, CancellationToken ct)
     {
@@ -211,7 +242,10 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
         => Task.FromResult(1L);
 
     public Task<long> SaveWorkerAsync(string actor, WorkerInput input, CancellationToken ct)
-        => Task.FromResult(1L);
+    {
+        if (input.UpdateCtsAccount) worker = worker with { CuentaCts = input.CuentaCts, BancoCts = input.BancoCts, CciCts = input.CciCts };
+        return Task.FromResult(1L);
+    }
 
     public Task<WorkerVacations> VacationsAsync(string actor, long workerId, DateOnly today, CancellationToken ct)
         => Task.FromResult(new WorkerVacations(period is null ? [] : [period], vacation is null ? [] : [vacation]));

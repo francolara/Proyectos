@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Devuelve el código SAP y las tarifas PEN y USD para el listado de Materiales y servicios.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Filtra materiales por estado y afectación a detracción en listado e impresión.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -28,17 +29,37 @@ BEGIN
         SELECT m.MaterialId AS Id, m.CodigoInterno AS Codigo, m.Descripcion AS Descripcion, CASE WHEN m.Activo = 1 THEN N'ACTIVO' ELSE N'INACTIVO' END AS Estado,
             (SELECT STRING_AGG(CONVERT(NVARCHAR(MAX), z.Descripcion), N', ') FROM dbo.MaterialZona AS mz INNER JOIN dbo.Zona AS z ON z.Id = mz.ZonaId WHERE mz.MaterialId = m.MaterialId) AS Informacion, m.FechaRegistro, creador.Nombres AS UsuarioRegistro,
             m.FechaActualizacion, editor.Nombres AS UsuarioActualizacion,
-            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion
+            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion, m.CodigoMaterialSAP
         INTO #Pagina FROM dbo.ServicioMaterial AS m
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id = m.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id = m.UsuarioActualizacion
         WHERE (@Patron IS NULL OR m.CodigoInterno LIKE @Patron ESCAPE N'~' OR m.Descripcion LIKE @Patron ESCAPE N'~' OR m.CodigoMaterialSAP LIKE @Patron ESCAPE N'~') AND (@SoloActivos = 0 OR m.Activo = 1)
             AND (@Activo IS NULL OR m.Activo=@Activo)
             AND (@AfectoDetraccion IS NULL OR CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END)=@AfectoDetraccion);
-        SELECT p.Id, p.Codigo, p.Descripcion, p.Estado, p.Informacion,
-            p.FechaRegistro, p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion,p.AfectoDetraccion
-        FROM #Pagina AS p ORDER BY p.Codigo, p.Id
-        OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
+        WITH MaterialesPaginados AS
+        (
+            SELECT p.Id, p.Codigo, p.Descripcion, p.Estado, p.Informacion, p.FechaRegistro,
+                p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion, p.AfectoDetraccion, p.CodigoMaterialSAP
+            FROM #Pagina AS p
+            ORDER BY p.Codigo, p.Id
+            OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY
+        )
+        SELECT materialPaginado.Id, materialPaginado.Codigo, materialPaginado.Descripcion, materialPaginado.Estado, materialPaginado.Informacion, materialPaginado.FechaRegistro,
+            materialPaginado.UsuarioRegistro, materialPaginado.FechaActualizacion, materialPaginado.UsuarioActualizacion, materialPaginado.AfectoDetraccion, materialPaginado.CodigoMaterialSAP,
+            precio.PrecioPEN, precio.PrecioUSD
+        FROM MaterialesPaginados AS materialPaginado
+        OUTER APPLY
+        (
+            SELECT TOP (1) partida.PrecioPEN, partida.PrecioUSD
+            FROM dbo.TarifarioPartida AS partida
+            INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId = partida.VersionId
+            INNER JOIN dbo.Tarifario AS tarifa ON tarifa.TarifarioId = version.TarifarioId
+            WHERE partida.MaterialId = materialPaginado.Id
+            ORDER BY tarifa.EsTarifarioMaterial DESC, partida.Activo DESC,
+                CASE WHEN version.Estado = N'VIGENTE' THEN 0 ELSE 1 END,
+                version.VigenciaDesde DESC, partida.PartidaId DESC
+        ) AS precio
+        ORDER BY materialPaginado.Codigo, materialPaginado.Id;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS p;
         DROP TABLE #Pagina;
     END TRY

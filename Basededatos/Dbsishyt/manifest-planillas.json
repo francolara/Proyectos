@@ -16,6 +16,8 @@
     "StoreProcedure/spu_ProveedorHYT_Guardar.sql",
     "StoreProcedure/spu_PagoProveedor_Listar.sql",
     "Script/056_NombresTrabajadorHYT.sql",
+    "Script/075_CuentaCtsTrabajadorHYT.sql",
+    "Script/076_DatosBancariosCtsHYT.sql",
     "StoreProcedure/spu_TrabajadorHYT_Listar.sql",
     "StoreProcedure/spu_TrabajadorHYT_Guardar.sql",
     "StoreProcedure/spu_VacacionesHYT_Consultar.sql",

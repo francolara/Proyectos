@@ -1,0 +1,177 @@
+@model GestionServicios.Web.Controllers.OperationalReportPage
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Filtros, listados, evidencia e impresión de Planillas y Logística. *@
+@{
+    ViewData["Title"] = Model.Title;
+    ViewData["Wide"] = true;
+    var filter = Model.Filter;
+    var action = Model.Payroll ? "Payroll" : "Logistics";
+    var semester = filter.Kind is "CTS" or "GRATIF";
+}
+<header class="hyt-page-header">
+    <h1>@Model.Title</h1>
+    @if (Model.CanPrint && Model.Report.Count > 0)
+    {
+        <a asp-action="@action" asp-all-route-data="filter.PrintRoute()" target="_blank" rel="noopener"
+           class="hyt-button-secondary">Imprimir reporte</a>
+    }
+</header>
+<form asp-action="@action" method="get" class="hyt-filters">
+    <div class="hyt-field">
+        <label for="operational-kind">Tipo de reporte</label>
+        <select id="operational-kind" name="kind" data-report-kind>
+            @foreach (var kind in Model.Kinds)
+            {
+                <option value="@kind.Key" selected="@(filter.Kind == kind.Key)">@kind.Value</option>
+            }
+        </select>
+    </div>
+    @if (Model.Payroll)
+    {
+        @if (semester)
+        {
+            <div class="hyt-field">
+                <label for="operational-year">Año de pago</label>
+                <input id="operational-year" type="number" name="year" min="2" max="9998" value="@filter.Year" required />
+            </div>
+            <div class="hyt-field">
+                <label for="operational-period">Período de pago</label>
+                <select id="operational-period" name="period">
+                    <option value="1" selected="@(filter.Period == 1)">@(filter.Kind == "CTS" ? "Mayo" : "Julio")</option>
+                    <option value="2" selected="@(filter.Period == 2)">@(filter.Kind == "CTS" ? "Noviembre" : "Diciembre")</option>
+                </select>
+            </div>
+        }
+        else
+        {
+            <div class="hyt-field">
+                <label for="operational-month">Mes y año</label>
+                <input id="operational-month" type="month" name="month" value="@filter.Month" required />
+            </div>
+        }
+        @if (filter.Kind == "PLANILLA")
+        {
+            <div class="hyt-field">
+                <label for="operational-frequency">Frecuencia</label>
+                <select id="operational-frequency" name="frequency">
+                    <option value="">Todas</option>
+                    <option value="SEMANAL" selected="@(filter.Frequency == "SEMANAL")">Semanal</option>
+                    <option value="QUINCENAL" selected="@(filter.Frequency == "QUINCENAL")">Quincenal</option>
+                    <option value="MENSUAL" selected="@(filter.Frequency == "MENSUAL")">Mensual</option>
+                </select>
+            </div>
+        }
+        @if (filter.Kind == "PENSIONES")
+        {
+            <div class="hyt-field">
+                <label for="operational-regime">Régimen</label>
+                <select id="operational-regime" name="regime">
+                    <option value="">Todos</option>
+                    <option value="AFP" selected="@(filter.Regime == "AFP")">AFP</option>
+                    <option value="ONP" selected="@(filter.Regime == "ONP")">ONP</option>
+                </select>
+            </div>
+            <div class="hyt-field">
+                <label for="operational-entity">Administradora (AFP)</label>
+                <select id="operational-entity" name="entity" disabled="@(filter.Regime == "ONP" || Model.Entities.Length == 0)">
+                    <option value="">Todas</option>
+                    @foreach (var entity in Model.Entities)
+                    {
+                        <option value="@entity" selected="@(filter.Entity == entity)">@entity</option>
+                    }
+                </select>
+            </div>
+        }
+        else
+        {
+            <div class="hyt-field">
+                <label for="operational-search">Trabajador</label>
+                <input id="operational-search" type="search" name="search" value="@filter.Search" maxlength="180" />
+            </div>
+        }
+    }
+    else
+    {
+        <div class="hyt-field">
+            <label for="operational-from">Desde</label>
+            <input id="operational-from" type="date" name="from" value="@filter.From?.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="hyt-field">
+            <label for="operational-to">Hasta</label>
+            <input id="operational-to" type="date" name="to" value="@filter.To?.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="hyt-field">
+            <label for="operational-supplier">Proveedor</label>
+            <input id="operational-supplier" type="search" name="supplier" value="@filter.Supplier" maxlength="150" />
+        </div>
+        <div class="hyt-field">
+            <label for="operational-search">@(filter.Kind == "PROVEEDORES" ? "Presupuesto" : "Comprobante")</label>
+            <input id="operational-search" type="search" name="search" value="@filter.Search" maxlength="150" />
+        </div>
+        <div class="hyt-field">
+            <label for="operational-currency">Moneda</label>
+            <select id="operational-currency" name="currency">
+                <option value="">Todas</option>
+                <option value="PEN" selected="@(filter.Currency == "PEN")">Soles</option>
+                <option value="USD" selected="@(filter.Currency == "USD")">Dólares</option>
+            </select>
+        </div>
+    }
+    <div class="hyt-field">
+        <label for="operational-status">Estado de pago</label>
+        <select id="operational-status" name="status">
+            <option value="">Todos</option>
+            <option value="PENDIENTE" selected="@(filter.Status == "PENDIENTE")">Pendientes</option>
+            <option value="PAGADA" selected="@(filter.Status == "PAGADA")">Pagados</option>
+        </select>
+    </div>
+    <button type="submit" class="hyt-button-primary">Consultar</button>
+</form>
+
+@if (Model.Report.Count == 0)
+{
+    <p class="hyt-panel hyt-grid-message">No hay registros con los filtros seleccionados.</p>
+}
+else
+{
+    @for (var tableIndex = 0; tableIndex < Model.Report.Tables.Length; tableIndex++)
+    {
+        var table = Model.Report.Tables[tableIndex];
+        var showEvidence = tableIndex == 0 && Model.Payroll;
+        <section class="hyt-panel hyt-payroll-section">
+            @if (table.Title is not null) { <h2>@table.Title</h2> }
+            <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="@(table.Title ?? Model.Report.Title)">
+                <table class="hyt-table">
+                    <thead><tr>
+                        @foreach (var header in table.Headers) { <th scope="col">@header</th> }
+                        @if (showEvidence) { <th scope="col">Adjuntos</th> }
+                    </tr></thead>
+                    <tbody>
+                    @{ var index = 0; }
+                    @foreach (var row in table.Rows)
+                    {
+                        <tr>
+                            @foreach (var cell in row) { <td>@cell</td> }
+                            @if (showEvidence)
+                            {
+                                var files = Model.Attachments[index];
+                                <td>
+                                    @if (files.Length == 0) { <span>Sin adjuntos</span> }
+                                    else
+                                    {
+                                        <details>
+                                            <summary>Ver @files.Length @(files.Length == 1 ? "adjunto" : "adjuntos")</summary>
+                                            <ul>@foreach (var file in files) { <li><a href="@file.Url">@file.Name</a></li> }</ul>
+                                        </details>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                        index++;
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+<script src="~/hyt-operational-report.js" asp-append-version="true" defer></script>

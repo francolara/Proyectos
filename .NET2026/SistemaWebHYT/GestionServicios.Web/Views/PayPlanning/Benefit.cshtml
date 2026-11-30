@@ -1,0 +1,209 @@
+@model GestionServicios.Web.Controllers.PayPlanningPage
+@inject TimeProvider BenefitClock
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación semestral de CTS y Gratificaciones con exportación de Gratificaciones como Haberes y de CTS con cuenta del maestro visible en la grilla estándar. Unifica el orden de la confirmación de pago. Muestra el correlativo de su tipo. *@
+@* Firma: FRANCO LARA | Create date: 30/11/2026 | Muestra banco, cuenta y CCI de CTS y Gratificaciones. *@
+@{
+    var plan = Model.Plan;
+    var cts = plan.Frecuencia == "CTS";
+    var title = cts ? "CTS" : "Gratificaciones";
+    var first = cts ? plan.Desde.Month == 11 : plan.Desde.Month == 1;
+    var year = plan.Hasta.Year;
+    var start = plan.Desde.ToString("yyyy-MM-dd");
+    var selected = plan.Filas.Where(row => row.Incluido).ToArray();
+    var saved = plan.PlanId.HasValue && selected.Length > 0 && !plan.PorIncorporar;
+    var canExport = saved && Model.CanEdit && plan.VersionFila is not null &&
+        User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "TRABAJADORES.CUENTA");
+    var showBankDetails = plan.VerCuenta;
+    ViewData["Title"] = title;
+    ViewData["Wide"] = true;
+}
+<header class="hyt-page-header">
+    <h1>@title</h1>
+    @if (saved)
+    {
+        <div class="hyt-master-related">
+            <a asp-action="Report" asp-route-frequency="@plan.Frecuencia" asp-route-from="@start"
+               class="hyt-button-secondary" target="_blank" rel="noopener">Imprimir planificación</a>
+            @if (canExport)
+            {
+                <button type="button" class="hyt-button-secondary" data-hyt-open="benefit-bcp">Exportar BCP</button>
+            }
+            @if (Model.CanEdit && ViewData.ModelState.IsValid)
+            {
+                <button type="button" class="hyt-button-primary" data-hyt-open="benefit-confirm">Confirmar pago</button>
+            }
+        </div>
+    }
+</header>
+<form asp-action="Index" method="get" class="hyt-filters">
+    <input type="hidden" name="frequency" value="@plan.Frecuencia" />
+    <div class="hyt-field">
+        <label for="benefit-year">Año de pago</label>
+        <input id="benefit-year" name="year" type="number" min="2" max="9998" value="@year" required />
+    </div>
+    <div class="hyt-field">
+        <label for="benefit-semester">Período de pago</label>
+        <select id="benefit-semester" name="semester">
+            <option value="1" selected="@first">@(cts ? "Mayo" : "Julio")</option>
+            <option value="2" selected="@(!first)">@(cts ? "Noviembre" : "Diciembre")</option>
+        </select>
+    </div>
+    <button class="hyt-button-primary" type="submit">Cargar período</button>
+</form>
+@if (TempData["PayPlanSaved"] is string message) { <p role="status">@message</p> }
+@if (TempData["PayPlanPaymentError"] is string error) { <p class="hyt-validation" role="alert">@error</p> }
+<section class="hyt-internal-code hyt-plan-period-card">
+    <h2>@plan.Desde.ToString("dd/MM/yyyy") al @plan.Hasta.ToString("dd/MM/yyyy")</h2>
+    <span>N.º de planificación</span>
+    <output id="pay-plan-number">@(plan.NumeroPlan?.ToString("D6") ?? "Sin guardar")</output>
+    <span class="hyt-status">@(plan.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</span>
+</section>
+@if (plan.FechaPago is DateOnly paid)
+{
+    <p>Pagada el @paid.ToString("dd/MM/yyyy") · Operación @plan.ReferenciaPago</p>
+    @if (!string.IsNullOrWhiteSpace(plan.ObservacionPago)) { <p><strong>Observación</strong> @plan.ObservacionPago</p> }
+    @if (plan.AdjuntosPago is { Length: > 0 } documents)
+    {
+        <ul aria-label="Documentos del pago">
+            @for (var i = 0; i < documents.Length; i++)
+            {
+                <li><a asp-action="PaymentDocument" asp-route-frequency="@plan.Frecuencia" asp-route-from="@start"
+                       asp-route-index="@i">@documents[i].NombreOriginal</a></li>
+            }
+        </ul>
+    }
+}
+@if (Model.TelecreditErrors is { Count: > 0 } errors)
+{
+    <div class="hyt-validation validation-summary-errors" role="alert">
+        <strong>Revisa los datos para exportar a Telecrédito BCP.</strong>
+        <ul>@foreach (var exportError in errors) { <li>@exportError</li> }</ul>
+    </div>
+}
+@if (plan.Filas.Length == 0)
+{
+    <p class="hyt-panel hyt-grid-message">Sin trabajadores de planilla para el período seleccionado.</p>
+}
+else
+{
+    @if (plan.PorIncorporar) { <p>Guarda el listado para incorporar a los trabajadores del período.</p> }
+    <form asp-action="Save" method="post" class="hyt-panel hyt-payroll-section" data-benefit-form>
+        <input type="hidden" name="Frequency" value="@plan.Frecuencia" />
+        <input type="hidden" name="From" value="@start" />
+        <input type="hidden" name="Version" value="@(plan.VersionFila is null ? "" : Convert.ToBase64String(plan.VersionFila))" />
+        <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
+        <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Importes planificados">
+            <table class="hyt-table hyt-pay-plan-table">
+                <thead><tr>
+                    <th scope="col" class="hyt-numeric">N.º Ítem</th><th scope="col" class="hyt-numeric">Incluir</th>
+                    <th scope="col">Trabajador</th><th scope="col">Cargo</th><th scope="col">Ingreso</th>
+                    @if (showBankDetails)
+                    {
+                        <th scope="col">Banco</th>
+                        <th scope="col" class="hyt-numeric">N.º de cuenta</th>
+                        <th scope="col" class="hyt-numeric">CCI</th>
+                    }
+                    <th scope="col" class="hyt-money">Importe (S/)</th>
+                </tr></thead>
+                <tbody>
+                @for (var index = 0; index < plan.Filas.Length; index++)
+                {
+                    var row = plan.Filas[index];
+                    var prefix = $"Lines[{index}]";
+                    <tr data-plan-included="@(row.Incluido ? "true" : "false")">
+                        <td class="hyt-numeric">@(index + 1)</td>
+                        <td class="hyt-numeric">
+                            <input type="checkbox" name="@(prefix + ".Incluido")" value="true" checked="@row.Incluido"
+                                   disabled="@(!Model.CanEdit)" aria-label="Incluir a @row.Nombre en la planificación" data-benefit-included />
+                            @if (Model.CanEdit) { <input type="hidden" name="@(prefix + ".Incluido")" value="false" /> }
+                        </td>
+                        <th scope="row">@row.Nombre<input type="hidden" name="@(prefix + ".TrabajadorId")" value="@row.TrabajadorId" /></th>
+                        <td>@(row.Cargo ?? "—")</td>
+                        <td>@(row.FechaIngreso?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        @if (showBankDetails)
+                        {
+                            <td>@(row.Banco ?? "Sin registrar")</td>
+                            <td class="hyt-numeric">@(row.Cuenta ?? "Sin registrar")</td>
+                            <td class="hyt-numeric">@(row.Cci ?? "Sin registrar")</td>
+                        }
+                        <td class="hyt-money">
+                            @if (Model.CanEdit)
+                            {
+                                <input name="@(prefix + ".Base")" inputmode="decimal" required
+                                       aria-label="Importe para @row.Nombre" value="@row.Base.ToString("0.00")" data-plan-base data-benefit-amount />
+                            }
+                            else { @row.Base.ToString("N2") }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot><tr>
+                    <th scope="row" colspan="@(showBankDetails ? 8 : 5)">Totales</th>
+                    <td class="hyt-money"><output data-benefit-total>@selected.Sum(row => row.Neto).ToString("N2")</output></td>
+                </tr></tfoot>
+            </table>
+        </div>
+        @if (Model.CanEdit) { <button class="hyt-button-primary" type="submit">Guardar planificación</button> }
+    </form>
+}
+@if (saved && Model.CanEdit && ViewData.ModelState.IsValid)
+{
+    <dialog id="benefit-confirm" class="hyt-modal" aria-labelledby="benefit-confirm-title">
+        <header class="hyt-modal-header">
+            <h2 id="benefit-confirm-title">Confirmar pago</h2>
+            <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
+        </header>
+        <div class="hyt-modal-body">
+            <p>Total guardado <strong>S/ @selected.Sum(row => row.Neto).ToString("N2")</strong></p>
+            <form asp-action="ConfirmPayment" method="post" enctype="multipart/form-data" class="hyt-payroll-form">
+                <input type="hidden" name="frequency" value="@plan.Frecuencia" />
+                <input type="hidden" name="from" value="@start" />
+                <input type="hidden" name="Version" value="@Convert.ToBase64String(plan.VersionFila!)" />
+                <partial name="_PaymentConfirmationFields" model='"benefit-confirm"' />
+            </form>
+        </div>
+    </dialog>
+}
+@if (canExport)
+{
+    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(BenefitClock.GetUtcNow(),
+        TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
+    var previous = Model.TelecreditInput;
+    <dialog id="benefit-bcp" class="hyt-modal" aria-labelledby="benefit-bcp-title">
+        <header class="hyt-modal-header">
+            <h2 id="benefit-bcp-title">Exportar @title a BCP</h2>
+            <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
+        </header>
+        <div class="hyt-modal-body">
+            <form asp-action="ExportTelecredit" method="post" class="hyt-payroll-form" data-hyt-no-loading>
+                <input type="hidden" name="PlanId" value="@plan.PlanId" />
+                <input type="hidden" name="Frequency" value="@plan.Frecuencia" />
+                <input type="hidden" name="From" value="@start" />
+                <input type="hidden" name="Version" value="@Convert.ToBase64String(plan.VersionFila!)" />
+                <input type="hidden" name="Kind" value="@plan.Frecuencia" />
+                <div class="hyt-master-fields">
+                    <div class="hyt-field">
+                        <label for="benefit-bcp-date">Fecha de proceso</label>
+                        <input id="benefit-bcp-date" name="ProcessDate" type="date"
+                               value="@((previous?.ProcessDate ?? today).ToString("yyyy-MM-dd"))" min="@today.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="hyt-field">
+                        <label for="benefit-bcp-reference">Referencia del lote</label>
+                        <input id="benefit-bcp-reference" name="Reference" maxlength="40"
+                               value="@(previous?.Reference ?? (cts ? "PAGO DE CTS" : "PAGO DE GRATIFICACIONES"))" required />
+                        <small>Hasta 40 caracteres, sin números.</small>
+                    </div>
+                </div>
+                @if (!cts)
+                {
+                    <label><input type="checkbox" name="ValidateIdentity" value="true" checked="@(previous?.ValidateIdentity == true)" />
+                        Validar titularidad de la cuenta con el BCP (IDC)</label>
+                }
+                <div class="hyt-payroll-actions">
+                    <button type="submit" class="hyt-button-primary">Descargar TXT</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+}
+<script src="~/hyt-benefit.js" asp-append-version="true" defer></script>

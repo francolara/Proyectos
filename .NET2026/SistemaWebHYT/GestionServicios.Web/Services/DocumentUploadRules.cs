@@ -31,13 +31,13 @@ public static class DocumentUploadRules
     public static string Folder(string code,string number)
     {
         if(code=="FIRMA")return "ConfigHYT/Firma";
-        var root=code switch{"OC"=>"OCCliente","GUIA"=>"Guia","CONFIRMACION"=>"ConfirmacionCliente","PRESUPUESTO"=>"Presupuestos","SCTR"=>"SCTR",_=>throw new MaintenanceException("Tipo de carpeta no válido.")};
+        var root=code switch{"OC"=>"OCCliente","GUIA"=>"Guia","CONFIRMACION"=>"ConfirmacionCliente","PRESUPUESTO"=>"Presupuestos","SCTR"=>"SCTR","PAGOPLANILLA"=>"PagoPlanilla","PAGOCTS"=>"PagoCTS","PAGOPENSIONES"=>"PagoPensiones","PAGOGRATIFICACION"=>"PagoGratificacion",_=>throw new MaintenanceException("Tipo de carpeta no válido.")};
         var value=number.Trim(' ');if(value.Length is <1 or >100)throw new MaintenanceException("Revisa el número del documento para guardar su archivo.");
         return root+"/"+Regex.Replace(value,@"[^A-Za-z0-9_-]","_",RegexOptions.CultureInvariant);
     }
     public static void Reference(string key)
     {
-        if(!Regex.IsMatch(key,@"\A(?:(?:(?:Presupuestos|OCCliente|Guia|ConfirmacionCliente|SCTR)/[A-Za-z0-9_-]{1,100}|ConfigHYT/Firma)/)?[a-f0-9]{32}\.(pdf|png|jpg)\z",RegexOptions.CultureInvariant))throw new MaintenanceException("La referencia del archivo no es válida.");
+        if(!Regex.IsMatch(key,@"\A(?:(?:(?:Presupuestos|OCCliente|Guia|ConfirmacionCliente|SCTR|PagoPlanilla|PagoPensiones|PagoCTS|PagoGratificacion)/[A-Za-z0-9_-]{1,100}|ConfigHYT/Firma)/)?[a-f0-9]{32}\.(pdf|png|jpg)\z",RegexOptions.CultureInvariant))throw new MaintenanceException("La referencia del archivo no es válida.");
     }
     public static void Verify(DocumentAttachment file,byte[] bytes)
     {

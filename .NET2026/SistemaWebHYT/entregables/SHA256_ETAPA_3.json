@@ -69,7 +69,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantCliente_Guardar.sql",
-    "sha256": "aeb8a8f116952a5853e899d7725a9599074f635b1ee14b64560842f0f08b85c3"
+    "sha256": "d96713f7bb8dd2f30be636b42f2211aba1529a375e39099f256947a48d57df38"
   },
   {
     "path": "StoreProcedure/spu_MantTienda_Listar.sql",
@@ -81,7 +81,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantTienda_Guardar.sql",
-    "sha256": "cf530785ede2060c0b018103f696c8aaad009118fe211df8941fa5374643e546"
+    "sha256": "224d7a475f849e6046963dbc2245259dad1eb8a2894d45cb21a2f1f28daa57d5"
   },
   {
     "path": "StoreProcedure/spu_MantContactoCliente_Listar.sql",
@@ -105,7 +105,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantProveedorCliente_Guardar.sql",
-    "sha256": "2859ce8c8e585671e24e7ae09189877696a7b1eb76761d63ab265ba594ee3ae0"
+    "sha256": "25b6142eb03dbf25549dc4922d7564193553186ca5b248e71094c0893af7ec47"
   },
   {
     "path": "Script/061_HomologacionUnidadesHYT.sql",
@@ -133,7 +133,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantZona_Guardar.sql",
-    "sha256": "c55d907cbe3697f57846b58021fdca174eb6d59036644811069f6c2923e4acdd"
+    "sha256": "8ae546fe57fc7bf02a29547177145d9cecf9cf2ae4b272d2f487aaec4ae35109"
   },
   {
     "path": "StoreProcedure/spu_MantEspecialidad_Listar.sql",
@@ -145,7 +145,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantEspecialidad_Guardar.sql",
-    "sha256": "cc87c77f6640898421c652e040e9dcfd4c902325f753dc92d77b62ce3343844e"
+    "sha256": "bc6957df5cef47573b92ee767e5f955d49a3406ffa786c421f06cb1aba889e93"
   },
   {
     "path": "StoreProcedure/spu_MantTipoServicio_Listar.sql",
@@ -157,19 +157,23 @@
   },
   {
     "path": "StoreProcedure/spu_MantTipoServicio_Guardar.sql",
-    "sha256": "bfdc3cf9addf9e49d3390a32932bf76dde2050763b9ffb10f7019cd98cb10672"
+    "sha256": "66783eb3209931670c2d1348b616a290f59588138fae8411b9bfc0b7898dc442"
   },
   {
     "path": "StoreProcedure/spu_MantServicioMaterial_Listar.sql",
-    "sha256": "3029c258b1253efd160fc5a37e9f16bd05905c2600a5978e26639b530eb73b8f"
+    "sha256": "2b8f0226c6b5c8d9effdc6d9d79d1fce5a4b1192c1eae1b211c457ad98e42677"
   },
   {
     "path": "StoreProcedure/spu_MantServicioMaterial_Obtener.sql",
     "sha256": "31d927f067d384ec2ac46c9bf1ce7f9c4c81f90d6532a0ca1a3a75124b6733b2"
   },
   {
+    "path": "Script/080_SecuenciaCodigoMaterialHYT.sql",
+    "sha256": "ca1602b1c4cb3f96f392981f0940bfeeab733a91f01ef4779d5613ee7a3a540f"
+  },
+  {
     "path": "StoreProcedure/spu_MantServicioMaterial_Guardar.sql",
-    "sha256": "acdc8550f3a0c2b472bbeaf24b5f05e54468fef0ea5aba17d647575193a718af"
+    "sha256": "643bf8b6bdfab7530c408170c4752922df926b7bd7eb4bc8123541d01344294f"
   },
   {
     "path": "Script/012_PermisosEtapa3.sql",
@@ -177,6 +181,6 @@
   },
   {
     "path": "ETAPA_3_HYT.sql",
-    "sha256": "ff75a2053dc536751a5b59cfa2fa4e81b14a4b50f09275fb6844b56c4386ffa9"
+    "sha256": "6213a36fd7046f3c1e1d5a3446c5a8e568aa74ad30e5429a7870b53dfa8ed8e2"
   }
 ]

@@ -846,9 +846,10 @@ using(var proxyServices=proxyBuilder.Services.BuildServiceProvider())
 var payrollAccess = new TestAccessRepository();
 payrollAccess.Account = payrollAccess.Account with
 {
-    Permissions = ["PRESUPUESTOS.CONSULTAR", "CONFIGURACION.CONSULTAR", "CONFIGURACION.EDITAR", .. payrollPermissions]
+    Permissions = ["PRESUPUESTOS.CONSULTAR", "CONFIGURACION.CONSULTAR", "CONFIGURACION.EDITAR", "REPORTES.IMPRIMIR", .. payrollPermissions]
 };
-using var payrollFactory = new HytFactory(payrollAccess);
+var payrollR2 = new FakeR2Objects();
+using var payrollFactory = new HytFactory(payrollAccess, r2Objects: payrollR2);
 using var payrollClient = payrollFactory.CreateClient(new WebApplicationFactoryClientOptions
     { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
 async Task<HttpResponseMessage> PayrollPost(string path, Dictionary<string, string> fields, string? formPath = null)
@@ -925,7 +926,79 @@ Check((await payrollClient.GetStringAsync("/Planillas/Cargos/Ficha")).Contains("
 Check((await payrollClient.GetStringAsync("/Planillas/Cargos/Ficha/1")).Contains("Supervisor"),
     "La ficha de edición carga el cargo seleccionado");
 Check((await payrollClient.GetStringAsync("/Planillas/Obligaciones")).Contains("No hay obligaciones registradas"),
-    "Obligaciones muestra el estado vacío sin error");
+    "Pensiones muestra el estado vacío sin error");
+Check((await payrollClient.GetAsync("/modulo/reportes-logisticos")).Headers.Location?.OriginalString == "/Logistica/Reportes",
+    "Logística enlaza su pantalla de reportes");
+var logisticsSuppliers = WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Logistica/Reportes?kind=PROVEEDORES&currency=PEN&search=PPTO-1"));
+Check(logisticsSuppliers.Contains("PPTO-1") && logisticsSuppliers.Contains("Totales por moneda") &&
+    logisticsSuppliers.Contains("Saldo") && logisticsSuppliers.Contains("Imprimir reporte"),
+    "El reporte logístico de proveedores muestra abonos y saldo del presupuesto filtrado");
+var logisticsWithholdings = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(
+    "/Logistica/Reportes?kind=DETRACCIONES&from=2026-11-01&to=2026-11-30&currency=PEN&search=F001-123&print=true"));
+Check(logisticsWithholdings.Contains("F001-123") && logisticsWithholdings.Contains("Último pago"),
+    "La impresión de detracciones aplica rango, moneda y comprobante");
+const string pensionsUrl = "/Planillas/Obligaciones";
+const string filteredPensionsUrl = pensionsUrl + "?month=2026-11&regime=ONP";
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync(filteredPensionsUrl)).Contains("Trabajador ONP de prueba") &&
+    !(await payrollClient.GetStringAsync(filteredPensionsUrl)).Contains("Trabajador de prueba"),
+    "Pensiones filtra el detalle mensual de ONP");
+var afpPensions = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(pensionsUrl + "?month=2026-11&regime=AFP&entity=Prima%20AFP"));
+Check(afpPensions.Contains("Trabajador de prueba") && !afpPensions.Contains("Trabajador ONP de prueba"),
+    "Pensiones filtra trabajadores por administradora AFP");
+Check(!afpPensions.Contains("AFP sin afiliados"), "Pensiones oculta administradoras AFP sin trabajadores");
+using var pensionSaved = await PayrollPost(pensionsUrl + "/GuardarPlanificacion", new()
+{
+    ["month"] = "2026-11", ["rows[0].Include"] = "true", ["rows[0].Type"] = "ONP",
+    ["rows[0].Entity"] = "ONP", ["rows[0].Aportes[0].Documento"] = "00000003",
+    ["rows[0].Aportes[0].Aporte"] = "130.25", ["rows[0].Due"] = "2026-11-20"
+}, filteredPensionsUrl);
+Check(pensionSaved.StatusCode == HttpStatusCode.Redirect, "Pensiones guarda el importe mensual por entidad");
+var pensionPending = await payrollClient.GetStringAsync(filteredPensionsUrl);
+Check(pensionPending.Contains("rows[0].Aportes[0].Aporte") && pensionPending.Contains(">130.25</output>") &&
+    !pensionPending.Contains("rows[0].Amount"), "Pensiones recupera el aporte editado y muestra solo lectura para el total");
+Check(pensionPending.Contains("id=\"pension-plan-number\">000001</output>") &&
+    pensionPending.Contains("class=\"hyt-table hyt-pay-plan-table\"") &&
+    Regex.IsMatch(pensionPending, "<header[^>]*>[\\s\\S]*?Confirmar pago[\\s\\S]*?</header>"),
+    "Pensiones muestra correlativo mensual, grilla estándar y confirmación en el encabezado");
+using (var pensionPayment = new MultipartFormDataContent())
+{
+    var token = Regex.Match(pensionPending, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+    foreach (var field in new Dictionary<string, string>
+    {
+        ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token.Groups[1].Value),
+        ["month"] = "2026-11", ["regime"] = "ONP", ["Version"] = Convert.ToBase64String(new byte[8]),
+        ["Date"] = "2026-11-18", ["Reference"] = "PENSION QA", ["Observation"] = "Pago previsional de prueba"
+    })
+        pensionPayment.Add(new StringContent(field.Value), field.Key);
+    pensionPayment.Add(new ByteArrayContent("%PDF-1 cargo"u8.ToArray()), "Attachments", "pension-cargo.pdf");
+    pensionPayment.Add(new ByteArrayContent("%PDF-1 constancia"u8.ToArray()), "Attachments", "pension-constancia.pdf");
+    using var pensionPaid = await payrollClient.PostAsync(pensionsUrl + "/1/ConfirmarPago", pensionPayment);
+    var pensionPaidHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(filteredPensionsUrl));
+    Check(pensionPaid.StatusCode == HttpStatusCode.Redirect &&
+        pensionPaid.Headers.Location?.OriginalString.Contains("regime=ONP") == true &&
+        pensionPaidHtml.Contains("Pago previsional de prueba") &&
+        pensionPaidHtml.Contains("pension-cargo.pdf") && pensionPaidHtml.Contains("pension-constancia.pdf") &&
+        !pensionPaidHtml.Contains("obligation-payment-1"),
+        "Pensiones confirma con observación y dos adjuntos y protege la fila pagada");
+    Check(payrollR2.Files.Keys.Count(key => key.StartsWith("PagoPensiones/1/")) == 2 &&
+        (await payrollClient.GetByteArrayAsync(pensionsUrl + "/1/DocumentoPago?month=2026-11&index=1"))
+            .AsSpan().SequenceEqual("%PDF-1 constancia"u8),
+        "Pensiones guarda archivos privados en la carpeta de la obligación y permite descargar el segundo");
+}
+var pensionReport = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(filteredPensionsUrl + "&print=true"));
+Check(pensionReport.Contains("Pensiones AFP y ONP") && pensionReport.Contains("Trabajador ONP de prueba") &&
+    pensionReport.Contains("PENSION QA") && pensionReport.Contains("Pago previsional de prueba") &&
+    !pensionReport.Contains("Prima AFP"),
+    "La impresión de Pensiones respeta el régimen e incluye la evidencia textual del pago");
+const string pensionReportUrl = "/Planillas/Reportes?kind=PENSIONES&month=2026-11&regime=ONP&status=PAGADA";
+var pensionReporting = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(pensionReportUrl));
+Check(pensionReporting.Contains("PENSION QA") && pensionReporting.Contains("Ver 2 adjuntos") &&
+    pensionReporting.Contains("pension-constancia.pdf") && pensionReporting.Contains("Imprimir reporte"),
+    "Reportes de Planillas lista la pensión pagada con sus archivos descargables");
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync(pensionReportUrl + "&print=true")).Contains("PENSION QA"),
+    "El reporte imprimible de Pensiones conserva los filtros y el pago");
+var historicalPension = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(pensionsUrl + "?month=2026-10&regime=ONP"));
+Check(!historicalPension.Contains("PENSION QA"), "Pensiones conserva el pago en su propio período al cambiar de mes");
 Check(workerHtml.Contains("Interbank") && workerHtml.Contains("AFP Integra"),
     "La ficha ofrece los catálogos de bancos y AFP");
 const string sctrUrl = "/Planillas/SCTR";
@@ -978,6 +1051,12 @@ Check(policyDownload.StatusCode == HttpStatusCode.OK && policyDownload.Content.H
     "La consulta SCTR permite descargar el archivo y protege el adjunto contra edición");
 payrollAccess.Account = payrollAccess.Account with { Permissions = originalPermissions };
 const string planningUrl = "/Planillas/PlanificacionPagos";
+var ctsPlanning = await payrollClient.GetStringAsync(planningUrl + "?frequency=CTS&year=2026&semester=1");
+Check(ctsPlanning.Contains("01/11/2025 al 30/04/2026") && ctsPlanning.Contains("Guardar planificación"),
+    "CTS de mayo cruza el año y permite guardar el importe");
+var gratuityPlanning = await payrollClient.GetStringAsync(planningUrl + "?frequency=GRATIF&year=2026&semester=2");
+Check(gratuityPlanning.Contains("01/07/2026 al 31/12/2026") && gratuityPlanning.Contains("Importe para"),
+    "Gratificaciones de diciembre muestra el semestre y el importe por trabajador");
 var initialPlanningHtml = await payrollClient.GetStringAsync(planningUrl);
 var planningToday = TimeZoneInfo.ConvertTime(payrollFactory.Clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
 var initialHalf = planningToday.Day <= 15 ? "01" : "16";
@@ -1029,7 +1108,9 @@ Check(workerHtml.Contains("name=\"GivenNames\"") && workerHtml.Contains("name=\"
 Check((await PayrollPost("/Planillas/Trabajadores/Ficha", new()
 {
     ["Document"] = "00001000", ["GivenNames"] = "Ana María", ["Surnames"] = "Pérez Ñahui",
-    ["Kind"] = "PLANILLA", ["StartDate"] = "2026-11-10", ["Active"] = "true"
+    ["Kind"] = "PLANILLA", ["StartDate"] = "2026-11-10", ["Active"] = "true",
+    ["EditCtsAccount"] = "true", ["BancoCts"] = "BCP", ["CuentaCts"] = "191-00000000-0-34",
+    ["CciCts"] = "00219100000000000034"
 })).StatusCode == HttpStatusCode.Redirect, "La ficha registra un trabajador con nombres y apellidos separados");
 Check(Regex.IsMatch(workerHtml, "name=\"Document\"[\\s\\S]*?name=\"BcpDocumentType\"[\\s\\S]*?name=\"GivenNames\"") &&
     !workerHtml.Contains("name=\"BcpDocument\"") && workerHtml.Contains("BcpAccountType") &&
@@ -1037,6 +1118,19 @@ Check(Regex.IsMatch(workerHtml, "name=\"Document\"[\\s\\S]*?name=\"BcpDocumentTy
     "La ficha muestra el tipo junto al único número de documento");
 Check((await payrollClient.GetStringAsync("/Configuracion/HYT")).Contains(telecreditSettingsUrl),
     "Configuración HYT enlaza al mantenimiento de Telecrédito");
+const string budgetNumberUrl = "/Configuracion/HYT/CorrelativoPresupuesto";
+Check((await payrollClient.GetStringAsync("/Configuracion/HYT")).Contains(budgetNumberUrl),
+    "Configuración HYT enlaza al ajuste de correlativo");
+var budgetNumberHtml = await payrollClient.GetStringAsync(budgetNumberUrl);
+Check(budgetNumberHtml.Contains("data-minimum=\"1\"") && budgetNumberHtml.Contains("budget-number-preview"),
+    "El ajuste muestra el mínimo y la vista previa");
+using var missingBudgetNumberReason = await PayrollPost(budgetNumberUrl, new() { ["Next"] = "1843" });
+Check(WebUtility.HtmlDecode(await missingBudgetNumberReason.Content.ReadAsStringAsync()).Contains("Escribe un motivo"),
+    "El formulario de correlativo requiere motivo");
+using var savedBudgetNumber = await PayrollPost(budgetNumberUrl, new() { ["Next"] = "1843", ["Reason"] = "Inicio en HYT" });
+Check(savedBudgetNumber.StatusCode == HttpStatusCode.Redirect &&
+    (await payrollClient.GetStringAsync(budgetNumberUrl)).Contains("data-minimum=\"1843\""),
+    "El formulario guarda y vuelve a mostrar el siguiente correlativo");
 using var currencyMismatch = await PayrollPost(telecreditSettingsUrl, new()
 {
     ["AccountType"] = "C", ["AccountNumber"] = "1911000152155", ["Currency"] = "PEN"
@@ -1079,7 +1173,7 @@ Dictionary<string, string> ExportFields(string kind) => new()
 {
     ["Frequency"] = "SEMANAL", ["From"] = "2026-11-09", ["PlanId"] = "1",
     ["Version"] = Convert.ToBase64String(new byte[8]), ["Kind"] = kind,
-    ["ProcessDate"] = "2026-11-18", ["Reference"] = "HABERES DE NOVIEMBRE", ["ValidateIdentity"] = "true"
+    ["ProcessDate"] = planningToday.ToString("yyyy-MM-dd"), ["Reference"] = "HABERES DE NOVIEMBRE", ["ValidateIdentity"] = "true"
 };
 foreach (var (kind, subtype, category, accountType, net) in new[]
 {
@@ -1130,6 +1224,97 @@ Check(excludedSave.StatusCode == HttpStatusCode.Redirect &&
     excludedHtml.Contains("data-plan-included=\"false\"") &&
     excludedHtml.Contains("data-plan-footer=\"neto\">0.00") &&
     !excludedHtml.Contains("data-plan-confirm-button"), "Al desmarcar, se conserva la fila y se excluye del total guardado");
+using var gratuitySave = await PayrollPost(planningUrl, new()
+{
+    ["Frequency"] = "GRATIF", ["From"] = "2026-07-01",
+    ["Lines[0].TrabajadorId"] = "1", ["Lines[0].Base"] = "317.45", ["Lines[0].Incluido"] = "true"
+}, savedPlanningUrl);
+Check(gratuitySave.StatusCode == HttpStatusCode.Redirect, "Gratificaciones guarda el importe ingresado");
+const string savedGratuityUrl = planningUrl + "?frequency=GRATIF&from=2026-07-01";
+foreach (var path in new[] { savedGratuityUrl, planningUrl + "/Reporte?frequency=GRATIF&from=2026-07-01" })
+{
+    var gratuityBankHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(path));
+    Check(gratuityBankHtml.Contains(">Banco</th>") && gratuityBankHtml.Contains(">N.º de cuenta</th>") &&
+        gratuityBankHtml.Contains(">CCI</th>"), "Gratificaciones muestra las tres columnas bancarias en listado e impresión");
+}
+var gratuityFields = ExportFields("GRATIF");
+gratuityFields["Frequency"] = "GRATIF";
+gratuityFields["From"] = "2026-07-01";
+using var gratuityDownload = await PayrollPost(planningUrl + "/Telecredito", gratuityFields, savedGratuityUrl);
+var gratuityLines = Encoding.ASCII.GetString(await gratuityDownload.Content.ReadAsByteArrayAsync()).Split("\r\n");
+Check(gratuityDownload.IsSuccessStatusCode &&
+    gratuityDownload.Content.Headers.ContentDisposition?.FileName?.Contains("_GRATIFICACIONES_") == true &&
+    gratuityLines.Length == 3 && gratuityLines[0].Length == 113 && gratuityLines[0][15] == 'G' &&
+    gratuityLines[1].Length == 195 && gratuityLines[1][177..194] == "00000000000317.45",
+    "Gratificaciones descarga Haberes G por el importe guardado en el semestre");
+using var benefitSave = await PayrollPost(planningUrl, new()
+{
+    ["Frequency"] = "CTS", ["From"] = "2026-05-01",
+    ["Lines[0].TrabajadorId"] = "1", ["Lines[0].Base"] = "242.25", ["Lines[0].Incluido"] = "true",
+}, savedPlanningUrl);
+Check(benefitSave.StatusCode == HttpStatusCode.Redirect, "CTS guarda el importe ingresado");
+const string savedBenefitUrl = planningUrl + "?frequency=CTS&from=2026-05-01";
+var savedBenefitHtml = await payrollClient.GetStringAsync(savedBenefitUrl);
+Check(savedBenefitHtml.Contains("class=\"hyt-table hyt-pay-plan-table\"") &&
+    savedBenefitHtml.Contains("19100000000034</td>") && !savedBenefitHtml.Contains(".CuentaCts"),
+    "CTS usa la grilla de Planificación y muestra la cuenta del maestro en solo lectura");
+var ctsBankPrint = await payrollClient.GetStringAsync(planningUrl + "/Reporte?frequency=CTS&from=2026-05-01");
+Check(ctsBankPrint.Contains(">BCP</td>") && ctsBankPrint.Contains(">19100000000034</td>") &&
+    ctsBankPrint.Contains(">00219100000000000034</td>"),
+    "La impresión CTS muestra el banco, cuenta y CCI de CTS");
+Check(savedBenefitHtml.Contains("242.25") && savedBenefitHtml.Contains("enctype=\"multipart/form-data\"") &&
+    savedBenefitHtml.Contains("name=\"Attachments\"") && savedBenefitHtml.Contains("name=\"Observation\""),
+    "CTS presenta los campos de confirmación y el importe guardado");
+var ctsFields = ExportFields("CTS");
+ctsFields["Frequency"] = "CTS";
+ctsFields["From"] = "2026-05-01";
+using var ctsDownload = await PayrollPost(planningUrl + "/Telecredito", ctsFields, savedBenefitUrl);
+var ctsLines = Encoding.ASCII.GetString(await ctsDownload.Content.ReadAsByteArrayAsync()).Split("\r\n");
+Check(ctsDownload.IsSuccessStatusCode && ctsLines.Length == 3 &&
+    ctsLines[0].Length == 125 && ctsLines[0][40..53] == "620655555551 " &&
+    ctsLines[1].Length == 193 && ctsLines[1][1..15] == "19100000000034" &&
+    ctsLines[0][53..70] == "00000000000242.25" &&
+    ctsLines[0][110..125] == (1000152055L + 34).ToString("D15") &&
+    ctsLines[1][176..193] == "00000000000242.25",
+    "CTS descarga cabecera con RUC y registro con la cuenta CTS y el importe guardados");
+var ctsPayment = savingsPayment with { Banco = "BCP", Cuenta = "19100000000034", Cci = "00219100000000000034" };
+var ctsBatch = savingsBatch with { Ruc = "20655555551", Abonos = [ctsPayment] };
+foreach (var invalidCtsAccount in new string?[] { null, "1910008791097", "19100000000134", "00000000000000" })
+{
+    var invalidBatch = ctsBatch with { Abonos = [ctsPayment with { Cuenta = invalidCtsAccount }] };
+    var invalidCts = Telecredit.Generate(invalidBatch, "CTS", processDay, processDay, "PAGO CTS", false);
+    Check(invalidCts.File is null && invalidCts.Errors.Single().Contains("cuenta CTS BCP válida"),
+        "CTS rechaza destinos inválidos aunque el trabajador tenga CCI");
+}
+var missingRucCts = Telecredit.Generate(ctsBatch with { Ruc = null }, "CTS", processDay, processDay, "PAGO CTS", false);
+Check(missingRucCts.File is null && missingRucCts.Errors.Single().Contains("RUC"),
+    "CTS exige el RUC de la empresa antes de generar el archivo");
+using (var paymentContent = new MultipartFormDataContent())
+{
+    var paymentToken = Regex.Match(savedBenefitHtml, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+    var fields = new Dictionary<string, string>
+    {
+        ["__RequestVerificationToken"] = WebUtility.HtmlDecode(paymentToken.Groups[1].Value),
+        ["frequency"] = "CTS", ["from"] = "2026-05-01", ["Version"] = Convert.ToBase64String(new byte[8]),
+        ["Date"] = planningToday.ToString("yyyy-MM-dd"), ["Reference"] = "CTS QA", ["Observation"] = "Depósito de prueba"
+    };
+    foreach (var field in fields)
+        paymentContent.Add(new StringContent(field.Value), field.Key);
+    paymentContent.Add(new ByteArrayContent("%PDF-1 cargo"u8.ToArray()), "Attachments", "cargo.pdf");
+    paymentContent.Add(new ByteArrayContent("%PDF-1 recibo"u8.ToArray()), "Attachments", "recibo.pdf");
+    using var confirmation = await payrollClient.PostAsync(planningUrl + "/ConfirmarPago", paymentContent);
+    var confirmedHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(savedBenefitUrl));
+    Check(confirmation.StatusCode == HttpStatusCode.Redirect && confirmedHtml.Contains("Depósito de prueba") &&
+        confirmedHtml.Contains("cargo.pdf") && confirmedHtml.Contains("recibo.pdf"),
+        "Confirmar CTS conserva la observación y ambos adjuntos");
+    Check(payrollR2.Files.Keys.Count(key => Regex.IsMatch(key, "^PagoCTS/1/[a-f0-9]{32}[.]pdf$")) == 2,
+        "La confirmación guarda ambos documentos en objetos R2 privados dentro de PagoCTS/1");
+    var document = await payrollClient.GetByteArrayAsync(planningUrl + "/DocumentoPago?frequency=CTS&from=2026-05-01&index=1");
+    Check(document.AsSpan().SequenceEqual("%PDF-1 recibo"u8), "Descarga protegida devuelve el segundo adjunto de CTS");
+    var benefitsReport = WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Reportes?kind=CTS&year=2026&period=2&status=PAGADA"));
+    Check(benefitsReport.Contains("Ver 2 adjuntos") && benefitsReport.Contains("CTS QA") && benefitsReport.Contains("242.25"),
+        "El reporte CTS recupera el correlativo, el importe y los adjuntos del período pagado");
+}
 Check(workerHtml.Contains("/Planillas/Trabajadores/1/Vacaciones") && !workerHtml.Contains("Registro horario"),
     "La ficha del trabajador enlaza a vacaciones y retira el acceso de registro horario");
 Check((await payrollClient.GetStringAsync("/Planillas/Trabajadores")).Contains("Vacaciones pendientes"),
@@ -1438,7 +1623,7 @@ try
 }
 catch(System.Xml.XmlException){Check(true,"El lector XML impide DTD y entidades externas");}
 
-sealed class HytFactory(TestAccessRepository repository,bool turnstileEnabled=false,string siteKey="sitekey-prueba") : WebApplicationFactory<WebEntryPoint>
+sealed class HytFactory(TestAccessRepository repository,bool turnstileEnabled=false,string siteKey="sitekey-prueba", FakeR2Objects? r2Objects=null) : WebApplicationFactory<WebEntryPoint>
 {
     public StubCloudflareHandler Turnstile {get;}=new();
     public string FileRoot {get;}=Path.Combine(Path.GetTempPath(),"hyt-http-files-"+Guid.NewGuid().ToString("N"));
@@ -1476,7 +1661,16 @@ sealed class HytFactory(TestAccessRepository repository,bool turnstileEnabled=fa
             services.AddSingleton<ISecurityAdministrationRepository>(new TestSecurityAdministration(repository));
             services.RemoveAll<IMaintenanceRepository>(); services.AddSingleton<IMaintenanceRepository>(Maintenance);
             services.RemoveAll<ITaxRateRepository>(); services.AddSingleton<ITaxRateRepository>(TaxRates);
-            services.RemoveAll<GestionServicios.Web.Services.IDocumentFileStore>();services.AddScoped<GestionServicios.Web.Services.IDocumentFileStore,GestionServicios.Web.Services.PrivateDocumentFileStore>();
+            if (r2Objects is null)
+            {
+                services.RemoveAll<GestionServicios.Web.Services.IDocumentFileStore>();
+                services.AddScoped<GestionServicios.Web.Services.IDocumentFileStore,GestionServicios.Web.Services.PrivateDocumentFileStore>();
+            }
+            else
+            {
+                services.RemoveAll<GestionServicios.Web.Services.IR2ObjectClient>();
+                services.AddSingleton<GestionServicios.Web.Services.IR2ObjectClient>(r2Objects);
+            }
             services.RemoveAll<GestionServicios.Application.Followup.IDocumentFileRepository>();services.AddSingleton<GestionServicios.Application.Followup.IDocumentFileRepository>(new TestDocumentFileRepository(Documents));
             services.RemoveAll<GestionServicios.Application.Followup.IDocumentRepository>(); services.AddSingleton<GestionServicios.Application.Followup.IDocumentRepository>(Documents);
             services.RemoveAll<GestionServicios.Application.Billing.IFactoringRepository>();

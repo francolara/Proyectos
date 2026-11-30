@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Correlativo global de presupuestos y configuración de arranque.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -26,6 +27,7 @@ BEGIN
     );
 END;
 GO
+
 
 -- Fuente: Script/026_NumeroPresupuestoMensual.sql
 USE [SistemaWebHYT];
@@ -61,12 +63,14 @@ BEGIN CATCH
 END CATCH;
 GO
 
+
 -- Fuente: Script/027_NombreTipoServicioPresupuesto.sql
 USE [SistemaWebHYT];
 GO
 SET NOCOUNT ON;
 IF COL_LENGTH(N'dbo.PresupuestoPartida',N'TipoServicio') IS NOT NULL ALTER TABLE dbo.PresupuestoPartida ALTER COLUMN TipoServicio NVARCHAR(150) NULL;
 GO
+
 
 -- Fuente: Script/014_PresupuestosDocumentos.sql
 USE [SistemaWebHYT];
@@ -109,6 +113,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_GuiaPartida_D
     ALTER TABLE dbo.GuiaPartida WITH CHECK ADD CONSTRAINT CK_GuiaPartida_DosDecimales CHECK (Cantidad=ROUND(Cantidad,2));
 GO
 
+
 -- Fuente: StoreProcedure/spu_Presupuesto_AyudaTarifario.sql
 USE [SistemaWebHYT];
 GO
@@ -126,12 +131,26 @@ BEGIN
         IF @Pagina<1 OR @Pagina>100000000 OR @Fecha IS NULL OR @CodigoMoneda NOT IN (N'PEN',N'USD') THROW 51301,N'[HYT_VALIDACION] Revisa página, fecha y moneda.',1;
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[') + N'%';
+        DECLARE @TarifaMaterialId BIGINT;
+        IF @MaterialId IS NOT NULL AND @PartidaId IS NULL
+            SELECT TOP (1) @TarifaMaterialId=partida.PartidaId
+            FROM dbo.TarifarioPartida AS partida
+            INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId=partida.VersionId
+            INNER JOIN dbo.Tarifario AS tarifa ON tarifa.TarifarioId=version.TarifarioId
+            WHERE partida.MaterialId=@MaterialId
+            ORDER BY tarifa.EsTarifarioMaterial DESC, partida.Activo DESC,
+                CASE WHEN version.Estado=N'VIGENTE' THEN 0 ELSE 1 END,
+                version.VigenciaDesde DESC, partida.PartidaId DESC;
+
         SELECT partida.PartidaId AS PartidaTarifarioId,material.MaterialId,material.CodigoInterno,COALESCE(partida.Posicion,material.Posicion) AS Posicion,
             COALESCE(partida.CodigoMaterialSAP,material.CodigoMaterialSAP) AS CodigoMaterialSAP,material.Descripcion,unidad.Codigo AS Unidad,
             tarifa.Codigo AS CodigoTarifario,version.NumeroVersion,partida.CodigoTipoIGV,@CodigoMoneda AS CodigoMoneda,
             CONVERT(DECIMAL(19,2),CASE WHEN @CodigoMoneda=N'USD' THEN partida.PrecioUSD ELSE partida.PrecioPEN END) AS Precio,
             servicio.Descripcion AS TipoServicio,partida.NumeroNecesidad,
-            (SELECT STRING_AGG(CONVERT(NVARCHAR(MAX),zona.Descripcion),N', ') FROM dbo.TarifarioPartidaZona AS vinculo INNER JOIN dbo.Zona AS zona ON zona.Id=vinculo.ZonaId WHERE vinculo.PartidaId=partida.PartidaId) AS Zonas
+            (SELECT STRING_AGG(CONVERT(NVARCHAR(MAX),zona.Descripcion),N', ') FROM dbo.TarifarioPartidaZona AS vinculo INNER JOIN dbo.Zona AS zona ON zona.Id=vinculo.ZonaId WHERE vinculo.PartidaId=partida.PartidaId) AS Zonas,
+            ROW_NUMBER() OVER(PARTITION BY partida.MaterialId ORDER BY tarifa.EsTarifarioMaterial DESC,
+                CASE WHEN tarifa.ClienteId=@ClienteId THEN 0 ELSE 1 END,
+                version.VigenciaDesde DESC,partida.PartidaId DESC) AS Prioridad
         INTO #Pagina FROM dbo.TarifarioPartida AS partida
         INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId=partida.VersionId
         INNER JOIN dbo.Tarifario AS tarifa ON tarifa.TarifarioId=version.TarifarioId
@@ -139,13 +158,14 @@ BEGIN
         INNER JOIN dbo.UnidadMedida AS unidad ON unidad.Id=material.UnidadMedidaId
         LEFT JOIN dbo.TipoServicio AS servicio ON servicio.Id=partida.TipoServicioId
         WHERE (@MaterialId IS NULL OR material.MaterialId=@MaterialId) AND (@PartidaId IS NULL OR partida.PartidaId=@PartidaId) AND partida.Activo=1 AND tarifa.Activo=1 AND material.Activo=1 AND unidad.Activo=1 AND version.Estado=N'VIGENTE'
-            AND (tarifa.ClienteId IS NULL OR tarifa.ClienteId=@ClienteId)
+            AND (@MaterialId IS NULL OR @PartidaId IS NOT NULL OR partida.PartidaId=@TarifaMaterialId)
+            AND (@TarifaMaterialId IS NOT NULL OR tarifa.ClienteId IS NULL OR tarifa.ClienteId=@ClienteId)
             AND (version.VigenciaDesde IS NULL OR version.VigenciaDesde<=@Fecha) AND (version.VigenciaHasta IS NULL OR version.VigenciaHasta>=@Fecha)
             AND (@Busqueda IS NULL OR material.CodigoInterno LIKE @Patron ESCAPE N'~' OR material.Descripcion LIKE @Patron ESCAPE N'~' OR partida.CodigoMaterialSAP LIKE @Patron ESCAPE N'~' OR partida.Posicion LIKE @Patron ESCAPE N'~');
         SELECT pagina.PartidaTarifarioId,pagina.MaterialId,pagina.CodigoInterno,pagina.Posicion,pagina.CodigoMaterialSAP,pagina.Descripcion,pagina.Unidad,pagina.CodigoTarifario,pagina.NumeroVersion,
             pagina.CodigoTipoIGV,pagina.CodigoMoneda,pagina.Precio,pagina.TipoServicio,pagina.NumeroNecesidad,pagina.Zonas
-        FROM #Pagina AS pagina ORDER BY pagina.CodigoInterno,pagina.PartidaTarifarioId OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
-        SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina;
+        FROM #Pagina AS pagina WHERE pagina.Prioridad=1 ORDER BY pagina.CodigoInterno,pagina.PartidaTarifarioId OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
+        SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina WHERE pagina.Prioridad=1;
         DROP TABLE #Pagina;
     END TRY
     BEGIN CATCH
@@ -156,6 +176,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_Presupuesto_CambiarEstado.sql
 USE [SistemaWebHYT];
@@ -170,6 +191,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT=0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.CAMBIAR_ESTADO') = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF @@TRANCOUNT<>0 THROW 51302,N'[HYT_VALIDACION] La operación administra su transacción.',1;
         IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers AS usuario
             INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
@@ -228,6 +251,145 @@ BEGIN
 END;
 GO
 
+
+-- Fuente: Tablas/FirmaPresupuestoHYT.sql
+USE [SistemaWebHYT];
+GO
+IF OBJECT_ID(N'dbo.FirmaPresupuestoHYT',N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.FirmaPresupuestoHYT
+    (
+        FirmaId BIGINT IDENTITY NOT NULL CONSTRAINT PK_FirmaPresupuestoHYT PRIMARY KEY,
+        Nombre NVARCHAR(150) NOT NULL CONSTRAINT UQ_FirmaPresupuestoHYT_Nombre UNIQUE,
+        ArchivoJson NVARCHAR(2000) NOT NULL CHECK(ISJSON(ArchivoJson)=1),
+        Predeterminada BIT NOT NULL DEFAULT 0,
+        Activo BIT NOT NULL DEFAULT 1,
+        FechaRegistro DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+        UsuarioRegistro NVARCHAR(128) NOT NULL REFERENCES dbo.AspNetUsers(Id)
+    );
+    CREATE UNIQUE INDEX UX_FirmaPresupuestoHYT_Predeterminada ON dbo.FirmaPresupuestoHYT(Predeterminada) WHERE Predeterminada=1;
+END;
+GO
+
+
+-- Fuente: Script/068_MigrarFirmaPresupuestoHYT.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+IF NOT EXISTS(SELECT 1 FROM dbo.FirmaPresupuestoHYT)
+    INSERT INTO dbo.FirmaPresupuestoHYT(Nombre,ArchivoJson,Predeterminada,UsuarioRegistro)
+    SELECT COALESCE(NULLIF(TRIM(empresa.NombreFirmante),N''),N'Firma principal'),empresa.FirmaPresupuestoJson,1,empresa.UsuarioRegistro
+    FROM dbo.ConfiguracionHYT AS empresa WHERE empresa.Id=1 AND ISJSON(empresa.FirmaPresupuestoJson)=1;
+GO
+
+
+-- Fuente: StoreProcedure/spu_FirmaPresupuestoHYT_Listar.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_FirmaPresupuestoHYT_Listar @UsuarioId NVARCHAR(128)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,N'CONFIGURACION.CONSULTAR')=0 AND dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.CONSULTAR')=0
+            THROW 51300,N'[HYT_PERMISO] No tiene permiso para consultar las firmas.',1;
+        SELECT COALESCE((SELECT firma.FirmaId,firma.Nombre,firma.ArchivoJson,firma.Predeterminada,firma.Activo
+            FROM dbo.FirmaPresupuestoHYT AS firma ORDER BY firma.Predeterminada DESC,firma.Nombre FOR JSON PATH),N'[]') AS Datos;
+    END TRY
+    BEGIN CATCH
+        DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
+        SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
+        RAISERROR(@ErrorMessage,@ErrorSeverity,@ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_FirmaPresupuestoHYT_Listar TO hyt_app_executor;
+GO
+
+
+-- Fuente: StoreProcedure/spu_FirmaPresupuestoHYT_Guardar.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_FirmaPresupuestoHYT_Guardar
+    @UsuarioId NVARCHAR(128),@Nombre NVARCHAR(150)=NULL,@Datos NVARCHAR(2000)=NULL,
+    @Predeterminada BIT=0,@FirmaId BIGINT=NULL,@Activo BIT=NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,N'CONFIGURACION.CONSULTAR')=0 OR dbo.fn_HYTPermiso(@UsuarioId,N'CONFIGURACION.EDITAR')=0
+            THROW 51300,N'[HYT_PERMISO] No tiene permiso para editar las firmas.',1;
+        IF @FirmaId IS NULL
+        BEGIN
+            SET @Nombre=NULLIF(TRIM(@Nombre),N'');
+            IF @Nombre IS NULL THROW 51305,N'[HYT_VALIDACION] Escribe un nombre para identificar la firma.',1;
+        IF ISJSON(@Datos)<>1 OR @Datos IS NULL THROW 51303,N'[HYT_VALIDACION] Firma no válida.',1;
+        DECLARE @Clave NVARCHAR(100)=JSON_VALUE(@Datos,N'$.ClaveAlmacenamiento'),@Tipo NVARCHAR(50)=JSON_VALUE(@Datos,N'$.TipoContenido'),@Hash NVARCHAR(100)=JSON_VALUE(@Datos,N'$.SHA256'),@Tamano BIGINT=TRY_CONVERT(BIGINT,JSON_VALUE(@Datos,N'$.TamanoBytes'));
+        DECLARE @NombreClave NVARCHAR(100)=CASE WHEN LEFT(@Clave,16) COLLATE Latin1_General_100_BIN2=N'ConfigHYT/Firma/' THEN SUBSTRING(@Clave,17,100) ELSE @Clave END;
+        IF @Clave IS NULL OR LEN(@NombreClave)<>36 OR LEFT(@NombreClave,32) COLLATE Latin1_General_100_BIN2 LIKE N'%[^a-f0-9]%' OR RIGHT(@Clave,4) NOT IN(N'.png',N'.jpg')
+            OR @Tipo IS NULL OR @Tipo NOT IN(N'image/png',N'image/jpeg') OR (@Tipo=N'image/png' AND RIGHT(@Clave,4)<>N'.png') OR (@Tipo=N'image/jpeg' AND RIGHT(@Clave,4)<>N'.jpg')
+            OR @Hash IS NULL OR LEN(@Hash)<>64 OR @Hash COLLATE Latin1_General_100_BIN2 LIKE N'%[^A-Fa-f0-9]%' OR @Tamano IS NULL OR @Tamano NOT BETWEEN 1 AND 2097152
+            OR NULLIF(JSON_VALUE(@Datos,N'$.NombreOriginal'),N'') IS NULL
+            THROW 51305,N'[HYT_VALIDACION] Adjunta una firma JPG o PNG válida de hasta 2 MB.',1;
+        END;
+        BEGIN TRANSACTION;
+        DECLARE @Bloqueo INT;
+        EXEC @Bloqueo=sys.sp_getapplock @Resource=N'HYT:FirmasPresupuesto',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000;
+        IF @Bloqueo<0 THROW 51305,N'[HYT_VALIDACION] Vuelve a intentar guardar la firma.',1;
+        IF @FirmaId IS NULL
+        BEGIN
+            IF EXISTS(SELECT 1 FROM dbo.FirmaPresupuestoHYT WITH(UPDLOCK,HOLDLOCK) WHERE Nombre=@Nombre)
+                THROW 51305,N'[HYT_VALIDACION] Ya existe una firma con ese nombre.',1;
+            IF NOT EXISTS(SELECT 1 FROM dbo.FirmaPresupuestoHYT) SET @Predeterminada=1;
+            INSERT INTO dbo.FirmaPresupuestoHYT(Nombre,ArchivoJson,Predeterminada,UsuarioRegistro)
+            VALUES(@Nombre,@Datos,0,@UsuarioId);
+            SET @FirmaId=SCOPE_IDENTITY();
+        END
+        ELSE
+        BEGIN
+            SELECT @Datos=firma.ArchivoJson FROM dbo.FirmaPresupuestoHYT AS firma WHERE firma.FirmaId=@FirmaId;
+            IF @Datos IS NULL THROW 51305,N'[HYT_VALIDACION] La firma seleccionada ya no existe.',1;
+            IF @Activo IS NULL
+            BEGIN
+                IF NOT EXISTS(SELECT 1 FROM dbo.FirmaPresupuestoHYT WHERE FirmaId=@FirmaId AND Activo=1)
+                    THROW 51305,N'[HYT_VALIDACION] La firma está inactiva.',1;
+                SET @Predeterminada=1;
+            END
+            ELSE
+            BEGIN
+                UPDATE dbo.FirmaPresupuestoHYT SET Activo=@Activo,
+                    Predeterminada=CASE WHEN @Activo=0 THEN 0 ELSE Predeterminada END WHERE FirmaId=@FirmaId;
+                SET @Predeterminada=0;
+                UPDATE dbo.ConfiguracionHYT SET FirmaPresupuestoJson=(
+                    SELECT firma.ArchivoJson FROM dbo.FirmaPresupuestoHYT AS firma WHERE firma.Predeterminada=1 AND firma.Activo=1
+                ),FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE Id=1;
+            END;
+        END;
+        IF @Predeterminada=1
+        BEGIN
+            UPDATE dbo.FirmaPresupuestoHYT SET Predeterminada=0 WHERE Predeterminada=1 AND FirmaId<>@FirmaId;
+            UPDATE dbo.FirmaPresupuestoHYT SET Predeterminada=1 WHERE FirmaId=@FirmaId;
+            UPDATE dbo.ConfiguracionHYT SET FirmaPresupuestoJson=@Datos,FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE Id=1;
+        END;
+        DECLARE @Operacion UNIQUEIDENTIFIER=NEWID(),@Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@FirmaId);
+        DECLARE @Detalle NVARCHAR(MAX)=(SELECT @Nombre AS Nombre,@Predeterminada AS Predeterminada FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
+        EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@Operacion,N'FirmaPresupuestoHYT',@Registro,N'GUARDAR',@CambiosJson=@Detalle;
+        COMMIT TRANSACTION;
+        SELECT @FirmaId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
+        SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
+        RAISERROR(@ErrorMessage,@ErrorSeverity,@ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_FirmaPresupuestoHYT_Guardar TO hyt_app_executor;
+GO
+
+
 -- Fuente: StoreProcedure/spu_Presupuesto_DatosIniciales.sql
 USE [SistemaWebHYT];
 GO
@@ -246,6 +408,8 @@ BEGIN
         IF @TiendaId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Tienda AS tienda WHERE tienda.TiendaId=@TiendaId AND tienda.ClienteId=@ClienteId)
             THROW 51312,N'[HYT_VALIDACION] La tienda no pertenece al cliente.',1;
         SELECT (SELECT
+            JSON_QUERY(COALESCE((SELECT firma.FirmaId,firma.Nombre,firma.Predeterminada
+                FROM dbo.FirmaPresupuestoHYT AS firma WHERE firma.Activo=1 ORDER BY firma.Predeterminada DESC,firma.Nombre FOR JSON PATH),N'[]')) AS Firmas,
             JSON_QUERY((SELECT tasa.FechaDesde,tasa.Valor FROM dbo.TasaIGV AS tasa WHERE tasa.FechaDesde<=@Fecha AND (tasa.FechaHasta IS NULL OR tasa.FechaHasta>@Fecha) FOR JSON PATH,WITHOUT_ARRAY_WRAPPER)) AS Tasa,
             JSON_QUERY((SELECT empresa.Ruc,empresa.RazonSocial,empresa.Direccion,empresa.Telefono,empresa.Correo,empresa.NombreFirmante,empresa.CargoFirmante,empresa.ConsideracionesPresupuesto FROM dbo.ConfiguracionHYT AS empresa WHERE empresa.Id=1 FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)) AS Empresa,
             JSON_QUERY((SELECT cliente.ClienteId,cliente.Codigo,CASE WHEN cliente.TipoEntidad=N'NATURAL' THEN CONCAT(cliente.Nombres,N' ',cliente.Apellidos) ELSE cliente.RazonSocial END AS Nombre,cliente.NumeroIdentificacion,CONCAT_WS(N' / ',NULLIF(cliente.DireccionFiscal,N''),(SELECT CONCAT_WS(N' / ',departamento.Nombre,provincia.Nombre,distrito.Nombre) FROM dbo.UbigeoDistritos AS distrito INNER JOIN dbo.UbigeoProvincias AS provincia ON provincia.CodigoProvincia=distrito.CodigoProvincia INNER JOIN dbo.UbigeoDepartamentos AS departamento ON departamento.CodigoDepartamento=distrito.CodigoDepartamento WHERE distrito.CodigoUbigeo=cliente.CodigoUbigeo)) AS DireccionFiscal
@@ -267,6 +431,153 @@ BEGIN
 END;
 GO
 
+
+-- Fuente: Tablas/PresupuestoCorrelativoGlobal.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+IF OBJECT_ID(N'dbo.PresupuestoCorrelativoGlobal', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PresupuestoCorrelativoGlobal
+    (
+        Id TINYINT NOT NULL CONSTRAINT PK_PresupuestoCorrelativoGlobal PRIMARY KEY
+            CONSTRAINT CK_PresupuestoCorrelativoGlobal_Id CHECK (Id = 1),
+        Ultimo BIGINT NOT NULL CONSTRAINT CK_PresupuestoCorrelativoGlobal_Ultimo CHECK (Ultimo >= 0)
+    );
+END;
+GO
+
+
+-- Fuente: Script/081_InicializarCorrelativoPresupuestoGlobal.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM dbo.PresupuestoCorrelativoGlobal WITH (UPDLOCK, HOLDLOCK) WHERE Id = 1)
+BEGIN
+    INSERT INTO dbo.PresupuestoCorrelativoGlobal (Id, Ultimo)
+    SELECT 1, COALESCE(MAX(historial.Ultimo), 0)
+    FROM
+    (
+        SELECT mensual.Ultimo FROM dbo.PresupuestoCorrelativoMensual AS mensual
+        UNION ALL
+        SELECT TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34))
+        FROM dbo.Presupuesto AS p
+    ) AS historial;
+END;
+COMMIT TRANSACTION;
+GO
+
+
+-- Fuente: StoreProcedure/spu_PresupuestoCorrelativoGlobal_Obtener.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_PresupuestoCorrelativoGlobal_Obtener
+    @UsuarioId NVARCHAR(128)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF NOT EXISTS
+        (
+            SELECT 1 FROM dbo.AspNetUsers AS usuario
+            INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId = usuario.Id
+            INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId = rol.RoleId
+            WHERE usuario.Id = @UsuarioId AND usuario.Activo = 1 AND permiso.CodigoPermiso = N'CONFIGURACION.CONSULTAR'
+        )
+            THROW 51300, N'[HYT_PERMISO] No tiene permiso para consultar el correlativo.', 1;
+        DECLARE @Ultimo BIGINT, @MayorRegistrado BIGINT;
+        SELECT @Ultimo = contador.Ultimo FROM dbo.PresupuestoCorrelativoGlobal AS contador WHERE contador.Id = 1;
+        IF @Ultimo IS NULL
+            THROW 51305, N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.', 1;
+        SELECT @MayorRegistrado = MAX(TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34)))
+        FROM dbo.Presupuesto AS p;
+        SELECT CASE WHEN @MayorRegistrado > @Ultimo THEN @MayorRegistrado ELSE @Ultimo END AS Ultimo;
+    END TRY
+    BEGIN CATCH
+        DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
+        SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
+        RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_PresupuestoCorrelativoGlobal_Obtener TO hyt_app_executor;
+GO
+
+
+-- Fuente: StoreProcedure/spu_PresupuestoCorrelativoGlobal_Guardar.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_PresupuestoCorrelativoGlobal_Guardar
+    @UsuarioId NVARCHAR(128),
+    @CorrelacionId UNIQUEIDENTIFIER,
+    @Siguiente BIGINT,
+    @Motivo NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @TransaccionPropia BIT = 0;
+    BEGIN TRY
+        IF NOT EXISTS
+        (
+            SELECT 1 FROM dbo.AspNetUsers AS usuario
+            INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId = usuario.Id
+            INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId = rol.RoleId
+            WHERE usuario.Id = @UsuarioId AND usuario.Activo = 1 AND permiso.CodigoPermiso = N'CONFIGURACION.CONSULTAR'
+        )
+        OR NOT EXISTS
+        (
+            SELECT 1 FROM dbo.AspNetUserRoles AS rol
+            INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId = rol.RoleId
+            WHERE rol.UserId = @UsuarioId AND permiso.CodigoPermiso = N'CONFIGURACION.EDITAR'
+        )
+            THROW 51300, N'[HYT_PERMISO] No tiene permiso para ajustar el correlativo.', 1;
+        IF @@TRANCOUNT <> 0
+            THROW 51302, N'[HYT_VALIDACION] La operación administra su transacción.', 1;
+        SET @Motivo = NULLIF(TRIM(@Motivo), N'');
+        IF @Siguiente IS NULL OR @Siguiente < 1 OR @Motivo IS NULL OR DATALENGTH(@Motivo) > 2000
+            THROW 51305, N'[HYT_VALIDACION] Ingresa un correlativo positivo y un motivo de hasta 1000 caracteres.', 1;
+
+        BEGIN TRANSACTION;
+        SET @TransaccionPropia = 1;
+        DECLARE @Ultimo BIGINT, @MayorRegistrado BIGINT;
+        SELECT @Ultimo = contador.Ultimo
+        FROM dbo.PresupuestoCorrelativoGlobal AS contador WITH (UPDLOCK, HOLDLOCK)
+        WHERE contador.Id = 1;
+        IF @Ultimo IS NULL
+            THROW 51305, N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.', 1;
+        SELECT @MayorRegistrado = MAX(TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34)))
+        FROM dbo.Presupuesto AS p;
+        IF @Siguiente <= @Ultimo OR @Siguiente <= @MayorRegistrado
+            THROW 51305, N'[HYT_VALIDACION] El siguiente correlativo debe superar el contador global y todos los correlativos registrados. Revisa el mínimo actualizado.', 1;
+
+        IF @Siguiente - 1 > @Ultimo
+        BEGIN
+            UPDATE dbo.PresupuestoCorrelativoGlobal SET Ultimo = @Siguiente - 1 WHERE Id = 1;
+            DECLARE @Cambios NVARCHAR(MAX) =
+            (
+                SELECT @Ultimo + 1 AS SiguienteCorrelativoAnterior, @Siguiente AS SiguienteCorrelativoNuevo
+                FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+            );
+            EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'ConfiguracionHYT', N'1',
+                N'AJUSTAR_CORRELATIVO_PRESUPUESTO', NULL, NULL, NULL, @Motivo, @Cambios;
+        END;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @TransaccionPropia = 1 AND XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
+        SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
+        RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_PresupuestoCorrelativoGlobal_Guardar TO hyt_app_executor;
+GO
+
+
 -- Fuente: StoreProcedure/spu_Presupuesto_Guardar.sql
 USE [SistemaWebHYT];
 GO
@@ -280,6 +591,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT=0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @PresupuestoId IS NULL THEN N'PRESUPUESTOS.CREAR' ELSE N'PRESUPUESTOS.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF @@TRANCOUNT<>0 THROW 51302,N'[HYT_VALIDACION] La operación administra su transacción.',1;
         IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers AS usuario
             INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
@@ -447,6 +760,24 @@ BEGIN
             FROM dbo.Cliente AS cliente INNER JOIN dbo.Tienda AS tienda ON tienda.ClienteId=cliente.ClienteId AND tienda.TiendaId=@TiendaId WHERE cliente.ClienteId=@ClienteId;
         IF @Empresa IS NULL OR @NuevaRevision=1
             SELECT @Empresa=(SELECT empresa.Ruc,empresa.RazonSocial,empresa.Direccion,empresa.Telefono,empresa.Correo,empresa.NombreFirmante,empresa.CargoFirmante FROM dbo.ConfiguracionHYT AS empresa WHERE empresa.Id=1 FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
+        DECLARE @FirmaId BIGINT=TRY_CONVERT(BIGINT,JSON_VALUE(@Datos,N'$.Revision.FirmaId'));
+        IF NULLIF(JSON_VALUE(@Datos,N'$.Revision.FirmaId'),N'') IS NOT NULL AND (@FirmaId IS NULL OR @FirmaId<=0)
+            THROW 51305,N'[HYT_VALIDACION] Selecciona una firma disponible.',1;
+        DECLARE @FirmaJson NVARCHAR(2000),@NombreFirma NVARCHAR(150);
+        IF @FirmaId IS NULL AND @EsNuevo=0 AND NOT EXISTS(SELECT 1 FROM OPENJSON(@Datos,N'$.Revision') AS campo WHERE campo.[key]=N'FirmaId')
+            SET @FirmaId=TRY_CONVERT(BIGINT,JSON_VALUE(@Empresa,N'$.FirmaId'));
+        IF @FirmaId IS NULL AND @EsNuevo=1
+            SELECT @FirmaId=firma.FirmaId FROM dbo.FirmaPresupuestoHYT AS firma WITH(HOLDLOCK) WHERE firma.Predeterminada=1 AND firma.Activo=1;
+        IF @FirmaId IS NOT NULL
+        BEGIN
+            SELECT @FirmaJson=firma.ArchivoJson,@NombreFirma=firma.Nombre
+            FROM dbo.FirmaPresupuestoHYT AS firma WITH(HOLDLOCK) WHERE firma.FirmaId=@FirmaId AND firma.Activo=1;
+            IF @FirmaJson IS NULL THROW 51305,N'[HYT_VALIDACION] Selecciona una firma disponible.',1;
+        END;
+        SET @Empresa=JSON_MODIFY(COALESCE(@Empresa,N'{}'),N'$.FirmaSeleccionada',CONVERT(BIT,1));
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.FirmaId',@FirmaId);
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.NombreFirma',@NombreFirma);
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.FirmaPresupuestoJson',JSON_QUERY(@FirmaJson));
         IF @TiendaCodigo IS NULL SELECT @TiendaCodigo=tienda.Codigo FROM dbo.Tienda AS tienda WHERE tienda.TiendaId=@TiendaId;
         IF @EsNuevo=1
         BEGIN
@@ -454,9 +785,10 @@ BEGIN
             EXEC dbo.spu_ObtenerNumeroInterno @TipoRegistro=N'PRESUPUESTO',@NumeroInterno=@NumeroInterno OUTPUT;
             DECLARE @RegistroUtc DATETIME2(3)=SYSUTCDATETIME(),@Periodo CHAR(6),@Secuencia BIGINT,@NumeroPresupuesto NVARCHAR(40);
             SET @Periodo=CONVERT(CHAR(6),CONVERT(DATETIME2,@RegistroUtc AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time'),112);
-            SELECT @Secuencia=c.Ultimo FROM dbo.PresupuestoCorrelativoMensual AS c WITH(UPDLOCK,HOLDLOCK) WHERE c.Periodo=@Periodo;
-            IF @Secuencia IS NULL BEGIN SET @Secuencia=1;INSERT INTO dbo.PresupuestoCorrelativoMensual(Periodo,Ultimo) VALUES(@Periodo,@Secuencia);END;
-            ELSE BEGIN SET @Secuencia=@Secuencia+1;UPDATE dbo.PresupuestoCorrelativoMensual SET Ultimo=@Secuencia WHERE Periodo=@Periodo;END;
+            UPDATE dbo.PresupuestoCorrelativoGlobal
+            SET @Secuencia = Ultimo = Ultimo + 1
+            WHERE Id = 1;
+            IF @@ROWCOUNT = 0 THROW 51305,N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.',1;
             SET @NumeroPresupuesto=CONCAT(@Periodo,CASE WHEN @Secuencia<1000000 THEN RIGHT(CONCAT(N'000000',@Secuencia),6) ELSE CONVERT(NVARCHAR(20),@Secuencia) END);
             INSERT INTO dbo.Presupuesto (NumeroInterno,NumeroPresupuesto,FechaRegistro,ClienteId,TiendaId,TipoAtencion,Descripcion,FechaSolicitud,UsuarioRegistro)
             VALUES (@NumeroInterno,@NumeroPresupuesto,@RegistroUtc,@ClienteId,@TiendaId,@Tipo,@Descripcion,@FechaSolicitud,@UsuarioId);
@@ -472,7 +804,7 @@ BEGIN
             SET @RevisionId=CONVERT(BIGINT,SCOPE_IDENTITY());
         END;
         UPDATE dbo.PresupuestoRevision SET FechaEmision=@Emision,ClienteNombre=@ClienteNombre,ClienteDocumento=@ClienteDocumento,ClienteDireccion=@ClienteDireccion,TiendaNombre=@TiendaNombre,TiendaDireccion=@TiendaDireccion,TiendaCodigo=@TiendaCodigo,
-            NumeroCotizacionCliente=JSON_VALUE(@Datos,N'$.Revision.NumeroCotizacionCliente'),FechaEjecucion=TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion'),23),Trimestre=JSON_VALUE(@Datos,N'$.Revision.Trimestre'),
+            NumeroCotizacionCliente=(SELECT p.NumeroPresupuesto FROM dbo.Presupuesto AS p WHERE p.PresupuestoId=@PresupuestoId),FechaEjecucion=TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion'),23),Trimestre=JSON_VALUE(@Datos,N'$.Revision.Trimestre'),
             VigenciaTexto=JSON_VALUE(@Datos,N'$.Revision.VigenciaTexto'),CodigoSAPProveedor=JSON_VALUE(@Datos,N'$.Revision.CodigoSAPProveedor'),ContratoMarco=JSON_VALUE(@Datos,N'$.Revision.ContratoMarco'),Especialidad=JSON_VALUE(@Datos,N'$.Revision.Especialidad'),
             Coordinador=JSON_VALUE(@Datos,N'$.Revision.Coordinador'),Encargado=JSON_VALUE(@Datos,N'$.Revision.Encargado'),Consideraciones=(SELECT dato.value FROM OPENJSON(@Datos,N'$.Revision') AS dato WHERE dato.[key]=N'Consideraciones'),
             Firmante=JSON_VALUE(@Datos,N'$.Revision.Firmante'),CargoFirmante=JSON_VALUE(@Datos,N'$.Revision.CargoFirmante'),ZonaTexto=JSON_VALUE(@Datos,N'$.Revision.ZonaTexto'),EmpresaSnapshotJson=@Empresa,DescripcionTrabajo=@Descripcion,
@@ -512,6 +844,51 @@ BEGIN
     END CATCH
 END;
 GO
+
+
+-- Fuente: StoreProcedure/spu_Presupuesto_FirmaGuardar.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_FirmaGuardar
+    @UsuarioId NVARCHAR(128),@PresupuestoId BIGINT,@RevisionId BIGINT,@Version BINARY(8),@FirmaId BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.CONSULTAR')=0 OR dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.MODIFICAR')=0
+            THROW 51300,N'[HYT_PERMISO] No tiene permiso para elegir la firma.',1;
+        BEGIN TRANSACTION;
+        DECLARE @Archivo NVARCHAR(2000),@Nombre NVARCHAR(150),@Empresa NVARCHAR(MAX),@Anterior NVARCHAR(MAX);
+        SELECT @Archivo=firma.ArchivoJson,@Nombre=firma.Nombre FROM dbo.FirmaPresupuestoHYT AS firma WITH(HOLDLOCK)
+            WHERE firma.FirmaId=@FirmaId AND firma.Activo=1;
+        IF @Archivo IS NULL THROW 51305,N'[HYT_VALIDACION] Selecciona una firma activa.',1;
+        SELECT @Empresa=revision.EmpresaSnapshotJson FROM dbo.PresupuestoRevision AS revision WITH(UPDLOCK,HOLDLOCK)
+            WHERE revision.PresupuestoId=@PresupuestoId AND revision.RevisionId=@RevisionId AND revision.VersionFila=@Version;
+        IF @@ROWCOUNT=0 THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a abrirlo.',1;
+        SET @Anterior=@Empresa;
+        SET @Empresa=JSON_MODIFY(COALESCE(@Empresa,N'{}'),N'$.FirmaSeleccionada',CONVERT(BIT,1));
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.FirmaId',@FirmaId);
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.NombreFirma',@Nombre);
+        SET @Empresa=JSON_MODIFY(@Empresa,N'$.FirmaPresupuestoJson',JSON_QUERY(@Archivo));
+        UPDATE dbo.PresupuestoRevision SET EmpresaSnapshotJson=@Empresa,FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId
+            WHERE RevisionId=@RevisionId;
+        DECLARE @Operacion UNIQUEIDENTIFIER=NEWID(),@Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@RevisionId);
+        DECLARE @Cambios NVARCHAR(MAX)=(SELECT JSON_QUERY(@Anterior) AS Anterior,JSON_QUERY(@Empresa) AS Nuevo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
+        EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@Operacion,N'PresupuestoRevision',@Registro,N'CAMBIAR_FIRMA',@CambiosJson=@Cambios;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
+        SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
+        RAISERROR(@ErrorMessage,@ErrorSeverity,@ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_FirmaGuardar TO hyt_app_executor;
+GO
+
 
 -- Fuente: StoreProcedure/spu_Presupuesto_Listar.sql
 USE [SistemaWebHYT];
@@ -585,6 +962,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_Presupuesto_ListarImpresiones.sql
 USE [SistemaWebHYT];
 GO
@@ -613,6 +991,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: Tablas/ReferenciaComprobanteHistorial.sql
 USE [SistemaWebHYT];
 GO
@@ -637,6 +1016,7 @@ BEGIN
         ON dbo.ReferenciaComprobanteHistorial(OrdenCompraId,ReferenciaId DESC);
 END;
 GO
+
 
 -- Fuente: Script/065_ReferenciaComprobanteEmitido.sql
 USE [SistemaWebHYT];
@@ -682,6 +1062,7 @@ BEGIN
         THROW 51013, N'El marcado Facturado requiere OC valida, trabajo terminado, guia registrada y confirmacion vigente.', 1;
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_Presupuesto_Obtener.sql
 USE [SistemaWebHYT];
@@ -751,15 +1132,18 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_ObtenerImpresion
-    @UsuarioId NVARCHAR(128),@ImpresionId BIGINT
+    @UsuarioId NVARCHAR(128),@ImpresionId BIGINT,@Descargar BIT=0
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
+        IF @Descargar=1 AND dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.DESCARGAR')=0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para descargar el presupuesto.',1;
         IF (SELECT COUNT(DISTINCT permiso.CodigoPermiso) FROM dbo.AspNetUsers AS usuario INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
             INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId
             WHERE usuario.Id=@UsuarioId AND usuario.Activo=1 AND permiso.CodigoPermiso IN (N'PRESUPUESTOS.CONSULTAR',N'REPORTES.CONSULTAR'))<>2
@@ -777,6 +1161,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql
 USE [SistemaWebHYT];
 GO
@@ -789,6 +1174,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT=0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.IMPRIMIR') = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF @@TRANCOUNT<>0 THROW 51302,N'[HYT_VALIDACION] La operación administra su transacción.',1;
         IF (SELECT COUNT(DISTINCT permiso.CodigoPermiso) FROM dbo.AspNetUsers AS usuario INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
             INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId
@@ -819,6 +1206,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_ConfiguracionHYT_Guardar.sql
 USE [SistemaWebHYT];
@@ -871,6 +1259,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_ConfiguracionHYT_Obtener.sql
 USE [SistemaWebHYT];
 GO
@@ -905,6 +1294,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: Script/015_PermisosEtapa5.sql
 USE [SistemaWebHYT];

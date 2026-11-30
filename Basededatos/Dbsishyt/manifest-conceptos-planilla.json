@@ -10,8 +10,13 @@
     "Script/054_TrabajadorTelecreditoHYT.sql",
     "Script/056_NombresTrabajadorHYT.sql",
     "Script/058_SeleccionPlanPagoHYT.sql",
+    "Script/075_CuentaCtsTrabajadorHYT.sql",
+    "Script/076_DatosBancariosCtsHYT.sql",
     "StoreProcedure/spu_TrabajadorHYT_Listar.sql",
     "StoreProcedure/spu_TrabajadorHYT_Guardar.sql",
+    "Script/073_EvidenciaPagoPlanillaHYT.sql",
+    "Script/077_CorrelativoPlanPagoHYT.sql",
+    "Script/079_DatosCtsHistoricoHYT.sql",
     "StoreProcedure/spu_PlanPagoHYT_Consultar.sql",
     "StoreProcedure/spu_PlanPagoHYT_Guardar.sql",
     "StoreProcedure/spu_PlanPagoHYT_ConfirmarPago.sql"

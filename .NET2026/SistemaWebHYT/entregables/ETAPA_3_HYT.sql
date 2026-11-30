@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Correlativo de materiales independiente y consulta de SAP y tarifas.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Filtros de materiales y ayuda de detracciones compartida.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Homologa unidades con el catálogo SUNAT y actualiza el mantenimiento. Exige tienda y la muestra en el maestro de contactos.
 -- =============================================
@@ -2414,6 +2415,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_MantCliente_Listar.sql
 USE [SistemaWebHYT];
 GO
@@ -2529,6 +2531,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'CLIENTES.CREAR' ELSE N'CLIENTES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -2570,6 +2574,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.CodigoSAP, anterior.TipoEntidad, anterior.TipoIdentificacion, anterior.NumeroIdentificacion, anterior.RazonSocial, anterior.Nombres, anterior.Apellidos, anterior.DireccionFiscal, anterior.CodigoUbigeo, anterior.UrlCargaDocumentos, anterior.Activo, JSON_QUERY(COALESCE((SELECT enlace.Id,enlace.Descripcion,enlace.Url,enlace.Orden,enlace.FechaRegistro,enlace.UsuarioRegistro,enlace.FechaActualizacion,enlace.UsuarioActualizacion FROM dbo.ClienteEnlaceDocumento AS enlace WHERE enlace.ClienteId=anterior.ClienteId ORDER BY enlace.Orden,enlace.Id FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]')) AS Enlaces FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.Cliente AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.ClienteId=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'CLIENTES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @TipoEntidad NOT IN (N'JURIDICA',N'NATURAL') THROW 51213,N'[HYT_VALIDACION] Tipo de entidad no válido.',1;
@@ -2768,6 +2775,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'TIENDAS.CREAR' ELSE N'TIENDAS.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -2803,6 +2812,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.ClienteId, anterior.Codigo, anterior.Nombre, anterior.Direccion, anterior.CodigoUbigeo, anterior.CentroSAPFICO, anterior.ZonaId, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.Tienda AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.TiendaId=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'TIENDAS.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL AND TRY_CONVERT(BIGINT,JSON_VALUE(@Anterior,N'$.ClienteId'))<>@ClienteId THROW 51210,N'[HYT_VALIDACION] No se puede cambiar el registro padre existente.',1;
@@ -2967,6 +2979,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'CLIENTES.CREAR' ELSE N'CLIENTES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3002,6 +3016,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.ClienteId, anterior.TiendaId, anterior.Nombre, anterior.Telefono, anterior.Cargo, anterior.Correo, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.ContactoCliente AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.ContactoId=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'CLIENTES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL AND TRY_CONVERT(BIGINT,JSON_VALUE(@Anterior,N'$.ClienteId'))<>@ClienteId THROW 51210,N'[HYT_VALIDACION] No se puede cambiar el registro padre existente.',1;
@@ -3149,6 +3166,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'CLIENTES.CREAR' ELSE N'CLIENTES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3180,6 +3199,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.ClienteId, anterior.CodigoSAPProveedor, anterior.ContratoMarco, anterior.VigenciaDesde, anterior.VigenciaHasta, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.ProveedorCliente AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.Id=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'CLIENTES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL AND TRY_CONVERT(BIGINT,JSON_VALUE(@Anterior,N'$.ClienteId'))<>@ClienteId THROW 51210,N'[HYT_VALIDACION] No se puede cambiar el registro padre existente.',1;
@@ -3279,6 +3301,7 @@ IF @Actor IS NOT NULL
 COMMIT TRANSACTION;
 GO
 
+
 -- Fuente: StoreProcedure/spu_MantUnidadMedida_Listar.sql
 USE [SistemaWebHYT];
 GO
@@ -3322,6 +3345,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_MantUnidadMedida_Obtener.sql
 USE [SistemaWebHYT];
@@ -3371,6 +3395,7 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_MantUnidadMedida_Guardar.sql
 USE [SistemaWebHYT];
 GO
@@ -3383,6 +3408,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'UNIDADES.CREAR' ELSE N'UNIDADES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3412,6 +3439,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.Descripcion, anterior.CodigoSunat, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.UnidadMedida AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.Id=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'UNIDADES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NULL
@@ -3445,6 +3475,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_MantZona_Listar.sql
 USE [SistemaWebHYT];
@@ -3551,6 +3582,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'ZONAS.CREAR' ELSE N'ZONAS.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3575,6 +3608,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.Descripcion, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.Zona AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.Id=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'ZONAS.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL SET @Codigo=JSON_VALUE(@Anterior,N'$.Codigo');
@@ -3728,6 +3764,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'MATERIALES.CREAR' ELSE N'MATERIALES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3752,6 +3790,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.Descripcion, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.Especialidad AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.Id=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'MATERIALES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL SET @Codigo=JSON_VALUE(@Anterior,N'$.Codigo');
@@ -3905,6 +3946,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'MATERIALES.CREAR' ELSE N'MATERIALES.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -3929,6 +3972,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.Descripcion, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.TipoServicio AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.Id=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'MATERIALES.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @Id IS NOT NULL SET @Codigo=JSON_VALUE(@Anterior,N'$.Codigo');
@@ -4001,17 +4047,37 @@ BEGIN
         SELECT m.MaterialId AS Id, m.CodigoInterno AS Codigo, m.Descripcion AS Descripcion, CASE WHEN m.Activo = 1 THEN N'ACTIVO' ELSE N'INACTIVO' END AS Estado,
             (SELECT STRING_AGG(CONVERT(NVARCHAR(MAX), z.Descripcion), N', ') FROM dbo.MaterialZona AS mz INNER JOIN dbo.Zona AS z ON z.Id = mz.ZonaId WHERE mz.MaterialId = m.MaterialId) AS Informacion, m.FechaRegistro, creador.Nombres AS UsuarioRegistro,
             m.FechaActualizacion, editor.Nombres AS UsuarioActualizacion,
-            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion
+            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion, m.CodigoMaterialSAP
         INTO #Pagina FROM dbo.ServicioMaterial AS m
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id = m.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id = m.UsuarioActualizacion
         WHERE (@Patron IS NULL OR m.CodigoInterno LIKE @Patron ESCAPE N'~' OR m.Descripcion LIKE @Patron ESCAPE N'~' OR m.CodigoMaterialSAP LIKE @Patron ESCAPE N'~') AND (@SoloActivos = 0 OR m.Activo = 1)
             AND (@Activo IS NULL OR m.Activo=@Activo)
             AND (@AfectoDetraccion IS NULL OR CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END)=@AfectoDetraccion);
-        SELECT p.Id, p.Codigo, p.Descripcion, p.Estado, p.Informacion,
-            p.FechaRegistro, p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion,p.AfectoDetraccion
-        FROM #Pagina AS p ORDER BY p.Codigo, p.Id
-        OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
+        WITH MaterialesPaginados AS
+        (
+            SELECT p.Id, p.Codigo, p.Descripcion, p.Estado, p.Informacion, p.FechaRegistro,
+                p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion, p.AfectoDetraccion, p.CodigoMaterialSAP
+            FROM #Pagina AS p
+            ORDER BY p.Codigo, p.Id
+            OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY
+        )
+        SELECT materialPaginado.Id, materialPaginado.Codigo, materialPaginado.Descripcion, materialPaginado.Estado, materialPaginado.Informacion, materialPaginado.FechaRegistro,
+            materialPaginado.UsuarioRegistro, materialPaginado.FechaActualizacion, materialPaginado.UsuarioActualizacion, materialPaginado.AfectoDetraccion, materialPaginado.CodigoMaterialSAP,
+            precio.PrecioPEN, precio.PrecioUSD
+        FROM MaterialesPaginados AS materialPaginado
+        OUTER APPLY
+        (
+            SELECT TOP (1) partida.PrecioPEN, partida.PrecioUSD
+            FROM dbo.TarifarioPartida AS partida
+            INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId = partida.VersionId
+            INNER JOIN dbo.Tarifario AS tarifa ON tarifa.TarifarioId = version.TarifarioId
+            WHERE partida.MaterialId = materialPaginado.Id
+            ORDER BY tarifa.EsTarifarioMaterial DESC, partida.Activo DESC,
+                CASE WHEN version.Estado = N'VIGENTE' THEN 0 ELSE 1 END,
+                version.VigenciaDesde DESC, partida.PartidaId DESC
+        ) AS precio
+        ORDER BY materialPaginado.Codigo, materialPaginado.Id;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS p;
         DROP TABLE #Pagina;
     END TRY
@@ -4023,6 +4089,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_MantServicioMaterial_Obtener.sql
 USE [SistemaWebHYT];
@@ -4076,6 +4143,21 @@ BEGIN
         SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
         RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
     END CATCH
+END;
+GO
+
+
+-- Fuente: Script/080_SecuenciaCodigoMaterialHYT.sql
+USE [SistemaWebHYT];
+GO
+IF OBJECT_ID(N'dbo.SecuenciaCodigoMaterial',N'SO') IS NULL
+BEGIN
+    DECLARE @Inicio BIGINT;
+    SELECT @Inicio=COALESCE(MAX(TRY_CONVERT(BIGINT,SUBSTRING(material.CodigoInterno,5,60))),0)+1
+    FROM dbo.ServicioMaterial AS material WHERE material.CodigoInterno LIKE N'MAT-%';
+    DECLARE @Comando NVARCHAR(300)=CONCAT(N'CREATE SEQUENCE dbo.SecuenciaCodigoMaterial AS BIGINT START WITH ',
+        @Inicio,N' INCREMENT BY 1 NO CYCLE NO CACHE;');
+    EXEC sys.sp_executesql @Comando;
 END;
 GO
 
@@ -4152,7 +4234,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoMaterial;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @CodigoInterno=N'MAT-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.ServicioMaterial AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.CodigoInterno=@CodigoInterno) BREAK;

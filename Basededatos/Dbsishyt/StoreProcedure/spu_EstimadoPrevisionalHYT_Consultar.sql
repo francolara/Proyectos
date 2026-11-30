@@ -3,6 +3,7 @@
 -- Create date:   10/11/2026
 -- Description:   Calcula el estimado mensual por entidad y su detalle de trabajadores a partir de sueldos de planilla.
 -- =============================================
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Permite consultar trabajadores de Pensiones y limita sueldos y estimados a editores.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_EstimadoPrevisionalHYT_Consultar
@@ -14,17 +15,18 @@ BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         IF dbo.fn_HYTPermiso(@UsuarioId, N'OBLIGACIONES.CONSULTAR') = 0
-           OR dbo.fn_HYTPermiso(@UsuarioId, N'OBLIGACIONES.EDITAR') = 0
             THROW 51000, N'No tiene permiso para consultar estimados previsionales.', 1;
         IF @Mes IS NULL OR DAY(@Mes) <> 1
             THROW 51000, N'Seleccione un mes valido.', 1;
 
         DECLARE @FinMes DATE = EOMONTH(@Mes);
+        DECLARE @VerImportes BIT = dbo.fn_HYTPermiso(@UsuarioId, N'OBLIGACIONES.EDITAR');
         WITH Detalle AS
         (
             SELECT entidad.Nombre AS Entidad, trabajador.Documento, trabajador.NombreCompleto AS Nombre,
-                   COALESCE(trabajador.SueldoMensual, 0) AS SueldoMensual,
-                   CONVERT(DECIMAL(24,2), COALESCE(trabajador.SueldoMensual, 0) * entidad.PorcentajeEstimado / 100) AS Estimado
+                   CASE WHEN @VerImportes=1 THEN COALESCE(trabajador.SueldoMensual, 0) ELSE 0 END AS SueldoMensual,
+                   CONVERT(DECIMAL(24,2), CASE WHEN @VerImportes=1
+                       THEN COALESCE(trabajador.SueldoMensual, 0) * entidad.PorcentajeEstimado / 100 ELSE 0 END) AS Estimado
             FROM dbo.EntidadPrevisionalHYT AS entidad
             INNER JOIN dbo.TrabajadorHYT AS trabajador ON trabajador.Tipo = 'PLANILLA'
                 AND trabajador.Activo = 1 AND trabajador.FechaIngreso <= @FinMes

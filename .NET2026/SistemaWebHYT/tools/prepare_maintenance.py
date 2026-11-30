@@ -238,6 +238,7 @@ for e in ENTITIES:
 '''
     if e.get('auto_prefix'):
         codefield=next(f['name'] for f in fields if f['kind']=='AutoCode')
+        sequence='SecuenciaCodigoMaterial' if table=='ServicioMaterial' else 'SecuenciaCodigoInterno'
         body+=f"        IF @Id IS NOT NULL SET @{codefield}=JSON_VALUE(@Anterior,N'$.{codefield}');\n"
         body+=f'''        ELSE
         BEGIN
@@ -246,7 +247,7 @@ for e in ENTITIES:
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.{sequence};
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @{codefield}=N'{e['auto_prefix']}-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.{table} AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.{codefield}=@{codefield}) BREAK;

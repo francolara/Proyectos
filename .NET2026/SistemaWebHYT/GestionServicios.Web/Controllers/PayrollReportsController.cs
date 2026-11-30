@@ -20,8 +20,26 @@ public sealed class PayrollReportsController(IPersonalPaymentsRepository reposit
         TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
 
     [HttpGet("")]
-    public Task<IActionResult> Index(PayrollReportFilter filter, CancellationToken ct)
-        => ShowAsync(filter, false, ct);
+    public async Task<IActionResult> Index(PayrollReportFilter filter, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        if (filter.Kind == "proveedores" || filter.SupplierId.HasValue || filter.BudgetId.HasValue)
+        {
+            DateOnly? from = TryMonth(filter.Month, out var month) ? month : null;
+            return RedirectToAction("Logistics", "OperationalReports", new
+            {
+                kind = "PROVEEDORES", from = from?.ToString("yyyy-MM-dd"),
+                to = from.HasValue ? month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd") : null,
+                filter.SupplierId, filter.BudgetId, search = filter.Search,
+                status = filter.Status == "PAGADO" ? "PAGADA" : filter.Status
+            });
+        }
+        if (filter.Kind is null or "obligaciones")
+            return RedirectToAction("Payroll", "OperationalReports", new { kind = filter.Kind == "obligaciones" ? "PENSIONES" : null,
+                filter.Month, regime = filter.Type, entity = filter.Search,
+                status = filter.Status == "VENCIDA" ? "PENDIENTE" : filter.Status });
+        return await ShowAsync(filter, false, ct);
+    }
 
     [HttpGet("Imprimir")]
     public Task<IActionResult> Print(PayrollReportFilter filter, CancellationToken ct)

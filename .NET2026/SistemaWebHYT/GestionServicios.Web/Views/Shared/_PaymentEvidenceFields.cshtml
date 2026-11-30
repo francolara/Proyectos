@@ -1,0 +1,12 @@
+@* Firma: FRANCO LARA | Create date: 24/11/2026 | Observación y documentos del pago en filas de ancho completo. *@
+@model string
+<div class="hyt-field hyt-field-wide">
+    <label for="@(Model + "-observation")">Observación</label>
+    <textarea id="@(Model + "-observation")" name="Observation" maxlength="1000" rows="3"></textarea>
+</div>
+<div class="hyt-field hyt-field-wide">
+    <label for="@(Model + "-attachments")">Adjuntar documentos</label>
+    <input id="@(Model + "-attachments")" name="Attachments" type="file" multiple
+           accept=".pdf,.png,.jpg,.jpeg" aria-describedby="@(Model + "-attachments-help")" />
+    <small id="@(Model + "-attachments-help")">PDF, PNG o JPG. Hasta 15 MB en total.</small>
+</div>

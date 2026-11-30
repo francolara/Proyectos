@@ -6,6 +6,34 @@ namespace GestionServicios.Infrastructure.Maintenance;
 
 public sealed class SqlCompanySettingsRepository(SqlConnectionFactory connections):ICompanySettingsRepository
 {
+    public async Task<long> GetLastBudgetNumberAsync(string actor, CancellationToken ct)
+    {
+        await using var connection = connections.CreateConnection();
+        await connection.OpenAsync(ct);
+        await using var command = new SqlCommand("dbo.spu_PresupuestoCorrelativoGlobal_Obtener", connection) { CommandType = CommandType.StoredProcedure };
+        command.Parameters.Add("@UsuarioId", SqlDbType.NVarChar, 128).Value = actor;
+        return (long)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task SaveNextBudgetNumberAsync(string actor, long next, string reason, CancellationToken ct)
+    {
+        try
+        {
+            await using var connection = connections.CreateConnection();
+            await connection.OpenAsync(ct);
+            await using var command = new SqlCommand("dbo.spu_PresupuestoCorrelativoGlobal_Guardar", connection) { CommandType = CommandType.StoredProcedure };
+            command.Parameters.Add("@UsuarioId", SqlDbType.NVarChar, 128).Value = actor;
+            command.Parameters.Add("@CorrelacionId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+            command.Parameters.Add("@Siguiente", SqlDbType.BigInt).Value = next;
+            command.Parameters.Add("@Motivo", SqlDbType.NVarChar, -1).Value = reason;
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        catch (SqlException error) when (error.Message.Contains("[HYT_", StringComparison.Ordinal))
+        {
+            throw new MaintenanceException(error.Message[(error.Message.IndexOf(']') + 1)..].Trim());
+        }
+    }
+
     public async Task<IReadOnlyList<BudgetSignatureOption>> ListBudgetSignaturesAsync(string actor,CancellationToken ct)
     {
         await using var connection=connections.CreateConnection();

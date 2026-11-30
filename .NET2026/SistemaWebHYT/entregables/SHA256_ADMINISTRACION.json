@@ -92,8 +92,12 @@
     "sha256": "24cfca07c76be3597c1e3b72396bcbf4e14b3b768bf6fc4c378115cb2251c969"
   },
   {
+    "path": "Script/080_SecuenciaCodigoMaterialHYT.sql",
+    "sha256": "ca1602b1c4cb3f96f392981f0940bfeeab733a91f01ef4779d5613ee7a3a540f"
+  },
+  {
     "path": "StoreProcedure/spu_MantServicioMaterial_Guardar.sql",
-    "sha256": "acdc8550f3a0c2b472bbeaf24b5f05e54468fef0ea5aba17d647575193a718af"
+    "sha256": "643bf8b6bdfab7530c408170c4752922df926b7bd7eb4bc8123541d01344294f"
   },
   {
     "path": "StoreProcedure/spu_MantTarifario_Guardar.sql",
@@ -124,8 +128,24 @@
     "sha256": "f40914e181a39e60dede98b521c4cb426fedb4600ae1dd3886665a8e3a97122d"
   },
   {
+    "path": "Tablas/PresupuestoCorrelativoGlobal.sql",
+    "sha256": "dcbe603f61b0fd30c504319528d5e0ca5e8197bd66dd047670712cb0e115aa37"
+  },
+  {
+    "path": "Script/081_InicializarCorrelativoPresupuestoGlobal.sql",
+    "sha256": "1d79eefbdb3245cba93246fdb6aa3f0d2e58e1bfc0fac1eba9250e79e1efe7f2"
+  },
+  {
+    "path": "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Obtener.sql",
+    "sha256": "231959544d50d0db73857db0f4485455fc7b2f5ee319b6ec751021894a205365"
+  },
+  {
+    "path": "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Guardar.sql",
+    "sha256": "48b4325f2523c5bbfba0efc2edec72f30dd3a4255d920b858cb1ed61346cc764"
+  },
+  {
     "path": "StoreProcedure/spu_Presupuesto_Guardar.sql",
-    "sha256": "f3f23aab790f64cdb81630793ae71c9105a8727c84c8e4e4640541c06ca11e90"
+    "sha256": "223f0b694c868e453b5648d583fb32578f60ab1457197ee1b122d045db744a21"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql",
@@ -221,6 +241,6 @@
   },
   {
     "path": "ADMINISTRACION_HYT.sql",
-    "sha256": "eff6dd3a1fc5aca2477726e5a7ca79b49e3db3498073d37a3b606822d9c834e7"
+    "sha256": "bb5634527e4877e45438fa5516e231ca1505f4a76de153de6eceb1b4b89a46ae"
   }
 ]

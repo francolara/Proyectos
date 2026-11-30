@@ -1,13 +1,13 @@
 export const details = {
     operacion: {
         configuracion: {
-            summary: 'Centraliza el catálogo de firmas y las series de venta que usan Presupuestos y Emisión de comprobantes.',
+            summary: 'Centraliza las firmas, el correlativo de presupuestos y las series de venta.',
             rules: [
                 'La consulta y edición requieren permisos de Configuración HYT.'
             ],
             validation: 'Si falta una firma o una serie de venta, abre la opción correspondiente de Configuración HYT.',
             result: 'Los parámetros quedan disponibles para el proceso que los utiliza.',
-            modules: ['configuracion']
+            modules: ['configuracion', 'correlativo-presupuestos']
         },
         firmas: {
             summary: 'Administra el catálogo de imágenes de firma para las impresiones de Presupuesto.',
@@ -159,13 +159,13 @@ export const details = {
             modules: ['trabajadores']
         },
         telecredito: {
-            summary: 'Genera el TXT de abonos de Telecrédito BCP desde la Planificación de Planilla.',
+            summary: 'Genera archivos para Telecrédito BCP desde Planificación de Planilla, Gratificaciones y CTS.',
             rules: [
                 'Requiere un plan guardado y pendiente, permisos de pagos y acceso a datos de cuentas. Solo se exportan las filas incluidas.'
             ],
             validation: 'Revisa la cuenta de cargo de HYT y los datos de abono del trabajador. Para bancos distintos de BCP se utiliza el CCI.',
             result: 'Descarga el TXT para procesar los abonos. Registra la confirmación en HYT cuando el pago se haga efectivo.',
-            modules: ['planificacion-pagos', 'telecredito-config']
+            modules: ['planificacion-pagos', 'gratificaciones', 'cts', 'telecredito-config']
         },
         maestros: {
             summary: 'Cargos y conceptos estructuran las fichas y movimientos del personal.',
@@ -223,32 +223,46 @@ export const details = {
             result: 'El plan guardado queda pendiente para revisión. Cuando el pago se haga efectivo, regístralo en Confirmación de pago.',
             modules: ['planificacion-pagos']
         },
+        gratificaciones: {
+            summary: 'Planifica la gratificación de julio o diciembre para el personal en planilla.',
+            rules: ['Selecciona el semestre y revisa los importes editables por trabajador.'],
+            validation: 'Guarda la planificación y verifica el banco, la cuenta y el CCI antes de exportar.',
+            result: 'Imprime la planificación o genera el archivo BCP de Haberes. Confirma el pago cuando se haga efectivo.',
+            modules: ['gratificaciones']
+        },
+        cts: {
+            summary: 'Planifica el depósito de CTS de mayo o noviembre para el personal en planilla.',
+            rules: ['Selecciona el semestre y revisa el importe editable de cada trabajador.'],
+            validation: 'Verifica el banco, la cuenta CTS y el CCI antes de imprimir o exportar.',
+            result: 'Imprime la planificación o genera el archivo BCP de CTS. Confirma el pago cuando se haga efectivo.',
+            modules: ['cts']
+        },
         pago: {
-            summary: 'Confirma un plan guardado con fecha y número de operación.',
+            summary: 'Confirma Planilla, Gratificaciones, CTS o Pensiones con fecha, número de operación, observación y documentos de sustento.',
             rules: [
-                'La confirmación registra los movimientos de personal y cierra el período en una transacción.',
+                'Guarda la planificación antes de confirmar. Puedes adjuntar varios documentos.',
                 'Un período pagado se conserva para consulta y reportes.'
             ],
-            validation: 'Si HYT detecta movimientos superpuestos, revisa el estado de cuenta y la cobertura del período antes de reintentar. Comprueba la fecha y la referencia del pago.',
-            result: 'El período queda pagado y bloqueado para edición. Consulta sus movimientos y el reporte mensual.',
-            modules: ['planificacion-pagos']
+            validation: 'Verifica las filas incluidas, el importe, la fecha y la referencia del pago.',
+            result: 'El pago queda registrado para consulta en Reportes de Planillas.',
+            modules: ['planificacion-pagos', 'gratificaciones', 'cts', 'obligaciones-planillas']
         },
         obligaciones: {
-            summary: 'Controla las obligaciones mensuales de AFP y ONP.',
+            summary: 'Planifica mensualmente los aportes AFP y ONP del personal.',
             rules: [
-                'El estimado es una proyección. El importe definitivo puede ajustarse antes de registrar el pago.'
+                'Edita el aporte por trabajador. El total por entidad se calcula a partir del detalle.'
             ],
             validation: 'Revisa el mes, el régimen y la entidad previsional. Contrasta el estimado con el importe definitivo antes de registrar fecha y referencia de pago.',
-            result: 'Consulta la obligación por mes y estado en Reportes de Planillas.',
+            result: 'Guarda e imprime la planificación. Confirma el pago y consúltalo en Reportes de Planillas.',
             modules: ['obligaciones-planillas']
         },
         reportes: {
-            summary: 'Consulta Planillas, Obligaciones y Pagos a Proveedores según el tipo seleccionado.',
+            summary: 'Consulta Planificación de Planilla, Gratificaciones, CTS y Pensiones.',
             rules: [
                 'La consulta aplica permisos específicos de cada fuente. El cierre mensual requiere su propio permiso.'
             ],
-            validation: 'Elige Planillas, Obligaciones o Pagos a Proveedores y verifica sus filtros. El cierre mensual requiere que el personal del mes esté terminado y un permiso específico.',
-            result: 'Revisa la consulta y usa la impresión o exportación disponible para los datos que tu perfil puede consultar.',
+            validation: 'Elige el tipo de reporte y aplica los filtros del proceso.',
+            result: 'Verifica si el pago tiene adjuntos y descárgalos desde el listado antes de imprimir.',
             modules: ['reporte-planillas']
         },
         configuracion: {
@@ -297,14 +311,14 @@ export const details = {
             modules: ['pagos-pendientes-proveedores']
         },
         'reportes-proveedores': {
-            summary: 'Consulta los pagos a proveedores registrados en HYT por mes, proveedor o presupuesto.',
+            summary: 'Consulta pagos a proveedores y pagos de detracciones desde Logística.',
             rules: [
-                'La consulta presenta los pagos registrados y el saldo al cierre.',
+                'Selecciona el tipo de reporte para consultar los pagos y sus saldos.',
                 'La consulta requiere los permisos de reportes y del módulo de proveedores.'
             ],
-            validation: 'Si no aparece la consulta de proveedores, revisa los permisos del perfil. Si aparece sin filas, verifica el mes, el proveedor y el filtro de saldo.',
-            result: 'En Reportes de Planillas, elige Pagos a Proveedores para consultar, imprimir o exportar.',
-            modules: ['reporte-planillas']
+            validation: 'Revisa los filtros de fecha, proveedor y estado disponibles para el tipo seleccionado.',
+            result: 'Consulta o imprime el resultado desde el Reporte de Logística.',
+            modules: ['reportes-logisticos']
         },
         detracciones: {
             summary: 'Consulta pendientes y registra depósitos de detracción.',

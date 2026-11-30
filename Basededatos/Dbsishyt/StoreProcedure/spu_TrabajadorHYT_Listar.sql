@@ -9,6 +9,7 @@
 -- Description:   Agrega filtro por estado antes de paginar y devuelve los conceptos y datos de Telecrédito en la ficha, con permiso para abono.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Devuelve nombres y apellidos y permite buscar en ambos órdenes.
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Muestra banco, cuenta y CCI CTS en la ficha con permiso bancario.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_TrabajadorHYT_Listar
@@ -46,6 +47,9 @@ BEGIN
                CASE WHEN @TrabajadorId IS NOT NULL THEN trabajador.DocumentoBcp END AS DocumentoBcp,
                CASE WHEN @TrabajadorId IS NOT NULL AND @VerCuenta=1 THEN trabajador.TipoCuentaBcp END AS TipoCuentaBcp,
                CASE WHEN @TrabajadorId IS NOT NULL AND @VerCuenta=1 THEN trabajador.MonedaCuentaBcp END AS MonedaCuentaBcp,
+               CASE WHEN @TrabajadorId IS NOT NULL AND @VerCuenta=1 THEN trabajador.CuentaCts END AS CuentaCts,
+               CASE WHEN @TrabajadorId IS NOT NULL AND @VerCuenta=1 THEN trabajador.BancoCts END AS BancoCts,
+               CASE WHEN @TrabajadorId IS NOT NULL AND @VerCuenta=1 THEN trabajador.CciCts END AS CciCts,
                trabajador.HoraEntradaHabitual, trabajador.HoraSalidaHabitual, trabajador.RegimenPrevisional,
                trabajador.AdministradoraAFP, trabajador.FrecuenciaPago, trabajador.Activo, trabajador.VersionFila,
                CASE WHEN @VerVacaciones = 1 AND trabajador.Tipo = 'PLANILLA'

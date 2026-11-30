@@ -3,6 +3,9 @@ using System.Globalization;
 using System.Security.Claims;
 using GestionServicios.Application.Budgets;
 using GestionServicios.Application.Payroll;
+using GestionServicios.Application.Followup;
+using GestionServicios.Application.Maintenance;
+using GestionServicios.Web.Services;
 using GestionServicios.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +16,7 @@ namespace GestionServicios.Web.Controllers;
 [Authorize(Policy = "perm:PAGOS_PERSONAL.CONSULTAR")]
 [Route("Planillas/PlanificacionPagos")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class PayPlanningController(IPayPlanningRepository repository, IBudgetRepository budgets, TimeProvider clock) : Controller
+public sealed class PayPlanningController(IPayPlanningRepository repository, IBudgetRepository budgets, TimeProvider clock, IDocumentFileStore files) : Controller
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private bool CanEdit => User.HasClaim(AccessService.PermissionClaim, "PAGOS_PERSONAL.EDITAR");
@@ -21,13 +24,22 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
     // Firma: FRANCO LARA - 11/11/2026 | Carga la quincena actual por defecto en Planificación de Planilla.
     [HttpGet("")]
     public async Task<IActionResult> Index(string frequency = "QUINCENAL", DateOnly? from = null,
-        string? month = null, int? half = null, CancellationToken ct = default)
+        string? month = null, int? half = null, CancellationToken ct = default, int? year = null, int? semester = null)
     {
         var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
         var today = DateOnly.FromDateTime(now.DateTime);
         if (!ModelState.IsValid || !ValidFrequency(frequency) || from > new DateOnly(9999, 12, 24)) return BadRequest();
 
-        var period = Start(frequency, from ?? today);
+        if (IsBenefit(frequency) && (year.HasValue || semester.HasValue))
+        {
+            if (year is not (>= 2 and <= 9998) || semester is not (1 or 2)) return BadRequest();
+            from = frequency == "CTS"
+                ? semester == 1 ? new DateOnly(year.Value - 1, 11, 1) : new DateOnly(year.Value, 5, 1)
+                : new DateOnly(year.Value, semester == 1 ? 1 : 7, 1);
+        }
+
+        var defaultDate = frequency == "CTS" && today.Month is 5 or 11 ? today.AddMonths(-1) : today;
+        var period = Start(frequency, from ?? defaultDate);
         if (frequency == "QUINCENAL" && (month is not null || half.HasValue))
         {
             if (half is not (1 or 2) || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
@@ -36,7 +48,7 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
             period = half == 1 ? monthStart : monthStart.AddDays(15);
         }
         var plan = await repository.PlanAsync(Actor, frequency, period, ct);
-        return View(new PayPlanningPage(plan, CanEdit && plan.FechaPago is null));
+        return View(PlanningView(frequency), new PayPlanningPage(plan, CanEdit && plan.FechaPago is null));
     }
 
     [HttpGet("BuscarPresupuestos")]
@@ -113,7 +125,7 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
                     Descuento = line.Descuento, Ajustes = line.Ajustes, Incluido = line.Incluido }
                 : row).ToArray() };
         }
-        return View("Index", new PayPlanningPage(plan, CanEdit && plan.FechaPago is null));
+        return View(PlanningView(plan.Frecuencia), new PayPlanningPage(plan, CanEdit && plan.FechaPago is null));
     }
 
     [HttpPost("ConfirmarPago")]
@@ -129,13 +141,30 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
             TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
         if (!ModelState.IsValid || version.Length != 8 || input.Date < from || input.Date > today)
-            TempData["PayPlanPaymentError"] = "Revisa la fecha de pago y el número de operación.";
+            TempData["PayPlanPaymentError"] = "Revisa la fecha, el número de operación y la observación (hasta 1000 caracteres).";
         else
         {
             try
             {
-                await repository.ConfirmPlanAsync(Actor, frequency, from, version, input.Date!.Value, input.Reference.Trim(), ct);
+                PaymentEvidence? evidence = null;
+                if (input.Attachments.Count > 0 || !string.IsNullOrWhiteSpace(input.Observation))
+                {
+                    var plan = await repository.PlanAsync(Actor, frequency, from, ct);
+                    if (plan.PlanId is not long planId || plan.FechaPago is not null ||
+                        plan.VersionFila is null || !plan.VersionFila.AsSpan().SequenceEqual(version))
+                        throw new MaintenanceException("Vuelve a abrir la planificación guardada antes de confirmar.");
+
+                    var code = frequency switch { "CTS" => "PAGOCTS", "GRATIF" => "PAGOGRATIFICACION", _ => "PAGOPLANILLA" };
+                    var kind = new DocumentKind("pago-personal", code, "Pago de personal", "PAGOS_PERSONAL");
+                    var folder = DocumentUploadRules.Folder(kind.Code, planId.ToString(CultureInfo.InvariantCulture));
+                    evidence = await SavePaymentEvidenceAsync(input, kind, folder, files, ct);
+                }
+                await repository.ConfirmPlanAsync(Actor, frequency, from, version, input.Date!.Value, input.Reference.Trim(), ct, evidence);
                 TempData["PayPlanSaved"] = "Pago confirmado. La planificación quedó cerrada.";
+            }
+            catch (MaintenanceException error)
+            {
+                TempData["PayPlanPaymentError"] = error.Message;
             }
             catch (SqlException error) when (error.Number is 50000 or 266 or 2601 or 2627)
             {
@@ -146,6 +175,45 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         return RedirectToAction(nameof(Index), new { frequency, from = from.ToString("yyyy-MM-dd") });
     }
 
+    [HttpGet("DocumentoPago")]
+    public async Task<IActionResult> PaymentDocument(string frequency, DateOnly from, int index, CancellationToken ct)
+    {
+        if (!ValidFrequency(frequency) || from > new DateOnly(9999, 12, 24) || Start(frequency, from) != from)
+            return BadRequest();
+
+        var plan = await repository.PlanAsync(Actor, frequency, from, ct);
+        if (plan.FechaPago is null || plan.AdjuntosPago is null || index < 0 || index >= plan.AdjuntosPago.Length)
+            return NotFound();
+
+        var document = plan.AdjuntosPago[index];
+        try
+        {
+            var content = await files.ReadAsync(document, ct);
+            return content is null ? NotFound() : File(content, document.TipoContenido, document.NombreOriginal);
+        }
+        catch (MaintenanceException error)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, error.Message);
+        }
+    }
+
+    internal static async Task<PaymentEvidence> SavePaymentEvidenceAsync(PaymentConfirmationForm input,
+        DocumentKind kind, string folder, IDocumentFileStore files, CancellationToken ct)
+    {
+        if (input.Attachments.Sum(file => file.Length) > DocumentUploadRules.MaximumSize)
+            throw new MaintenanceException("Los documentos del pago no deben superar 15 MB en total.");
+
+        var uploads = input.Attachments.Select(file => (File: file, Operation: Guid.NewGuid())).ToArray();
+        foreach (var upload in uploads)
+            await DocumentUploadRules.ValidateAsync(upload.File, kind, upload.Operation, ct, folder);
+
+        var attachments = new List<DocumentAttachment>(uploads.Length);
+        foreach (var upload in uploads)
+            attachments.Add(await files.SaveAsync(upload.File, kind, upload.Operation, ct, folder));
+
+        return new PaymentEvidence(input.Observation?.Trim(), attachments.ToArray());
+    }
+
     [HttpPost("Telecredito")]
     [Authorize(Policy = "perm:PAGOS_PERSONAL.EDITAR")]
     [Authorize(Policy = "perm:TRABAJADORES.CUENTA")]
@@ -154,7 +222,7 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
     {
         if (!ValidFrequency(input.Frequency) || input.From > new DateOnly(9999, 12, 24)
             || Start(input.Frequency, input.From) != input.From || input.PlanId <= 0
-            || input.Kind is not ("PLANILLA" or "EXTERNO"))
+            || (IsBenefit(input.Frequency) ? input.Kind != input.Frequency : input.Kind is not ("PLANILLA" or "EXTERNO")))
             return BadRequest();
 
         byte[] version;
@@ -173,6 +241,14 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
                 TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
             try
             {
+                if (IsBenefit(input.Kind))
+                {
+                    var saved = await repository.PlanAsync(Actor, input.Frequency, input.From, ct);
+                    if (saved.PlanId != input.PlanId || saved.FechaPago is not null || saved.PorIncorporar ||
+                        !saved.VersionFila.AsSpan().SequenceEqual(version))
+                        return Conflict("Vuelve a abrir y guardar el período antes de exportar.");
+                }
+
                 var batch = await telecredit.ReadBatchAsync(Actor, input.PlanId, version, input.Kind, ct);
                 var result = Telecredit.Generate(batch, input.Kind, processDate, today, input.Reference, input.ValidateIdentity);
                 if (result.File is { } file)
@@ -187,10 +263,14 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
 
         var plan = await repository.PlanAsync(Actor, input.Frequency, input.From, ct);
         Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-        return View("Index", new PayPlanningPage(plan, CanEdit && plan.FechaPago is null, errors, input));
+        return View(PlanningView(plan.Frecuencia), new PayPlanningPage(plan, CanEdit && plan.FechaPago is null, errors, input));
     }
 
-    private static bool ValidFrequency(string frequency) => frequency is "SEMANAL" or "QUINCENAL" or "MENSUAL";
+    private static bool ValidFrequency(string frequency) => frequency is "SEMANAL" or "QUINCENAL" or "MENSUAL" || IsBenefit(frequency);
+
+    private static bool IsBenefit(string frequency) => frequency is "CTS" or "GRATIF";
+
+    private static string PlanningView(string frequency) => IsBenefit(frequency) ? "Benefit" : "Index";
 
     [HttpGet("Reporte")]
     public async Task<IActionResult> Report(string frequency, DateOnly from, CancellationToken ct)
@@ -198,7 +278,7 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         if (!ModelState.IsValid || !ValidFrequency(frequency) || from > new DateOnly(9999, 12, 24)
             || Start(frequency, from) != from) return BadRequest();
         var plan = await repository.ReportPlanAsync(Actor, frequency, from, ct);
-        return plan.PlanId.HasValue ? View(plan) : NotFound();
+        return plan.PlanId.HasValue ? View(IsBenefit(frequency) ? "BenefitReport" : "Report", plan) : NotFound();
     }
 
     private static bool ValidAdjustment(PayPlanAdjustment adjustment)
@@ -216,6 +296,11 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
 
     private static DateOnly Start(string frequency, DateOnly date) => frequency switch
     {
+        "GRATIF" => new DateOnly(date.Year, date.Month <= 6 ? 1 : 7, 1),
+        "CTS" when date.Month >= 11 => new DateOnly(Math.Min(date.Year, 9998), 11, 1),
+        "CTS" when date.Month >= 5 => new DateOnly(date.Year, 5, 1),
+        "CTS" when date.Year > 1 => new DateOnly(date.Year - 1, 11, 1),
+        "CTS" => new DateOnly(1, 5, 1),
         "SEMANAL" => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
         "QUINCENAL" => new(date.Year, date.Month, date.Day <= 15 ? 1 : 16),
         _ => new(date.Year, date.Month, 1)

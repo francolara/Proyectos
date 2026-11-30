@@ -21,15 +21,51 @@
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
-    "sha256": "6b1776f65c231069f0202923d032da032a185d6365ee924a11e1cfa4f65bf3ec"
+    "sha256": "f40914e181a39e60dede98b521c4cb426fedb4600ae1dd3886665a8e3a97122d"
+  },
+  {
+    "path": "Tablas/FirmaPresupuestoHYT.sql",
+    "sha256": "8168dc916e15926405e605a2d3b0539cd559e404a5dffa54a4025a453986918d"
+  },
+  {
+    "path": "Script/068_MigrarFirmaPresupuestoHYT.sql",
+    "sha256": "623c0be86a8f69c697e26dec8581397968f6071bc6f4b3f81129459b55d0f062"
+  },
+  {
+    "path": "StoreProcedure/spu_FirmaPresupuestoHYT_Listar.sql",
+    "sha256": "f5ca381db07403af42775989fe16440db0668f7f3acdd508f93108f422b2e404"
+  },
+  {
+    "path": "StoreProcedure/spu_FirmaPresupuestoHYT_Guardar.sql",
+    "sha256": "5c79c942d57b865514aea3f3550450eb2d44d424a3ac4ef0ed4f5aab96eca25f"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_DatosIniciales.sql",
-    "sha256": "a635c0b4445123538caf0559b30ae270a31b7c84eae06595a1b1ca1540bdfedb"
+    "sha256": "b0499cda49ae2c746080865128d2758a20e1fa078827c8f001399eaa95c5c663"
+  },
+  {
+    "path": "Tablas/PresupuestoCorrelativoGlobal.sql",
+    "sha256": "dcbe603f61b0fd30c504319528d5e0ca5e8197bd66dd047670712cb0e115aa37"
+  },
+  {
+    "path": "Script/081_InicializarCorrelativoPresupuestoGlobal.sql",
+    "sha256": "1d79eefbdb3245cba93246fdb6aa3f0d2e58e1bfc0fac1eba9250e79e1efe7f2"
+  },
+  {
+    "path": "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Obtener.sql",
+    "sha256": "231959544d50d0db73857db0f4485455fc7b2f5ee319b6ec751021894a205365"
+  },
+  {
+    "path": "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Guardar.sql",
+    "sha256": "48b4325f2523c5bbfba0efc2edec72f30dd3a4255d920b858cb1ed61346cc764"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_Guardar.sql",
-    "sha256": "f3f23aab790f64cdb81630793ae71c9105a8727c84c8e4e4640541c06ca11e90"
+    "sha256": "223f0b694c868e453b5648d583fb32578f60ab1457197ee1b122d045db744a21"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_FirmaGuardar.sql",
+    "sha256": "c3faae28ea0b0baaa8044df3522c38515e02d63c745ceda29d5eb1211611b219"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_Listar.sql",
@@ -53,11 +89,11 @@
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql",
-    "sha256": "dfa37af62d5119ad31b27089a65276a54af4fa13397b0bf1abf3e986bd39a664"
+    "sha256": "6e1c8d3ab17ba053001769ebb6f332fd892b3d6c262e03373e19f08f0d09cb8e"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql",
-    "sha256": "1ee563679ec96dfea1b29120f67b896499b7fa2a050de5045d7a9e1c7d8b0cbf"
+    "sha256": "85a15d14efb1cb22ec57a975d17a86ac4c760d1c995e35aed9b13365c8a6ff1c"
   },
   {
     "path": "StoreProcedure/spu_ConfiguracionHYT_Guardar.sql",
@@ -73,6 +109,6 @@
   },
   {
     "path": "ETAPA_5_HYT.sql",
-    "sha256": "c45b268b9b00dc93e9da0e532d9d34ca132ea2680471f9b07897ccbe52cabcf7"
+    "sha256": "1e99226f2c22d88deff4fc60e6ec9e48592fab35e215a4b9fa821d90ef86a0d3"
   }
 ]

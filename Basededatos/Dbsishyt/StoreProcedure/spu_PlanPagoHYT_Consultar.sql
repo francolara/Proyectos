@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Admite evidencia de pago y periodos semestrales de CTS y Gratificaciones.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -9,6 +10,7 @@
 -- Description:   Incluye la confirmación de pago y precarga conceptos habituales, divide la base quincenal y aplica asignación familiar y pensiones en la segunda quincena. Devuelve banco y cuenta a usuarios autorizados en el listado y muestra el CCI en abonos interbancarios.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Muestra el CCI para abonos fuera de BCP y actualiza el nombre de la ficha en períodos pendientes. Devuelve el cargo actual y precarga trabajadores elegibles que aún no están en una planificación pendiente. Devuelve su inclusión y filtra los excluidos en el reporte.
+-- Firma: FRANCO LARA | Create date: 30/11/2026 | Devuelve banco, cuenta y CCI separados en listados e impresiones de beneficios.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_PlanPagoHYT_Consultar
@@ -23,33 +25,39 @@ BEGIN
         IF dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PERSONAL.CONSULTAR') = 0
             THROW 51000, N'No tiene permiso para consultar la planificacion.', 1;
 
-        IF @Frecuencia IS NULL OR @Frecuencia NOT IN ('SEMANAL', 'QUINCENAL', 'MENSUAL')
+        IF @Frecuencia IS NULL OR @Frecuencia NOT IN ('SEMANAL', 'QUINCENAL', 'MENSUAL', 'CTS', 'GRATIF')
            OR @Desde IS NULL OR @Desde > '99991224'
            OR (@Frecuencia = 'SEMANAL' AND DATEDIFF(DAY, '19000101', @Desde) % 7 <> 0)
            OR (@Frecuencia = 'QUINCENAL' AND DAY(@Desde) NOT IN (1,16))
            OR (@Frecuencia = 'MENSUAL' AND DAY(@Desde) <> 1)
+           OR (@Frecuencia = 'CTS' AND (DAY(@Desde) <> 1 OR MONTH(@Desde) NOT IN (5,11) OR @Desde >= '99991101'))
+           OR (@Frecuencia = 'GRATIF' AND (DAY(@Desde) <> 1 OR MONTH(@Desde) NOT IN (1,7)))
             THROW 51000, N'Seleccione el inicio valido del periodo.', 1;
 
         DECLARE @Hasta DATE = CASE WHEN @Frecuencia = 'SEMANAL' THEN DATEADD(DAY, 6, @Desde)
             WHEN @Frecuencia = 'QUINCENAL' AND DAY(@Desde) = 1 THEN DATEADD(DAY, 14, @Desde)
+            WHEN @Frecuencia IN ('CTS','GRATIF') THEN EOMONTH(@Desde, 5)
             ELSE EOMONTH(@Desde) END;
+        DECLARE @Beneficio BIT = CASE WHEN @Frecuencia IN ('CTS','GRATIF') THEN 1 ELSE 0 END;
 
         DECLARE @Quincena TINYINT=CASE WHEN @Frecuencia='QUINCENAL' THEN CASE DAY(@Desde) WHEN 1 THEN 1 ELSE 2 END END;
-        DECLARE @PlanId BIGINT, @Version BINARY(8), @FechaPago DATE, @ReferenciaPago NVARCHAR(100);
-        SELECT @PlanId = periodo.PlanId, @Version = periodo.VersionFila,
-               @FechaPago = periodo.FechaPago, @ReferenciaPago = periodo.ReferenciaPago
+        DECLARE @PlanId BIGINT, @NumeroPlan BIGINT, @Version BINARY(8), @FechaPago DATE, @ReferenciaPago NVARCHAR(100),
+                @ObservacionPago NVARCHAR(1000), @AdjuntosPago NVARCHAR(MAX);
+        SELECT @PlanId = periodo.PlanId, @NumeroPlan = periodo.NumeroPlan, @Version = periodo.VersionFila,
+               @FechaPago = periodo.FechaPago, @ReferenciaPago = periodo.ReferenciaPago,
+               @ObservacionPago = periodo.ObservacionPago, @AdjuntosPago = periodo.AdjuntosPago
         FROM dbo.PlanPagoHYT AS periodo WHERE periodo.Frecuencia = @Frecuencia AND periodo.Desde = @Desde;
 
         DECLARE @VerCuenta BIT = CASE WHEN dbo.fn_HYTPermiso(@UsuarioId, N'TRABAJADORES.CUENTA') = 1 THEN 1 ELSE 0 END;
         DECLARE @Filas TABLE (TrabajadorId BIGINT PRIMARY KEY, Nombre NVARCHAR(180), Cargo NVARCHAR(100),
             Tipo VARCHAR(10), Base DECIMAL(18,2), MinutosExtra INT, ImporteExtra DECIMAL(18,2), Descuento DECIMAL(18,2),
-            Ajustes NVARCHAR(MAX), SueldoMensual DECIMAL(18,2), Banco NVARCHAR(80), Cuenta NVARCHAR(34), Cci NVARCHAR(34),
+            Ajustes NVARCHAR(MAX), SueldoMensual DECIMAL(18,2), Banco NVARCHAR(80), Cuenta NVARCHAR(34), Cci NVARCHAR(34), CuentaCts VARCHAR(34),
             Incluido BIT NOT NULL DEFAULT (1));
         DECLARE @PorIncorporar BIT = 0;
         IF @PlanId IS NOT NULL
         BEGIN
             INSERT INTO @Filas (TrabajadorId, Nombre, Cargo, Tipo, Base, MinutosExtra, ImporteExtra, Descuento,
-                Ajustes, SueldoMensual, Banco, Cuenta, Cci, Incluido)
+                Ajustes, SueldoMensual, Banco, Cuenta, Cci, Incluido, CuentaCts)
                 SELECT detalle.TrabajadorId,
                        CASE WHEN @FechaPago IS NULL AND trabajador.Nombres IS NOT NULL
                            THEN trabajador.NombreCompleto ELSE detalle.Nombre END AS Nombre,
@@ -63,7 +71,8 @@ BEGIN
                         AND TRIM(trabajador.Banco) COLLATE Latin1_General_100_CI_AI NOT IN
                             (N'BCP',N'Banco de Crédito',N'Banco de Crédito del Perú',N'Banco de Crédito del Perú (BCP)') THEN trabajador.CuentaInterbancaria
                            ELSE trabajador.NumeroCuenta END END AS Cuenta,
-                       CASE WHEN @VerCuenta = 1 AND @Reporte = 1 THEN trabajador.CuentaInterbancaria END AS Cci, detalle.Incluido
+                       CASE WHEN @VerCuenta = 1 AND @Reporte = 1 THEN trabajador.CuentaInterbancaria END AS Cci, detalle.Incluido,
+                       CASE WHEN @VerCuenta=1 AND @Frecuencia='CTS' THEN CASE WHEN @FechaPago IS NULL THEN trabajador.CuentaCts ELSE detalle.CuentaCts END END
                 FROM dbo.PlanPagoDetalleHYT AS detalle
                 INNER JOIN dbo.TrabajadorHYT AS trabajador ON trabajador.TrabajadorId = detalle.TrabajadorId
                 LEFT JOIN dbo.CargoTrabajadorHYT AS cargo ON cargo.CargoId = trabajador.CargoId
@@ -78,8 +87,8 @@ BEGIN
             INSERT INTO @Trabajadores(TrabajadorId,Nombre,Cargo,Tipo,Regimen,AdministradoraAFP,Sueldo,Base,Banco,Cuenta)
             SELECT trabajador.TrabajadorId,trabajador.NombreCompleto,cargo.Nombre,trabajador.Tipo,trabajador.RegimenPrevisional,
                 trabajador.AdministradoraAFP,sueldo.Mensual,
-                CASE @Quincena WHEN 1 THEN ROUND(sueldo.Mensual/2,2)
-                    WHEN 2 THEN sueldo.Mensual-ROUND(sueldo.Mensual/2,2) ELSE sueldo.Mensual END,
+                CASE WHEN @Beneficio=1 THEN 0 WHEN @Quincena=1 THEN ROUND(sueldo.Mensual/2,2)
+                    WHEN @Quincena=2 THEN sueldo.Mensual-ROUND(sueldo.Mensual/2,2) ELSE sueldo.Mensual END,
                 CASE WHEN @VerCuenta=1 THEN trabajador.Banco END,
                 CASE WHEN @VerCuenta=1 THEN CASE
                     WHEN @Reporte=0 AND trabajador.CuentaInterbancaria IS NOT NULL
@@ -89,7 +98,18 @@ BEGIN
             FROM dbo.TrabajadorHYT AS trabajador
             LEFT JOIN dbo.CargoTrabajadorHYT AS cargo ON cargo.CargoId = trabajador.CargoId
             CROSS APPLY (VALUES(COALESCE(trabajador.SueldoMensual,0))) AS sueldo(Mensual)
-            WHERE trabajador.Activo=1 AND trabajador.FrecuenciaPago=@Frecuencia AND trabajador.FechaIngreso<=@Hasta
+            WHERE ((@Beneficio=0 AND trabajador.Activo=1 AND trabajador.FrecuenciaPago=@Frecuencia AND trabajador.FechaIngreso<=@Hasta) OR (@Beneficio=1 AND trabajador.Tipo='PLANILLA' AND
+            (trabajador.FechaIngreso<=@Hasta OR EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado>=@Hasta
+                  AND cese.FechaReingreso<=trabajador.FechaIngreso))
+            AND (trabajador.Activo=1 OR EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado>=@Hasta))
+            AND NOT EXISTS (
+                SELECT 1 FROM dbo.CeseTrabajadorHYT AS cese
+                WHERE cese.TrabajadorId=trabajador.TrabajadorId AND cese.UltimoDiaTrabajado<@Hasta
+                  AND (cese.FechaReingreso IS NULL OR cese.FechaReingreso>@Hasta))))
                 AND NOT EXISTS (SELECT 1 FROM @Filas AS guardado WHERE guardado.TrabajadorId=trabajador.TrabajadorId);
             IF @PlanId IS NOT NULL AND @@ROWCOUNT > 0 SET @PorIncorporar = 1;
 
@@ -111,7 +131,7 @@ BEGIN
             CROSS APPLY (VALUES(CASE WHEN @Quincena=2 AND concepto.Calculo='PORCENTAJE'
                 AND (concepto.Regimen IS NOT NULL OR concepto.CodigoSistema='ASIGNACION_FAMILIAR')
                 THEN personal.Sueldo END)) AS calculo(BaseMensual)
-            WHERE concepto.Activo=1
+            WHERE @Beneficio=0 AND concepto.Activo=1
                 AND (ISNULL(@Quincena,0)<>1 OR (concepto.Regimen IS NULL AND concepto.CodigoSistema IS NULL))
                 AND ((concepto.Regimen=personal.Regimen AND personal.Tipo='PLANILLA')
                     OR EXISTS (SELECT 1 FROM dbo.TrabajadorConceptoHYT AS asignado
@@ -135,18 +155,35 @@ BEGIN
                 ) AS totales;
         END;
 
-        SELECT (SELECT @PlanId AS PlanId, @Version AS VersionFila, @Frecuencia AS Frecuencia,
+        SELECT (SELECT @PlanId AS PlanId, @NumeroPlan AS NumeroPlan, @Version AS VersionFila, @Frecuencia AS Frecuencia,
             @Desde AS Desde, @Hasta AS Hasta, @VerCuenta AS VerCuenta,
             @FechaPago AS FechaPago, @ReferenciaPago AS ReferenciaPago, @PorIncorporar AS PorIncorporar,
+            @ObservacionPago AS ObservacionPago, JSON_QUERY(@AdjuntosPago) AS AdjuntosPago,
             JSON_QUERY(COALESCE((SELECT fila.TrabajadorId, fila.Nombre, fila.Cargo, fila.Tipo, fila.Base, fila.MinutosExtra,
                 fila.ImporteExtra, fila.Descuento, JSON_QUERY(fila.Ajustes) AS Ajustes, fila.SueldoMensual,
-                fila.Banco, fila.Cuenta, fila.Cci, fila.Incluido FROM @Filas AS fila
+                CASE WHEN @VerCuenta=1 THEN CASE @Frecuencia
+                    WHEN 'CTS' THEN CASE WHEN @FechaPago IS NULL THEN trabajador.BancoCts ELSE destino.BancoCts END
+                    WHEN 'GRATIF' THEN trabajador.Banco ELSE fila.Banco END END AS Banco,
+                CASE WHEN @VerCuenta=1 THEN CASE @Frecuencia
+                    WHEN 'CTS' THEN CASE WHEN @FechaPago IS NULL THEN trabajador.CuentaCts ELSE fila.CuentaCts END
+                    WHEN 'GRATIF' THEN trabajador.NumeroCuenta ELSE fila.Cuenta END END AS Cuenta,
+                CASE WHEN @VerCuenta=1 THEN CASE @Frecuencia
+                    WHEN 'CTS' THEN CASE WHEN @FechaPago IS NULL THEN trabajador.CciCts ELSE destino.CciCts END
+                    WHEN 'GRATIF' THEN trabajador.CuentaInterbancaria ELSE fila.Cci END END AS Cci,
+                fila.Incluido,
+                CASE WHEN @VerCuenta=1 AND @Frecuencia='CTS'
+                    THEN CASE WHEN @FechaPago IS NULL THEN trabajador.CuentaCts ELSE fila.CuentaCts END END AS CuentaCts,
+                CASE WHEN @Beneficio=1 AND trabajador.FechaIngreso<=@Hasta THEN trabajador.FechaIngreso END AS FechaIngreso
+                FROM @Filas AS fila
+                INNER JOIN dbo.TrabajadorHYT AS trabajador ON trabajador.TrabajadorId=fila.TrabajadorId
+                LEFT JOIN dbo.PlanPagoDetalleHYT AS destino ON destino.PlanId=@PlanId AND destino.TrabajadorId=fila.TrabajadorId
+                    AND @Frecuencia='CTS' AND @FechaPago IS NOT NULL AND @VerCuenta=1
                 ORDER BY fila.Tipo, fila.Nombre, fila.TrabajadorId FOR JSON PATH), N'[]')) AS Filas,
             JSON_QUERY(CASE WHEN @Reporte=0 AND @FechaPago IS NULL THEN (
                 SELECT concepto.ConceptoId,concepto.Nombre,concepto.Naturaleza,concepto.Calculo,concepto.Valor,
                     CONVERT(BIT,CASE WHEN @Quincena=2 AND (concepto.Regimen IS NOT NULL OR concepto.CodigoSistema='ASIGNACION_FAMILIAR')
                         THEN 1 ELSE 0 END) AS BaseMensual
-                FROM dbo.ConceptoPlanillaHYT AS concepto WHERE concepto.Activo=1
+                FROM dbo.ConceptoPlanillaHYT AS concepto WHERE @Beneficio=0 AND concepto.Activo=1
                     AND (ISNULL(@Quincena,0)<>1 OR (concepto.Regimen IS NULL AND concepto.CodigoSistema IS NULL))
                 ORDER BY concepto.Nombre FOR JSON PATH) END) AS Conceptos
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) AS Datos;

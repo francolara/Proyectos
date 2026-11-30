@@ -38,7 +38,7 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
                 ? JsonSerializer.Deserialize<WorkerConcept[]>(concepts)?.Select(item => item.ConceptoId).ToArray() : null,
             new WorkerTelecredit(OptionalText(reader, "TipoDocumentoBcp"), OptionalText(reader, "DocumentoBcp"),
                 OptionalText(reader, "TipoCuentaBcp"), OptionalText(reader, "MonedaCuentaBcp")),
-            OptionalText(reader, "Nombres"), OptionalText(reader, "Apellidos")), ct);
+            OptionalText(reader, "Nombres"), OptionalText(reader, "Apellidos"), OptionalText(reader, "CuentaCts"), OptionalText(reader, "BancoCts"), OptionalText(reader, "CciCts")), ct);
 
     private sealed record WorkerConcept(long ConceptoId);
 
@@ -108,6 +108,13 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@ActualizarPlanificacion", SqlDbType.Bit, input.PaySettings is not null);
             if (input.Concepts is not null)
                 Add(command, "@Conceptos", SqlDbType.NVarChar, JsonSerializer.Serialize(input.Concepts), -1);
+            if (input.UpdateCtsAccount)
+            {
+                Add(command, "@ActualizarCuentaCts", SqlDbType.Bit, true);
+                Add(command, "@CuentaCts", SqlDbType.VarChar, input.CuentaCts, 100);
+                Add(command, "@BancoCts", SqlDbType.NVarChar, input.BancoCts, 80);
+                Add(command, "@CciCts", SqlDbType.VarChar, input.CciCts, 100);
+            }
             if (input.Telecredit is { } telecredit)
             {
                 Add(command, "@ActualizarIdentidadBcp", SqlDbType.Bit, true);
@@ -383,6 +390,13 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@Porcentaje", SqlDbType.Decimal, rate);
         }, ct);
 
+    public Task<long> SavePensionPlanAsync(string actor, DateOnly month, IReadOnlyList<PensionPlanLine> lines, CancellationToken ct)
+        => WriteAsync("spu_PlanPensionHYT_Guardar", actor, command =>
+        {
+            Add(command, "@Mes", SqlDbType.Date, month.ToDateTime(TimeOnly.MinValue));
+            Add(command, "@Filas", SqlDbType.NVarChar, JsonSerializer.Serialize(lines), -1);
+        }, ct);
+
     public Task<long> SaveObligationAsync(string actor, PayrollObligation input, CancellationToken ct, bool preservePayment = false)
         => WriteAsync("spu_ObligacionPersonalHYT_Guardar", actor, command =>
         {
@@ -394,6 +408,9 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@FechaPago", SqlDbType.Date, input.FechaPago?.ToDateTime(TimeOnly.MinValue));
             Add(command, "@ReferenciaPago", SqlDbType.NVarChar, input.ReferenciaPago, 100);
             if (preservePayment) Add(command, "@ConservarPago", SqlDbType.Bit, true);
+            if (input.ObservacionPago is not null) Add(command, "@ObservacionPago", SqlDbType.NVarChar, input.ObservacionPago, 1000);
+            if (input.AdjuntosPago is { Length: > 0 })
+                Add(command, "@AdjuntosPago", SqlDbType.NVarChar, JsonSerializer.Serialize(input.AdjuntosPago), -1);
             Add(command, "@ObligacionId", SqlDbType.BigInt, input.ObligacionId == 0 ? null : input.ObligacionId);
             Add(command, "@VersionFila", SqlDbType.Binary, input.ObligacionId == 0 ? null : input.VersionFila, 8);
         }, ct);
@@ -431,6 +448,17 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
     public Task<PayPlan> PlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct)
         => ReadPlanAsync(actor, frequency, from, false, ct);
 
+    public async Task<StoredPayPlanReport[]> ReportPlansAsync(string actor, string series, DateOnly from, DateOnly to,
+        string? frequency, string? worker, CancellationToken ct)
+        => await ReadJsonAsync<StoredPayPlanReport[]>("spu_ReportePlanPagoHYT_Consultar", actor, command =>
+        {
+            Add(command, "@Serie", SqlDbType.VarChar, series, 10);
+            Add(command, "@Desde", SqlDbType.Date, from.ToDateTime(TimeOnly.MinValue));
+            Add(command, "@Hasta", SqlDbType.Date, to.ToDateTime(TimeOnly.MinValue));
+            Add(command, "@Frecuencia", SqlDbType.VarChar, frequency, 10);
+            Add(command, "@Buscar", SqlDbType.NVarChar, worker, 180);
+        }, ct) ?? [];
+
     public Task<PayPlan> ReportPlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct)
         => ReadPlanAsync(actor, frequency, from, true, ct);
 
@@ -443,7 +471,7 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
         }, ct) ?? throw new InvalidOperationException("SQL no devolvió la planificación.");
 
     public Task<long> ConfirmPlanAsync(string actor, string frequency, DateOnly from, byte[] version,
-        DateOnly date, string reference, CancellationToken ct)
+        DateOnly date, string reference, CancellationToken ct, PaymentEvidence? evidence = null)
         => WriteAsync("spu_PlanPagoHYT_ConfirmarPago", actor, command =>
         {
             Add(command, "@Frecuencia", SqlDbType.VarChar, frequency, 10);
@@ -451,6 +479,12 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@VersionFila", SqlDbType.Binary, version, 8);
             Add(command, "@FechaPago", SqlDbType.Date, date.ToDateTime(TimeOnly.MinValue));
             Add(command, "@ReferenciaPago", SqlDbType.NVarChar, reference, 100);
+            if (evidence is not null)
+            {
+                Add(command, "@ObservacionPago", SqlDbType.NVarChar, evidence.Observation, 1000);
+                if (evidence.Attachments.Length > 0)
+                    Add(command, "@AdjuntosPago", SqlDbType.NVarChar, JsonSerializer.Serialize(evidence.Attachments), -1);
+            }
         }, ct);
 
     public Task<long> SavePlanAsync(string actor, string frequency, DateOnly from, byte[]? version,

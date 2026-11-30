@@ -12,6 +12,7 @@
     "Script/051_DetraccionMaterialHYT.sql",
     "StoreProcedure/spu_MantCatalogos.sql",
     "StoreProcedure/spu_MantServicioMaterial_Obtener.sql",
+    "Script/080_SecuenciaCodigoMaterialHYT.sql",
     "StoreProcedure/spu_MantServicioMaterial_Guardar.sql",
     "Funciones/fn_ComprobanteHYT_DetraccionMaterial.sql",
     "Script/059_DetraccionVentaHYT.sql",

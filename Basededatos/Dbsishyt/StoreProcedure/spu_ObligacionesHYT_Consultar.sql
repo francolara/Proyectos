@@ -4,6 +4,7 @@
 -- Description:   Consulta obligaciones y polizas con sus trabajadores cubiertos.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 14/11/2026 | Expone el adjunto SCTR vigente en la consulta de pólizas.
+-- Firma: FRANCO LARA | Create date: 24/11/2026 | Devuelve el correlativo mensual, aportes individuales, observacion y adjuntos del pago previsional.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ObligacionesHYT_Consultar
@@ -21,10 +22,19 @@ BEGIN
         DECLARE @Hoy DATE = CONVERT(DATE, DATEADD(HOUR, -5, SYSUTCDATETIME()));
         SELECT (
             SELECT @Mes AS Mes,
+                   (SELECT periodo.PlanId FROM dbo.PlanPensionHYT AS periodo WHERE periodo.Mes=@Mes) AS PlanId,
                    JSON_QUERY((
                        SELECT obligacion.ObligacionId, obligacion.Tipo, obligacion.Entidad, obligacion.Mes,
                               obligacion.Importe, obligacion.Vencimiento, obligacion.FechaPago,
-                              obligacion.ReferenciaPago, obligacion.VersionFila,
+                              obligacion.ReferenciaPago, obligacion.VersionFila, obligacion.ObservacionPago,
+                              JSON_QUERY(obligacion.AdjuntosPago) AS AdjuntosPago,
+                              JSON_QUERY(CASE WHEN obligacion.Aportes IS NOT NULL THEN (
+                                  SELECT aporte.Documento,aporte.Nombre,
+                                      CASE WHEN dbo.fn_HYTPermiso(@UsuarioId,N'OBLIGACIONES.EDITAR')=1 THEN aporte.SueldoMensual ELSE 0 END AS SueldoMensual,
+                                      CASE WHEN dbo.fn_HYTPermiso(@UsuarioId,N'OBLIGACIONES.EDITAR')=1 THEN aporte.Estimado ELSE 0 END AS Estimado
+                                  FROM OPENJSON(obligacion.Aportes) WITH (Documento NVARCHAR(40),Nombre NVARCHAR(180),
+                                      SueldoMensual DECIMAL(18,2),Estimado DECIMAL(20,2)) AS aporte
+                                  FOR JSON PATH) END) AS Aportes,
                               CASE WHEN obligacion.FechaPago IS NOT NULL THEN 'PAGADA'
                                    WHEN obligacion.Vencimiento < @Hoy THEN 'VENCIDA' ELSE 'PENDIENTE' END AS Estado
                        FROM dbo.ObligacionPersonalHYT AS obligacion
