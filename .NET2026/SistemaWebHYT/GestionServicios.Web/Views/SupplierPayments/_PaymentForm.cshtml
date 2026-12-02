@@ -1,5 +1,6 @@
 @model GestionServicios.Web.Controllers.SupplierPaymentDetails
 @* Firma: FRANCO LARA - 10/11/2026 | Formulario de pago reutilizable desde el trabajo y la bandeja, sin campos de cobertura. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @{ var cost = Model.Cost; }
     <form asp-action="Save" asp-route-id="@cost.Id" method="post" class="hyt-payroll-form" data-document-form="@Model.Popup">
         <input type="hidden" name="queue" value="@Model.Queue.ToString().ToLowerInvariant()" />
@@ -10,7 +11,7 @@
         <div class="hyt-master-fields">
             <div class="hyt-field">
                 <label for="supplierpayments-amount-1">Importe (@cost.Currency)</label>
-                <input id="supplierpayments-amount-1" name="Amount" class="hyt-money" inputmode="decimal" value="@(Model.Input.Amount == 0 ? "" : Model.Input.Amount.ToString("0.00"))" required />
+                <input data-hyt-money id="supplierpayments-amount-1" name="Amount" class="hyt-money" inputmode="decimal" value="@(Model.Input.Amount == 0 ? "" : Model.Input.Amount.ToString("0.00"))" required />
             </div>
             <div class="hyt-field">
                 <label for="supplierpayments-date-1">Fecha del abono</label>

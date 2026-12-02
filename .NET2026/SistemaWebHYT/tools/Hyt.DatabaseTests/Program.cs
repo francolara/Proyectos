@@ -178,7 +178,7 @@ try
         INSERT INTO dbo.Cliente (Codigo,TipoEntidad,RazonSocial,UsuarioRegistro) VALUES (N'CLI1',N'JURIDICA',N'Cliente original',N'sql-test-editor'),(N'CLI2',N'JURIDICA',N'Otro cliente',N'sql-test-editor');
         INSERT INTO dbo.Tienda (ClienteId,Codigo,Nombre,CentroSAPFICO,UsuarioRegistro) VALUES (1,N'T1',N'Tienda original',N'F001',N'sql-test-editor'),(2,N'T2',N'Tienda ajena',N'F002',N'sql-test-editor');
         INSERT INTO dbo.UnidadMedida (Codigo,Descripcion,UsuarioRegistro) VALUES (N'UND',N'Unidad',N'sql-test-editor');
-        INSERT INTO dbo.ServicioMaterial (CodigoInterno,Descripcion,UnidadMedidaId,UsuarioRegistro) VALUES (N'0001-A',N'Material original',1,N'sql-test-editor');
+        INSERT INTO dbo.ServicioMaterial (CodigoInterno,Posicion,Descripcion,UnidadMedidaId,UsuarioRegistro) VALUES (N'0001-A',7,N'Material original',1,N'sql-test-editor');
         INSERT INTO dbo.Tarifario (Codigo,Nombre,UsuarioRegistro) VALUES (N'TAR1',N'Tarifa de prueba',N'sql-test-editor');
         INSERT INTO dbo.TarifarioVersion (TarifarioId,NumeroVersion,CodigoMonedaPredeterminada,CodigoTipoIGVPredeterminado,Estado,UsuarioRegistro) VALUES (1,1,N'PEN',N'SIN_IGV',N'VIGENTE',N'sql-test-editor');
         INSERT INTO dbo.TarifarioPartida (VersionId,MaterialId,CodigoMoneda,CodigoTipoIGV,PrecioPEN,PrecioUSD,UsuarioRegistro) VALUES (1,1,N'PEN',N'SIN_IGV',100,NULL,N'sql-test-editor');
@@ -743,7 +743,7 @@ try
             && reader.GetString(reader.GetOrdinal("CuentaEnmascarada")) == "****2345",
             "La ficha oculta el número completo cuando falta el permiso bancario");
     }
-    Check(Regex.IsMatch(budget.Number,@"^\d{12}$") && budget.RevisionNumber == 1 && Convert.ToString(await Scalar(connection,"SELECT NumeroInterno FROM dbo.Presupuesto WHERE PresupuestoId=1"))=="PPTO-1", "Numeración interna y primera revisión");
+    Check(budget.Number == "PS 000001" && budget.RevisionNumber == 1 && Convert.ToString(await Scalar(connection,"SELECT NumeroInterno FROM dbo.Presupuesto WHERE PresupuestoId=1"))=="PPTO-1", "Numeración interna y primera revisión");
     Check(Convert.ToString(await Scalar(connection,$"SELECT TiendaCodigo FROM dbo.PresupuestoRevision WHERE RevisionId={budget.RevisionId}"))=="T1"&&Convert.ToString(await Scalar(connection,$"SELECT CentroSAPFICO FROM dbo.PresupuestoPartida WHERE RevisionId={budget.RevisionId}"))=="F001","Código de tienda y centro FICO se recuperan de datos reales");
     Check(Convert.ToDecimal(await Scalar(connection,$"SELECT Total FROM dbo.PresupuestoRevision WHERE RevisionId={budget.RevisionId}")) == 236m, "Totales reales calculados en SQL a dos decimales");
     await ExpectFailure(() => Save(connection,Payload([Manual(quantity:1.001m)])), "dos decimales", "Rechaza cantidades con tres decimales");
@@ -1209,9 +1209,11 @@ try
     var serviceType=await MasterSave("tipos-servicio",new{Codigo="MANUAL",Descripcion="Tipo nuevo",Activo=true});
     var zone=await MasterSave("zonas",new{Codigo="MANUAL",Descripcion="Zona nueva",Activo=true});
     Check((await masters.GetAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("especialidades")!,actor,specialization))!.Text("Codigo").StartsWith("ESP-")&&(await masters.GetAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("tipos-servicio")!,actor,serviceType))!.Text("Codigo").StartsWith("TS-")&&(await masters.GetAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("zonas")!,actor,zone))!.Text("Codigo").StartsWith("ZON-"),"Especialidades, tipos y zonas usan numeración automática");
-    var material=await MasterSave("materiales",new{CodigoInterno="MANUAL",Posicion="NO_DEBE_GUARDAR",CodigoMaterialSAP="000SAP-A",CodigoDetraccion="022",Descripcion="Material con precios",UnidadMedidaId=unit,EspecialidadId=specialization,Activo=true,ZonaIds=new[]{zone}});
+    await ExpectDomainFailure(() => MasterSave("materiales", new { Posicion = 1148.5m, Descripcion = "Posicion decimal", UnidadMedidaId = unit, Activo = true }),
+        "entero", "SQL rechaza una posicion de material con decimales");
+    var material=await MasterSave("materiales",new{CodigoInterno="MANUAL",Posicion=1148,CodigoMaterialSAP="000SAP-A",CodigoDetraccion="022",Descripcion="Material con precios",UnidadMedidaId=unit,EspecialidadId=specialization,Activo=true,ZonaIds=new[]{zone}});
     var materialRecord=(await masters.GetAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("materiales")!,actor,material))!;
-    Check(materialRecord.Text("CodigoInterno").StartsWith("MAT-")&&materialRecord.Text("CodigoMaterialSAP")=="000SAP-A"&&await Scalar(connection,$"SELECT Posicion FROM dbo.ServicioMaterial WHERE MaterialId={material}") is DBNull,"Material conserva SAP libre, genera código interno y no recibe posición del maestro");
+    Check(materialRecord.Text("CodigoInterno").StartsWith("MAT-")&&materialRecord.Text("CodigoMaterialSAP")=="000SAP-A"&&materialRecord.Text("Posicion")=="1148","Material conserva SAP y posicion, y genera codigo interno");
     var tariff=await MasterSave("tarifarios",new{Codigo="MANUAL",Nombre="Tarifario del material",Activo=true});
     var tariffVersion=await MasterSave("versiones-tarifario",new{TarifarioId=tariff,CodigoMonedaPredeterminada="PEN",CodigoTipoIGVPredeterminado="SIN_IGV",ZonaIds=new[]{zone}});
     Check(materialRecord.Text("CodigoDetraccion")=="022" &&
@@ -1316,40 +1318,55 @@ try
     await ExpectDomainFailure(()=>masters.SaveMaterialTariffAsync(actor,material+999,directPrice,Convert.FromBase64String(directChanged.Text("VersionFila")),"SIN_IGV",10m,null,true),"material","Tarifario directo valida el material propietario");
     await ExpectDomainFailure(()=>masters.SaveMaterialTariffAsync(actor,material,null,null,"SIN_IGV",1.234m,null,true),"decimales","SQL mantiene precisión de dos decimales en tarifario simple");
     await ExpectDomainFailure(()=>masters.SaveMaterialTariffAsync(actor,material,price,Convert.FromBase64String(priceRecord.Text("VersionFila")),"SIN_IGV",10m,null,true),"no permite","Tarifario simple no modifica publicaciones convencionales protegidas");
-    var numberCheck=Convert.ToString(await Scalar(connection,"SELECT COUNT(1) FROM dbo.Presupuesto AS p WHERE LEFT(p.NumeroPresupuesto,6)<>CONVERT(CHAR(6),CONVERT(DATETIME2,p.FechaRegistro AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time'),112)"));
-    Check(numberCheck=="0","Número visible usa año/mes de la fecha de registro de Lima");
-    var parallelNumbers=await Task.WhenAll(Enumerable.Range(0,6).Select(async _=>{await using var concurrent=new SqlConnection(localConnection+"Initial Catalog="+testDatabase+";");await concurrent.OpenAsync();return (await Save(concurrent,Payload([]))).Number;}));
-    Check(parallelNumbers.Distinct().Count()==6,"Altas concurrentes reciben correlativos mensuales distintos");
-    var lastBudgetNumber = await companyRepository.GetLastBudgetNumberAsync(actor, CancellationToken.None);
-    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, lastBudgetNumber, "Retroceso", CancellationToken.None),
-        "superar", "El ajuste rechaza un valor igual al contador global");
-    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync("usuario-inexistente", lastBudgetNumber + 1, "Sin permiso", CancellationToken.None),
-        "permiso", "El ajuste exige permiso de configuración en SQL");
-    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, lastBudgetNumber + 1, " ", CancellationToken.None),
+    const string emergencyType = "EMERGENCIA", invitationType = "INVITACION";
+    var parallelNumbers = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+    {
+        await using var concurrent = new SqlConnection(localConnection + "Initial Catalog=" + testDatabase + ";");
+        await concurrent.OpenAsync();
+        return (await Save(concurrent, Payload([]))).Number;
+    }));
+    Check(parallelNumbers.Distinct().Count() == 6 && parallelNumbers.All(number => Regex.IsMatch(number, @"^PS [0-9]{6,19}$")),
+        "Altas concurrentes de emergencia reciben numeros PS distintos");
+    var lastBudgetNumber = await companyRepository.GetLastBudgetNumberAsync(actor, emergencyType, CancellationToken.None);
+    var lastInvitationNumber = await companyRepository.GetLastBudgetNumberAsync(actor, invitationType, CancellationToken.None);
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, emergencyType, lastBudgetNumber, "Retroceso", CancellationToken.None),
+        "superar", "El ajuste rechaza un valor igual al contador de la serie");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync("usuario-inexistente", emergencyType, lastBudgetNumber + 1, "Sin permiso", CancellationToken.None),
+        "permiso", "El ajuste exige permiso de configuracion en SQL");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, emergencyType, lastBudgetNumber + 1, " ", CancellationToken.None),
         "motivo", "El ajuste exige motivo en SQL");
-    var historicalNumber = parallelNumbers[0];
-    var historicalSuffix = lastBudgetNumber + 50;
-    await Execute(connection, $"UPDATE dbo.Presupuesto SET NumeroPresupuesto=N'{historicalNumber[..6]}{historicalSuffix:D6}' WHERE NumeroPresupuesto=N'{historicalNumber}';");
-    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, historicalSuffix, "Duplicado histórico", CancellationToken.None),
-        "superar", "El ajuste compara el sufijo histórico aunque supere al contador global");
-    Check(await companyRepository.GetLastBudgetNumberAsync(actor, CancellationToken.None) == historicalSuffix,
-        "La configuración informa el mínimo según el histórico");
-    var configuredNext = historicalSuffix + 1;
-    const string adjustmentReason = "Continuación del sistema anterior";
-    await companyRepository.SaveNextBudgetNumberAsync(actor, configuredNext, adjustmentReason, CancellationToken.None);
+    var configuredNext = Math.Max(lastBudgetNumber, lastInvitationNumber) + 50;
+    const string adjustmentReason = "Inicio de la nueva serie";
+    await companyRepository.SaveNextBudgetNumberAsync(actor, emergencyType, configuredNext, adjustmentReason, CancellationToken.None);
+    Check(await companyRepository.GetLastBudgetNumberAsync(actor, invitationType, CancellationToken.None) == lastInvitationNumber,
+        "El ajuste de PS deja intacto el contador PPTO");
     var budgetNumberAudit = (await companyRepository.GetAsync(actor, 1, CancellationToken.None))!.Audit
         .Single(item => item.Changes?.Contains("SiguienteCorrelativoNuevo") == true);
     using var adjustmentJson = JsonDocument.Parse(budgetNumberAudit.Changes!);
     var auditedReason = Convert.ToString(await Scalar(connection,
         "SELECT TOP (1) evento.Motivo FROM dbo.EventoAuditoria AS evento WHERE evento.Accion=N'AJUSTAR_CORRELATIVO_PRESUPUESTO' ORDER BY evento.EventoId DESC"));
     Check(auditedReason == adjustmentReason &&
+        adjustmentJson.RootElement.GetProperty("TipoAtencion").GetString() == emergencyType &&
         adjustmentJson.RootElement.GetProperty("SiguienteCorrelativoAnterior").GetInt64() == lastBudgetNumber + 1 &&
         adjustmentJson.RootElement.GetProperty("SiguienteCorrelativoNuevo").GetInt64() == configuredNext,
-        "El ajuste registra el valor anterior, el nuevo y el motivo");
+        "El ajuste registra la serie, los valores y el motivo");
+    await companyRepository.SaveNextBudgetNumberAsync(actor, invitationType, configuredNext, "Inicio de PPTO", CancellationToken.None);
     var budgetAfterAdjustment = await Save(connection, Payload([]));
-    Check(long.Parse(budgetAfterAdjustment.Number[6..]) == configuredNext, "El próximo presupuesto consume el correlativo configurado");
-    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, configuredNext, "Pantalla desactualizada", CancellationToken.None),
+    var invitationAfterAdjustment = await Save(connection, Payload([], attention: invitationType));
+    Check(budgetAfterAdjustment.Number == $"PS {configuredNext:D6}" &&
+          invitationAfterAdjustment.Number == $"PPTO {configuredNext:D6}",
+        "Cada serie consume su propio correlativo configurado aunque tengan el mismo numero");
+    await ExpectFailure(() => Save(connection, Payload([], attention: invitationType), budgetAfterAdjustment),
+        "tipo no puede cambiar", "Un presupuesto numerado conserva el tipo de su serie");
+    await ExpectDomainFailure(() => companyRepository.SaveNextBudgetNumberAsync(actor, emergencyType, configuredNext, "Pantalla desactualizada", CancellationToken.None),
         "superar", "Tras emitir el presupuesto se rechaza un ajuste basado en una consulta anterior");
+    var seriesTable = (await File.ReadAllTextAsync(Path.Combine(sources, "Tablas/PresupuestoCorrelativoSerie.sql")))
+        .Replace("SistemaWebHYT", testDatabase, StringComparison.Ordinal);
+    foreach (var batch in Regex.Split(seriesTable, @"^[ 	]*GO[ 	]*?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        if (!string.IsNullOrWhiteSpace(batch)) await Execute(connection, batch);
+    Check(await companyRepository.GetLastBudgetNumberAsync(actor, emergencyType, CancellationToken.None) == configuredNext &&
+          await companyRepository.GetLastBudgetNumberAsync(actor, invitationType, CancellationToken.None) == configuredNext,
+        "Reaplicar la tabla de series conserva los contadores configurados");
     var priorNumbers=Convert.ToString(await Scalar(connection,"SELECT p.PresupuestoId,p.NumeroPresupuesto FROM dbo.Presupuesto AS p ORDER BY p.PresupuestoId FOR JSON PATH"));
     var migrationText=(await File.ReadAllTextAsync(Path.Combine(sources,"Script/026_NumeroPresupuestoMensual.sql"))).Replace("SistemaWebHYT",testDatabase,StringComparison.Ordinal);
     foreach(var batch in Regex.Split(migrationText,@"^[ \t]*GO[ \t]*(?:--[^\r\n]*)?\r?$",RegexOptions.Multiline|RegexOptions.IgnoreCase))if(!string.IsNullOrWhiteSpace(batch))await Execute(connection,batch);
@@ -1390,7 +1407,7 @@ try
     Check(subtitleChanged.Text("SubtituloCotizacion")=="Subtítulo modificado de prueba"&&subtitleChanged.Audit.Any(row=>row.Changes?.Contains("SubtituloCotizacion")==true),"Subtítulo configurable se guarda y audita sin alterar firma");
     await ExpectDomainFailure(()=>companyRepository.SaveAsync(actor,JsonSerializer.Serialize(new{Ruc=subtitleChanged.Text("Ruc"),RazonSocial=subtitleChanged.Text("RazonSocial"),SubtituloCotizacion=new string('X',2001)}),Convert.FromBase64String(subtitleChanged.Text("VersionFila")),CancellationToken.None),"longitud","Subtítulo valida límite de 2000 caracteres en SQL");
     var autoCodes=await Save(connection,new{ClienteId=1,TiendaId=1,TipoAtencion="INVITACION",Descripcion="Códigos desde maestros",Revision=new{FechaEmision="2026-11-05",CodigoMoneda="PEN",CodigoTipoIGV="SIN_IGV"},Partidas=new[]{new{MaterialId=1,OrigenPrecio="MANUAL",CodigoInterno="FALSO",Posicion="FALSA",CentroSAPFICO="FALSO",Descripcion="Servicio",Unidad="UND",Cantidad=1,PrecioManual=10,CodigoMonedaOrigen="PEN",CodigoTipoIGVOrigen="SIN_IGV",MotivoPrecioManual="Prueba"}}});
-    Check(Convert.ToString(await Scalar(connection,$"SELECT p.Posicion FROM dbo.PresupuestoPartida AS p WHERE p.RevisionId={autoCodes.RevisionId}"))==Convert.ToString(await Scalar(connection,"SELECT m.CodigoInterno FROM dbo.ServicioMaterial AS m WHERE m.MaterialId=1")),"Posición se toma del código interno de material e ignora dato manipulado");
+    Check(Convert.ToString(await Scalar(connection,$"SELECT p.Posicion FROM dbo.PresupuestoPartida AS p WHERE p.RevisionId={autoCodes.RevisionId}"))==Convert.ToString(await Scalar(connection,"SELECT m.Posicion FROM dbo.ServicioMaterial AS m WHERE m.MaterialId=1")),"Posicion se toma del maestro de materiales e ignora dato manipulado");
     Check(Convert.ToString(await Scalar(connection,$"SELECT p.CentroSAPFICO FROM dbo.PresupuestoPartida AS p WHERE p.RevisionId={autoCodes.RevisionId}"))==Convert.ToString(await Scalar(connection,"SELECT t.CentroSAPFICO FROM dbo.Tienda AS t WHERE t.TiendaId=1")),"Centro SAP FICO se obtiene de la tienda e ignora dato manipulado");
     await Execute(connection,$"UPDATE dbo.PresupuestoPartida SET CentroSAPFICO=NULL WHERE RevisionId={autoCodes.RevisionId};");
     var ficoFallback=(await sapBudgets.GetAsync(actor,autoCodes.BudgetId,autoCodes.RevisionId,1,CancellationToken.None))!;

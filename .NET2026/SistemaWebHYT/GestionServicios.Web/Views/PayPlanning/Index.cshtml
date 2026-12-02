@@ -1,6 +1,7 @@
 @model GestionServicios.Web.Controllers.PayPlanningPage
 @inject TimeProvider PayPlanningClock
 @* Firma: FRANCO LARA - 09/11/2026 | Planificación por período con listado y edición de ajustes en pop-up con selector de presupuestos e impresión de la planificación. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Confirma el pago de la planificación y presenta el período cerrado en solo lectura. Precarga y permite editar abonos y cargos por concepto. Agrega selector de quincena, base de media remuneración y columnas de banco y cuenta según permisos. Descarga TXT de Telecrédito para planilla y honorarios. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Distingue el período cargado e incorpora correlativo, cargo del trabajador, totales y desglose de ajustes debajo de cada fila. Explica en un pop-up la validación IDC al exportar para BCP y avisa de incorporaciones pendientes y muestra número, período y estado en una tarjeta, permite seleccionar trabajadores y distingue los abonos en verde. *@
 @{
@@ -179,7 +180,7 @@ else
                         <td class="hyt-money">
                             @if (Model.CanEdit)
                             {
-                                <input data-plan-base aria-label="Base de @row.Nombre" name="@(prefix + ".Base")" inputmode="decimal" value="@row.Base.ToString("0.00")" required />
+                                <input data-hyt-money data-plan-base aria-label="Base de @row.Nombre" name="@(prefix + ".Base")" inputmode="decimal" value="@row.Base.ToString("0.00")" required />
                             }
                             else { @row.Base.ToString("N2") }
                         </td>

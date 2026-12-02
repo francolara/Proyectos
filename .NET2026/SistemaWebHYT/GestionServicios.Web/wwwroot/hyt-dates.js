@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 01/12/2026 | Digitar fechas y saltar al mes y año en los formularios HYT.
 // Firma: FRANCO LARA - 05/11/2026 | Cabecera HYT y posicionamiento limitado a la ventana en todos los calendarios.
 // Firma: FRANCO LARA - 03/11/2026 | Calendario FralseCont con limpieza de paneles y eventos para formularios emergentes.
 const hytDateScopes=new WeakMap();
@@ -15,7 +16,9 @@ window.hytInitDates = function (root = document) {
     }
 
     const monthFormatter = new Intl.DateTimeFormat(culture, { month: "long" });
-    const yearFormatter = new Intl.DateTimeFormat(culture, { year: "numeric" });
+    const monthOptions = Array.from({ length: 12 }, (_, month) =>
+        `<option value="${month}">${monthFormatter.format(new Date(2026, month, 1))}</option>`
+    ).join("");
     const weekdayFormatter = new Intl.DateTimeFormat(culture, { weekday: "short", timeZone: "UTC" });
     const weekdayReference = new Date(Date.UTC(2026, 6, 6));
     const weekdayLabels = Array.from({ length: 7 }, function (_, index) {
@@ -26,13 +29,21 @@ window.hytInitDates = function (root = document) {
 
     let activePicker = null;
 
+    const makeDate = function (year, month, day = 1) {
+        const date = new Date(0);
+        date.setHours(0, 0, 0, 0);
+        date.setFullYear(year, month, day);
+        return date;
+    };
+
     const parseValue = function (value) {
         if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
             return null;
         }
 
         const parts = value.split("-").map(Number);
-        return new Date(parts[0], parts[1] - 1, parts[2]);
+        const date = makeDate(parts[0], parts[1] - 1, parts[2]);
+        return parts[0] > 0 && formatValue(date) === value ? date : null;
     };
 
     const formatDisplay = function (value) {
@@ -43,12 +54,12 @@ window.hytInitDates = function (root = document) {
 
         const day = String(parsed.getDate()).padStart(2, "0");
         const month = String(parsed.getMonth() + 1).padStart(2, "0");
-        const year = parsed.getFullYear();
+        const year = String(parsed.getFullYear()).padStart(4, "0");
         return `${day}/${month}/${year}`;
     };
 
     const formatValue = function (date) {
-        const year = date.getFullYear();
+        const year = String(date.getFullYear()).padStart(4, "0");
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
@@ -108,22 +119,22 @@ window.hytInitDates = function (root = document) {
     };
 
     const renderCalendar = function (picker) {
-        const titleStrong = picker.panel.querySelector("[data-calendar-title]");
-        const titleSpan = picker.panel.querySelector("[data-calendar-year]");
+        const month = picker.panel.querySelector("[data-calendar-month]");
+        const year = picker.panel.querySelector("[data-calendar-year]");
         const grid = picker.panel.querySelector("[data-calendar-grid]");
         const selectedDate = parseValue(picker.original.value);
         const minDate = parseValue(picker.original.min);
         const maxDate = parseValue(picker.original.max);
         const today = todayValue();
 
-        titleStrong.textContent = monthFormatter.format(picker.viewDate).replace(/^\w/, function (char) {
-            return char.toUpperCase();
-        });
-        titleSpan.textContent = yearFormatter.format(picker.viewDate);
+        month.value = picker.viewDate.getMonth();
+        year.value = picker.viewDate.getFullYear();
         grid.innerHTML = "";
+        picker.panel.querySelector("[data-calendar-clear]").disabled = picker.original.required;
+        picker.panel.querySelector("[data-calendar-today]").disabled =
+            Boolean((minDate && today < minDate) || (maxDate && today > maxDate));
 
-        const start = new Date(picker.viewDate.getFullYear(), picker.viewDate.getMonth(), 1);
-        const end = new Date(picker.viewDate.getFullYear(), picker.viewDate.getMonth() + 1, 0);
+        const start = makeDate(picker.viewDate.getFullYear(), picker.viewDate.getMonth());
         const leadingDays = (start.getDay() + 6) % 7;
         const totalCells = 42;
 
@@ -150,7 +161,8 @@ window.hytInitDates = function (root = document) {
                 button.classList.add("is-selected");
             }
 
-            if ((minDate && dayDate < minDate) || (maxDate && dayDate > maxDate)) {
+            if (dayDate.getFullYear() < 1 || dayDate.getFullYear() > 9999
+                || (minDate && dayDate < minDate) || (maxDate && dayDate > maxDate)) {
                 button.disabled = true;
             }
 
@@ -176,9 +188,8 @@ window.hytInitDates = function (root = document) {
         }
 
         const selectedDate = parseValue(picker.original.value);
-        picker.viewDate = selectedDate
-            ? new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
-            : new Date(todayValue().getFullYear(), todayValue().getMonth(), 1);
+        const referenceDate = selectedDate || todayValue();
+        picker.viewDate = makeDate(referenceDate.getFullYear(), referenceDate.getMonth());
 
         renderCalendar(picker);
         picker.root.classList.add("is-open");
@@ -208,10 +219,12 @@ window.hytInitDates = function (root = document) {
         display.type = "text";
         display.className = "form-control app-date-picker-display";
         display.id = displayId;
-        display.readOnly = true;
-        display.placeholder = "Seleccione fecha";
+        display.readOnly = original.readOnly;
+        display.required = original.required;
+        display.placeholder = "dd/mm/aaaa";
+        display.spellcheck = false;
         display.value = formatDisplay(original.value);
-        display.disabled = (original.disabled || original.readOnly);
+        display.disabled = original.disabled;
         display.autocomplete = "off";
 
         const trigger = document.createElement("button");
@@ -234,8 +247,8 @@ window.hytInitDates = function (root = document) {
                     <span aria-hidden="true">‹</span>
                 </button>
                 <div class="app-date-picker-title">
-                    <strong data-calendar-title></strong>
-                    <span data-calendar-year></span>
+                    <select data-calendar-month aria-label="Mes">${monthOptions}</select>
+                    <input type="number" data-calendar-year aria-label="Año" min="1" max="9999" step="1" inputmode="numeric">
                 </div>
                 <button type="button" class="app-date-picker-nav" data-calendar-next aria-label="Mes siguiente">
                     <span aria-hidden="true">›</span>
@@ -274,13 +287,42 @@ window.hytInitDates = function (root = document) {
             disabled: (original.disabled || original.readOnly)
         };
 
-        display.addEventListener("click", function () {
-            if (activePicker === picker) {
-                closeActivePicker();
-                return;
-            }
+        const syncTypedDate = function () {
+            const text = display.value.trim();
+            const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+            const value = parts ? `${parts[3]}-${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}` : "";
+            original.value = parseValue(value) ? value : "";
 
-            openPicker(picker);
+            let message = "";
+            if (text && !original.value) {
+                message = "Ingrese una fecha válida en formato dd/mm/aaaa.";
+            } else if (original.validity.rangeUnderflow) {
+                message = `La fecha mínima es ${formatDisplay(original.min)}.`;
+            } else if (original.validity.rangeOverflow) {
+                message = `La fecha máxima es ${formatDisplay(original.max)}.`;
+            }
+            display.setCustomValidity(message);
+            display.removeAttribute("aria-invalid");
+        };
+
+        display.addEventListener("input", function (event) {
+            event.stopPropagation();
+            syncTypedDate();
+            original.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+        display.addEventListener("change", function (event) {
+            event.stopPropagation();
+            syncTypedDate();
+            if (display.validity.valid) {
+                original.dispatchEvent(new Event("change", { bubbles: true }));
+            } else {
+                display.setAttribute("aria-invalid", "true");
+            }
+        });
+
+        display.addEventListener("invalid", function () {
+            display.setAttribute("aria-invalid", "true");
         });
 
         trigger.addEventListener("click", function () {
@@ -292,15 +334,40 @@ window.hytInitDates = function (root = document) {
             openPicker(picker);
         });
 
-        panel.querySelector("[data-calendar-prev]").addEventListener("click", function () {
-            picker.viewDate = new Date(picker.viewDate.getFullYear(), picker.viewDate.getMonth() - 1, 1);
+        const goToMonth = function (year, month) {
+            const date = makeDate(year, month);
+            if (date.getFullYear() >= 1 && date.getFullYear() <= 9999) {
+                picker.viewDate = date;
+            }
             renderCalendar(picker);
+        };
+
+        const month = panel.querySelector("[data-calendar-month]");
+        const year = panel.querySelector("[data-calendar-year]");
+        month.addEventListener("change", () => goToMonth(picker.viewDate.getFullYear(), Number(month.value)));
+        year.addEventListener("input", () => {
+            if (year.value.length === 4 && year.validity.valid) {
+                goToMonth(year.valueAsNumber, picker.viewDate.getMonth());
+            }
+        });
+        year.addEventListener("change", () => {
+            if (year.value && year.validity.valid && year.valueAsNumber !== picker.viewDate.getFullYear()) {
+                goToMonth(year.valueAsNumber, picker.viewDate.getMonth());
+            } else {
+                year.value = picker.viewDate.getFullYear();
+            }
+        });
+        year.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                year.blur();
+            }
         });
 
-        panel.querySelector("[data-calendar-next]").addEventListener("click", function () {
-            picker.viewDate = new Date(picker.viewDate.getFullYear(), picker.viewDate.getMonth() + 1, 1);
-            renderCalendar(picker);
-        });
+        panel.querySelector("[data-calendar-prev]").addEventListener("click", () =>
+            goToMonth(picker.viewDate.getFullYear(), picker.viewDate.getMonth() - 1));
+        panel.querySelector("[data-calendar-next]").addEventListener("click", () =>
+            goToMonth(picker.viewDate.getFullYear(), picker.viewDate.getMonth() + 1));
 
         panel.querySelector("[data-calendar-clear]").addEventListener("click", function () {
             if (picker.original.required) {
@@ -323,11 +390,19 @@ window.hytInitDates = function (root = document) {
             closeActivePicker(true);
         });
 
-        original.addEventListener('invalid', event=>{event.preventDefault();display.setAttribute('aria-invalid','true');display.focus();});
-        original.addEventListener("change", function () {
-            display.removeAttribute('aria-invalid');
-            display.value = formatDisplay(original.value);
+        original.addEventListener("invalid", event => {
+            event.preventDefault();
+            display.setAttribute("aria-invalid", "true");
+            display.focus();
         });
+        const refreshDisplay = function () {
+            display.setCustomValidity("");
+            display.removeAttribute("aria-invalid");
+            display.value = formatDisplay(original.value);
+        };
+        original.addEventListener("change", refreshDisplay);
+        original.form?.addEventListener("reset", () => queueMicrotask(refreshDisplay),
+            { signal: scope.controller.signal });
     };
 
     dateInputs.forEach(createPicker);

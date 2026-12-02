@@ -1,6 +1,7 @@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Separa cuentas de salarios y CTS en pestañas y mantiene el permiso bancario. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @model GestionServicios.Web.Controllers.WorkerDetails
 @* Firma: FRANCO LARA - 09/11/2026 | Ficha HYT con datos bancarios, cargo, sueldo, horario, previsión, frecuencia y accesos a vacaciones, asistencia y estado de cuenta. Incluye CCI opcional. Ayudas de catálogo en pop-up. Horarios habituales en intervalos de media hora. Encabezado de horario y frecuencia de pago. Quita el acceso a registro horario de la ficha. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Agrega el acceso a Registrar Cese y permite asociar conceptos habituales de planilla y registrar identidad y cuenta de abono para Telecrédito. *@
@@ -100,7 +101,7 @@
             </div>
             <div class="hyt-field">
                 <label for="worker-salary">Sueldo base mensual (S/)</label>
-                <input id="worker-salary" name="MonthlySalary" value="@input.MonthlySalary?.ToString("0.00")" inputmode="decimal" />
+                <input data-hyt-money id="worker-salary" name="MonthlySalary" value="@input.MonthlySalary?.ToString("0.00")" inputmode="decimal" />
             </div>
         </div>
         <h2 class="hyt-payroll-group-title">Horario y frecuencia de pago</h2>

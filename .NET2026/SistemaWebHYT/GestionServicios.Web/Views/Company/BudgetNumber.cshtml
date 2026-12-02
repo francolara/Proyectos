@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Configura los correlativos independientes PS y PPTO. *@
 @* Firma: FRANCO LARA - 30/11/2026 | Consulta y ajuste del siguiente correlativo con campo inicialmente vacío y vista previa al ingresar un valor. *@
 @using System.Globalization
 @using GestionServicios.Web.ViewModels.Maintenance
@@ -5,7 +6,7 @@
 @{ ViewData["Title"] = "Correlativo de presupuestos"; }
 
 <header class="hyt-page-header">
-    <div><h1>Correlativo de presupuestos</h1><p>Define el número que usará el próximo presupuesto.</p></div>
+    <div><h1>Correlativo de presupuestos</h1><p>Define el próximo número de cada serie.</p></div>
     <a asp-action="Index" class="hyt-button-secondary">Volver a Configuración HYT</a>
 </header>
 
@@ -13,11 +14,19 @@
 {
     <p role="status">@notice</p>
 }
-<section class="hyt-panel hyt-master-form" aria-label="Siguiente correlativo de presupuesto">
-    <p>Mínimo permitido <strong>@Model.Minimum.ToString(CultureInfo.InvariantCulture)</strong></p>
+<nav class="hyt-form-actions" aria-label="Series de presupuesto">
+    <a asp-action="BudgetNumber" asp-route-attentionType="EMERGENCIA" class="@(Model.IsEmergency ? "hyt-button-primary" : "hyt-button-secondary")" aria-current="@(Model.IsEmergency ? "page" : null)">Emergencia (PS)</a>
+    <a asp-action="BudgetNumber" asp-route-attentionType="INVITACION" class="@(!Model.IsEmergency ? "hyt-button-primary" : "hyt-button-secondary")" aria-current="@(!Model.IsEmergency ? "page" : null)">Invitación (PPTO)</a>
+</nav>
+<section class="hyt-panel hyt-master-form" aria-label="Siguiente correlativo de @Model.Prefix">
+    @if (Model.Minimum <= long.MaxValue)
+    {
+        <p>Próximo número <strong>@Model.Prefix @Model.Minimum.ToString("000000", CultureInfo.InvariantCulture)</strong></p>
+    }
     @if (Model.CanEdit && Model.Minimum <= long.MaxValue)
     {
         <form asp-action="SaveBudgetNumber" method="post" data-hyt-save>
+            <input type="hidden" asp-for="AttentionType" />
             <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
             <div class="hyt-master-fields">
                 <div class="hyt-field">
@@ -25,8 +34,8 @@
                     <input asp-for="Next" type="text" inputmode="numeric" pattern="[0-9]{1,19}" maxlength="19" required />
                 </div>
                 <div class="hyt-field">
-                    <label for="budget-number-preview">Vista previa para el mes actual</label>
-                    <output id="budget-number-preview" for="Next" data-period="@Model.Period" data-minimum="@Model.Minimum.ToString(CultureInfo.InvariantCulture)">—</output>
+                    <label for="budget-number-preview">Vista previa</label>
+                    <output id="budget-number-preview" for="Next" data-prefix="@Model.Prefix" data-minimum="@Model.Minimum.ToString(CultureInfo.InvariantCulture)">—</output>
                 </div>
                 <div class="hyt-field hyt-field-wide">
                     <label asp-for="Reason">Motivo del ajuste</label>

@@ -1,5 +1,6 @@
 @model GestionServicios.Web.Controllers.PayrollConceptForm
 @* Firma: FRANCO LARA - 10/11/2026 | Ficha de alta, consulta y edición de conceptos de planilla. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @{ ViewData["Title"] = Model.Id == 0 ? "Nuevo concepto" : "Concepto de planilla"; }
 <header class="hyt-page-header">
     <h1>@ViewData["Title"]</h1>
@@ -20,7 +21,7 @@
             </div>
             <div class="hyt-field"><label asp-for="Calculation">Cálculo</label><select asp-for="Calculation">
                 <option value="IMPORTE">Importe</option><option value="PORCENTAJE">Porcentaje</option></select></div>
-            <div class="hyt-field"><label asp-for="Value">Valor por defecto (opcional)</label><input asp-for="Value" type="text" inputmode="decimal" />
+            <div class="hyt-field"><label asp-for="Value">Valor por defecto (opcional)</label><input data-hyt-money="calculation" asp-for="Value" type="text" inputmode="decimal" />
                 @if (Model.Pension) { <small>Para un porcentaje sin valor, la planificación toma la tasa de la entidad previsional configurada.</small> }
             </div>
             <div class="hyt-field"><label asp-for="Active">Estado</label><select asp-for="Active">

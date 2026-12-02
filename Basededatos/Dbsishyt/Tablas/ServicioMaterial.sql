@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Define Posicion como entero.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -11,7 +12,7 @@ BEGIN
     CREATE TABLE dbo.ServicioMaterial
     (
         MaterialId BIGINT IDENTITY NOT NULL CONSTRAINT PK_ServicioMaterial PRIMARY KEY,
-        Posicion NVARCHAR(60) NULL,
+        Posicion INT NULL,
         CodigoInterno NVARCHAR(60) NOT NULL,
         CodigoMaterialSAP NVARCHAR(60) NULL,
         Descripcion NVARCHAR(1500) NOT NULL,

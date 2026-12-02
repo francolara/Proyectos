@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Conserva el tipo de atención al editar un presupuesto numerado por serie y muestra la posición de cada partida. Permite descargar la revisión en Excel cuantas veces se necesite. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Selecciona la firma activa por nombre y conserva su identificador. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Retira la ayuda de tarifa y el campo manual de número de cotización. Muestra la facturación por comprobante vinculado. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
@@ -11,6 +12,10 @@
 @* Firma: FRANCO LARA - 05/11/2026 | Acciones presentadas como botones HYT; Responsables en franja e historial oculto en todas las vistas. Direcciones automáticas de cliente/tienda, ayudas, trimestres y consideraciones al final. Formulario al ancho completo y detalle de ítems con precios netos editables. *@
 @{
     ViewData["Wide"]=true;ViewData["Title"]="Presupuesto";var input=Model.Input;var record=Model.Record;var state=record is null?"BORRADOR":BudgetRecord.Text(record.Revision,"Estado");
+    var recordNumber = record?.Text("NumeroInterno");
+    var seriesAssigned = recordNumber?.StartsWith("PS ", StringComparison.Ordinal) == true
+        || recordNumber?.StartsWith("PPTO ", StringComparison.Ordinal) == true;
+    var attentionType = seriesAssigned ? record!.Text("TipoAtencion") : input.Draft.TipoAtencion;
     var rate=record is not null&&!input.NewRevision?record.Revision.GetProperty("TasaIGVAplicada").GetDecimal():Model.Defaults.TryGetProperty("Tasa",out var rateData)&&rateData.ValueKind==JsonValueKind.Object?rateData.GetProperty("Valor").GetDecimal():(decimal?)null;
     string Header(string name)=>input.Draft.Revision.GetValueOrDefault(name)??"";
     var availableSignatures=Model.Defaults.TryGetProperty("Firmas",out var signatureOptions) ? signatureOptions.EnumerateArray().ToArray() : [];
@@ -24,13 +29,37 @@
 }
 @if(record?.Text("FacturadoComprobante").Equals("true",StringComparison.OrdinalIgnoreCase)==true){<p class="hyt-status" role="status">Facturado · Comprobante de venta vinculado</p>}
 <header class="hyt-page-header hyt-budget-header"><div><h1>@(record is null?"Nuevo presupuesto":"Presupuesto")</h1><p>@(input.NewRevision?"Nueva revisión a partir de la anterior":record is null?"Registrado":("Revisión "+BudgetRecord.Text(record.Revision,"NumeroRevision")+" · "+BudgetStates.Label(state)))</p></div><div class="hyt-master-heading-actions"><a class="hyt-button-secondary" href="@input.ReturnUrl">Volver al listado</a><div class="hyt-internal-code"><span>Número de presupuesto</span><output id="budget-record-number">@(record?.Text("NumeroInterno")??"Se asigna al guardar")</output></div></div>
-@if(record is not null&&!input.NewRevision&&User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim,"REPORTES.CONSULTAR") && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim,"PRESUPUESTOS.IMPRIMIR"))
+@if (record is not null && !input.NewRevision && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.CONSULTAR"))
 {
-<section class="hyt-budget-print-card" aria-labelledby="budget-print-heading"><h2 id="budget-print-heading">Impresión del presupuesto</h2>
-<form method="post" asp-controller="BudgetReports" asp-action="Generate" target="_blank" class="hyt-budget-print-actions">
-<input type="hidden" name="budgetId" value="@input.Id" /><input type="hidden" name="revisionId" value="@input.RevisionId" /><input type="hidden" name="version" value="@input.RevisionVersion" />
-<button type="submit" name="format" value="NUEVO" class="hyt-button-primary">Imprimir formato nuevo</button><button type="submit" name="format" value="ANTERIOR" class="hyt-button-secondary">Imprimir formato anterior</button>
-</form></section>
+    var canPrint = User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "PRESUPUESTOS.IMPRIMIR");
+    var canExport = User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "PRESUPUESTOS.DESCARGAR");
+    if (canPrint || canExport)
+    {
+        <section class="hyt-budget-print-card" aria-labelledby="budget-print-heading">
+            <h2 id="budget-print-heading">Documentos del presupuesto</h2>
+            <div class="hyt-budget-print-actions">
+                @if (canPrint)
+                {
+                    <form method="post" asp-controller="BudgetReports" asp-action="Generate" target="_blank" class="hyt-budget-print-actions">
+                        <input type="hidden" name="budgetId" value="@input.Id" />
+                        <input type="hidden" name="revisionId" value="@input.RevisionId" />
+                        <input type="hidden" name="version" value="@input.RevisionVersion" />
+                        <button type="submit" name="format" value="NUEVO" class="hyt-button-primary">Imprimir formato nuevo</button>
+                        <button type="submit" name="format" value="ANTERIOR" class="hyt-button-secondary">Imprimir formato anterior</button>
+                    </form>
+                }
+                @if (canExport)
+                {
+                    <form method="post" asp-controller="BudgetReports" asp-action="ExportExcel" data-hyt-no-loading>
+                        <input type="hidden" name="budgetId" value="@input.Id" />
+                        <input type="hidden" name="revisionId" value="@input.RevisionId" />
+                        <input type="hidden" name="version" value="@input.RevisionVersion" />
+                        <button type="submit" class="hyt-button-secondary">Exportar a Excel</button>
+                    </form>
+                }
+            </div>
+        </section>
+    }
 }
 </header>
 @if(TempData["Notice"] is string notice){<p role="status">@notice</p>}
@@ -57,7 +86,7 @@
 <div class="hyt-field"><label for="budget-store">Tienda *</label><div data-budget-reference="TiendaId" data-entity="tiendas" class="hyt-reference"><input id="budget-store" type="hidden" name="Draft.TiendaId" value="@input.Draft.TiendaId" /><span data-reference-label>@Model.StoreLabel</span><button type="button" class="hyt-button-secondary" data-reference-open>Buscar tienda</button></div></div>
 <div class="hyt-field"><label>Dirección del cliente</label><output data-client-address>@Address("Cliente","DireccionFiscal","ClienteDireccion")</output></div>
 <div class="hyt-field"><label>Dirección de la tienda</label><output data-store-address>@Address("Tienda","Direccion","TiendaDireccion")</output></div>
-<div class="hyt-field"><label for="budget-type">Tipo de atención *</label><select id="budget-type" name="Draft.TipoAtencion"><option value="INVITACION" selected="@(input.Draft.TipoAtencion=="INVITACION")">Invitación</option><option value="EMERGENCIA" selected="@(input.Draft.TipoAtencion=="EMERGENCIA")">Emergencia</option></select></div>
+<div class="hyt-field"><label for="budget-type">Tipo de atención *</label><select id="budget-type" name="Draft.TipoAtencion" disabled="@seriesAssigned"><option value="INVITACION" selected="@(attentionType=="INVITACION")">Invitación</option><option value="EMERGENCIA" selected="@(attentionType=="EMERGENCIA")">Emergencia</option></select>@if(seriesAssigned){<input type="hidden" name="Draft.TipoAtencion" value="@attentionType" />}</div>
 <div class="hyt-field"><partial name="_DatePicker" model="@(new DatePickerModel("Draft.FechaSolicitud","Fecha de solicitud",DateOnly.TryParse(input.Draft.FechaSolicitud,CultureInfo.InvariantCulture,out var requestDate)?requestDate:null,Model.ReadOnly))" /></div>
 </div><div class="hyt-field"><label for="budget-description">Descripción del trabajo *</label><textarea id="budget-description" name="Draft.Descripcion" maxlength="1500" rows="3" required>@input.Draft.Descripcion</textarea></div>
 <h2>Datos comerciales y de impresión</h2><p>Se conservan por revisión. Los dos formatos HTML utilizan estos mismos datos.</p>
@@ -85,7 +114,7 @@
 <section class="hyt-budget-lines"><h2>Detalle</h2><p>Precios unitarios sin IGV. El subtotal se calcula con la cantidad ingresada; el IGV se muestra en el resumen.</p>
 <p class="hyt-budget-scroll-hint">Desplaza la tabla horizontalmente para consultar todas las columnas.</p>
 @if(!Model.ReadOnly){<div class="hyt-master-related"><button type="button" class="hyt-button-primary" data-manual-line>Agregar ítem</button></div>}
-<div class="hyt-table-wrap" tabindex="0" aria-label="Partidas del presupuesto"><table class="hyt-table hyt-budget-table"><thead><tr><th class="hyt-col-item">Ítem</th><th class="hyt-col-material">Material / servicio</th><th class="hyt-col-sap">Código Material SAP</th><th class="hyt-col-need">N° necesidad</th><th class="hyt-col-service">Tipo de servicio</th><th class="hyt-col-unit">U.M</th><th class="hyt-col-quantity">Cantidad</th><th class="hyt-col-price">Precio sin IGV</th><th class="hyt-col-subtotal">Subtotal</th><th class="hyt-col-action">Acción</th></tr></thead><tbody data-budget-lines>
+<div class="hyt-table-wrap" tabindex="0" aria-label="Partidas del presupuesto"><table class="hyt-table hyt-budget-table"><thead><tr><th class="hyt-col-item">Ítem</th><th class="hyt-col-material">Material / servicio</th><th class="hyt-col-position">Posición</th><th class="hyt-col-sap">Código Material SAP</th><th class="hyt-col-need">N° necesidad</th><th class="hyt-col-service">Tipo de servicio</th><th class="hyt-col-unit">U.M</th><th class="hyt-col-quantity">Cantidad</th><th class="hyt-col-price">Precio sin IGV</th><th class="hyt-col-subtotal">Subtotal</th><th class="hyt-col-action">Acción</th></tr></thead><tbody data-budget-lines>
 @for(var index=0;index<input.Draft.Partidas.Count;index++){
     var stored=record is not null&&index<record.Data.GetProperty("Partidas").GetArrayLength()?record.Data.GetProperty("Partidas")[index]:default;
     string? Amount(string key)=>stored.ValueKind==JsonValueKind.Object&&stored.GetProperty(key).ValueKind!=JsonValueKind.Null?stored.GetProperty(key).GetDecimal().ToString("N2",CultureInfo.GetCultureInfo("es-PE")):null;

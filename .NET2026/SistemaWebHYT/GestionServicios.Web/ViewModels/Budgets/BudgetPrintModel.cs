@@ -27,6 +27,9 @@ public sealed class BudgetPrintModel
     public string Currency=>Text("CodigoMoneda");
     public string Symbol=>Text("SimboloMoneda");
     public string CurrencyLabel=>Symbol+" "+Currency;
+    public static string Title(BudgetRecord record) =>
+        $"{record.Text("NumeroInterno")} · {BudgetRecord.Text(record.Revision, "ClienteNombre")}";
+
     public static string Value(JsonElement source,string name)=>BudgetRecord.Text(source,name);
     public static string Money(decimal? value)=>value.HasValue?value.Value.ToString("N2",CultureInfo.GetCultureInfo("es-PE")):"Pendiente";
     public static decimal? Amount(JsonElement source,string name)=>source.TryGetProperty(name,out var value)&&value.ValueKind==JsonValueKind.Number?value.GetDecimal():null;

@@ -5,6 +5,7 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 05/11/2026 | Códigos automáticos inalterables y retiro de posición del maestro de materiales.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Devuelve el código de detracción configurado para el material.
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Devuelve la posicion del maestro de materiales.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_MantServicioMaterial_Obtener
@@ -23,6 +24,7 @@ BEGIN
         IF @PaginaAuditoria < 1 OR @PaginaAuditoria > 100000000 THROW 51201, N'[HYT_VALIDACION] Página no válida.', 1;
         SELECT (SELECT m.MaterialId AS Id,
             m.CodigoInterno,
+            m.Posicion,
             m.CodigoMaterialSAP,
             m.Descripcion,
             m.UnidadMedidaId,

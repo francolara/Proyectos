@@ -1,4 +1,5 @@
 @* Firma: FRANCO LARA - 14/11/2026 | Incluye el factoring y las notas de crédito en el saldo de la ficha y su impresión. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Consulta, vínculos, pagos y detracciones con los controles de HYT y tarjeta de totales. Muestra la fecha de vencimiento y comparte el selector de vínculos con el listado y muestra el código de detracción. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Muestra la tasa y el saldo de venta con la detracción registrada o importada y permite asociar la orden de compra del cliente. Muestra el código SUNAT de la nota de crédito. *@
 @using GestionServicios.Web.ViewModels.Billing
@@ -118,7 +119,7 @@ var canCost=Model.CanEdit&&User.HasClaim(AccessService.PermissionClaim,"COSTOS_P
 <div class="hyt-field"><label for="commercial-budget-search">Buscar presupuesto</label><input id="commercial-budget-search" type="search" data-commercial-budget-search maxlength="150" placeholder="Número o descripción" /></div>
 <div class="hyt-field"><label for="commercial-presupuestoId">Presupuesto</label><select id="commercial-presupuestoId" name="presupuestoId" data-commercial-budgets required><option value="">Selecciona un presupuesto</option></select></div><span role="status" data-commercial-budget-status></span>
 <div class="hyt-field"><label for="commercial-descripcion">Descripción</label><input id="commercial-descripcion" name="descripcion" maxlength="300" value="@CommercialPage.Number(row)" required /></div>
-<div class="hyt-field"><label for="commercial-costo-importe">Importe en @currency</label><input id="commercial-costo-importe" name="importe" type="number" min="0.01" step="0.01" required /></div>
+<div class="hyt-field"><label for="commercial-costo-importe">Importe en @currency</label><input data-hyt-money id="commercial-costo-importe" name="importe" type="number" min="0.01" step="0.01" required /></div>
 <button class="hyt-button-primary" type="submit">Registrar costo y vincular</button></form>
 }
 </section>
@@ -133,7 +134,7 @@ var withholding=payment.GetProperty("EsDetraccion").GetBoolean();
 <form method="post" asp-action="Pay" asp-route-scope="@Model.Scope" asp-route-id="@id" class="hyt-filters">
 <div class="hyt-field"><label for="commercial-detraccion">Tipo</label><select id="commercial-detraccion" name="detraccion"><option value="false">Pago al proveedor (@currency)</option>@if(det>0){<option value="true">Detracción (@detCurrency)</option>}</select></div>
 <partial name="_DatePicker" model="@(new DatePickerModel("fecha", "Fecha", Model.Today, Required:true, Max:Model.Today))" />
-<div class="hyt-field"><label for="commercial-importe">Importe</label><input id="commercial-importe" name="importe" type="number" step="0.01" min="0.01" required /></div>
+<div class="hyt-field"><label for="commercial-importe">Importe</label><input data-hyt-money id="commercial-importe" name="importe" type="number" step="0.01" min="0.01" required /></div>
 <div class="hyt-field"><label for="commercial-referencia">Referencia / constancia</label><input id="commercial-referencia" name="referencia" maxlength="100" required /></div><button class="hyt-button-primary" type="submit">Registrar pago</button>
 </form>
 }

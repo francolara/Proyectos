@@ -15,6 +15,7 @@
     "StoreProcedure/spu_Presupuesto_DatosIniciales.sql",
     "Tablas/PresupuestoCorrelativoGlobal.sql",
     "Script/081_InicializarCorrelativoPresupuestoGlobal.sql",
+    "Tablas/PresupuestoCorrelativoSerie.sql",
     "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Obtener.sql",
     "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Guardar.sql",
     "StoreProcedure/spu_Presupuesto_Guardar.sql",

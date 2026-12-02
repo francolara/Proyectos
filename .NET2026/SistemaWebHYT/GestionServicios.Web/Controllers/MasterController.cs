@@ -1,6 +1,7 @@
 // Firma: FRANCO LARA - 17/11/2026 | Filtros de materiales por estado y afectación a detracción, con impresión coherente.
 // Firma: FRANCO LARA - 06/11/2026 | Encabezados Dirección y Cliente simplificados.
 // Firma: FRANCO LARA - 11/11/2026 | Identifica la homologación SUNAT en unidades y muestra Cliente y Tienda en contactos. Agrega reporte filtrado de materiales y servicios.
+using System.Globalization;
 using System.Security.Claims;
 using GestionServicios.Application.Maintenance;
 using GestionServicios.Application.Security;
@@ -66,14 +67,22 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             Grid = new GridModel
             {
                 Label = definition.Title, Controller = "Master", Query = query, RowQuery = new() { ["entity"] = entity, ["returnUrl"] = returnUrl },
-                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Código SAP", "Descripción", "Tarifa PEN"] : new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(new[]{"Registro","Registrado por","Actualización","Actualizado por"}).ToArray(),
-                Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(isMaterial ? [row.Code, row.SapCode ?? "—", row.Description,
-                    row.PricePen?.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-PE")) ?? "—"] : new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(new[]{PeruDate.Display(row.CreatedAt), row.CreatedBy,
-                    row.UpdatedAt.HasValue ? PeruDate.Display(row.UpdatedAt.Value) : "—", row.UpdatedBy ?? "—"}).ToArray(), true, canEdit)).ToArray(),
+                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Posición", "Código SAP", "Descripción", "Unidad", "Tarifa PEN", "Tarifa USD"] : new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(isMaterial ? [] : AuditHeaders).ToArray(),
+                Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(isMaterial ? [row.Code, MaterialPosition(row.Position), row.SapCode ?? "—", row.Description, row.UnitName ?? "—",
+                    ListingReport.Money(row.PricePen), ListingReport.Money(row.PriceUsd)] : new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(isMaterial ? [] : AuditCells(row)).ToArray(), true, canEdit)).ToArray(),
                 TotalRecords = data.Total, Page = page, Error = error
             }
         });
     }
+
+    private static readonly string[] AuditHeaders = ["Registro", "Registrado por", "Actualización", "Actualizado por"];
+
+    private static string[] AuditCells(MaintenanceRow row) =>
+        [PeruDate.Display(row.CreatedAt), row.CreatedBy,
+         row.UpdatedAt.HasValue ? PeruDate.Display(row.UpdatedAt.Value) : "—", row.UpdatedBy ?? "—"];
+
+    private static string MaterialPosition(int? position) =>
+        position?.ToString("N0", CultureInfo.InvariantCulture) ?? "—";
 
     private async Task<IActionResult> MaterialListingReport(EntityDefinition definition, string? search, long? parentId,bool? active,bool? affectedByWithholding, CancellationToken ct)
     {
@@ -84,10 +93,11 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         }, row => row.Id);
         var canSeeTariff = User.HasClaim(AccessService.PermissionClaim, "TARIFARIOS.CONSULTAR");
         var canSeeUnits = User.HasClaim(AccessService.PermissionClaim, "UNIDADES.CONSULTAR");
-        var headers = new List<string> { "Código interno", "Código SAP", "Descripción", "Unidad" };
+        var headers = new List<string> { "Código interno", "Posición", "Código SAP", "Descripción", "Unidad" };
         if (canSeeUnits) headers.Add("Código SUNAT");
         headers.AddRange(["Especialidad", "Afecto a detracción","Detracción", "Zonas", "Estado"]);
-        if (canSeeTariff) headers.AddRange(["Tarifa PEN"]);
+        if (canSeeTariff) headers.AddRange(["Tarifa PEN", "Tarifa USD"]);
+        headers.AddRange(AuditHeaders);
 
         var units = new Dictionary<long, string>();
         var rows = new List<string[]>();
@@ -95,7 +105,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         {
             var record = await repository.GetAsync(definition, Actor, material.Id, cancellationToken: ct)
                 ?? throw new MaintenanceException("Un material cambió mientras se preparaba el reporte. Vuelve a generarlo.");
-            var cells = new List<string> { material.Code, record.Text("CodigoMaterialSAP"), material.Description, record.Text("UnidadMedidaIdLabel") };
+            var cells = new List<string> { material.Code, MaterialPosition(material.Position), record.Text("CodigoMaterialSAP"), material.Description, record.Text("UnidadMedidaIdLabel") };
             if (canSeeUnits)
             {
                 var sunatCode = "";
@@ -114,6 +124,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
                 cells.Add(ListingReport.Money(ListingReport.Amount(tariff, "PrecioPEN")));
                 cells.Add(ListingReport.Money(ListingReport.Amount(tariff, "PrecioUSD")));
             }
+            cells.AddRange(AuditCells(material));
             rows.Add(cells.ToArray());
         }
         return View("ListingReport", new ListingReport(definition.Title, [ListingReport.Filter("Buscar", search),
@@ -263,7 +274,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         var record = await repository.GetAsync(definition, Actor, id, cancellationToken: ct);
         if (record is null) return NotFound();
         if (entity == "versiones-tarifario" && record.Text("Estado") != "BORRADOR") return BadRequest();
-        var fields = entity == "materiales" ? new[] { "CodigoMaterialSAP", "CodigoInterno", "Descripcion", "UnidadCodigo" } : new[] { "CodigoMonedaPredeterminada", "CodigoTipoIGVPredeterminado" };
+        var fields = entity == "materiales" ? new[] { "CodigoMaterialSAP", "CodigoInterno", "Posicion", "Descripcion", "UnidadCodigo" } : new[] { "CodigoMonedaPredeterminada", "CodigoTipoIGVPredeterminado" };
         var zones = record.Values.TryGetValue("Zonas", out var data) ? data : System.Text.Json.JsonSerializer.SerializeToElement(record.Zones.Select(zone => new { Id = zone }));
         return Json(new { fields = fields.ToDictionary(field => field, record.Text), zones });
     }

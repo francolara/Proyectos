@@ -7,6 +7,7 @@
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Valida permisos específicos de alta, edición y activación del maestro.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Guarda y audita el código de detracción opcional del catálogo.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Genera el código MAT con una secuencia exclusiva de materiales.
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Guarda y audita la posicion del maestro de materiales. Valida la posicion entera.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_MantServicioMaterial_Guardar
@@ -30,6 +31,16 @@ BEGIN
         IF @@TRANCOUNT <> 0 THROW 51202, N'[HYT_VALIDACION] La operación administra su transacción.', 1;
         IF ISJSON(@Datos)<>1 THROW 51203, N'[HYT_VALIDACION] Datos no válidos.', 1;
         DECLARE @CodigoInterno NVARCHAR(60);
+        DECLARE @PosicionTexto NVARCHAR(4000) = NULLIF(TRIM(JSON_VALUE(@Datos,N'$.Posicion')),N'');
+        DECLARE @Posicion INT = TRY_CONVERT(INT,@PosicionTexto);
+        IF EXISTS
+        (
+            SELECT 1 FROM OPENJSON(@Datos) AS dato
+            WHERE dato.[key] = N'Posicion' AND dato.[type] <> 0
+              AND NULLIF(TRIM(dato.value), N'') IS NOT NULL
+              AND (@Posicion IS NULL OR @PosicionTexto NOT LIKE N'%[0-9]%')
+        )
+            THROW 51204, N'[HYT_VALIDACION] La posicion debe ser un numero entero de 32 bits.', 1;
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'CodigoMaterialSAP' AND LEN(dato.value)>60) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: CodigoMaterialSAP.',1;
         DECLARE @CodigoMaterialSAP NVARCHAR(60) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.CodigoMaterialSAP'))),N'');
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'Descripcion' AND LEN(dato.value)>1500) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: Descripcion.',1;
@@ -51,7 +62,7 @@ BEGIN
         DECLARE @Anterior NVARCHAR(MAX), @Posterior NVARCHAR(MAX), @EstadoAnterior NVARCHAR(40), @EstadoNuevo NVARCHAR(40);
         IF @Id IS NOT NULL
         BEGIN
-            SELECT @Anterior=(SELECT anterior.CodigoInterno, anterior.CodigoMaterialSAP, anterior.Descripcion, anterior.UnidadMedidaId, anterior.EspecialidadId, anterior.CodigoDetraccion, anterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=anterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
+            SELECT @Anterior=(SELECT anterior.CodigoInterno, anterior.Posicion, anterior.CodigoMaterialSAP, anterior.Descripcion, anterior.UnidadMedidaId, anterior.EspecialidadId, anterior.CodigoDetraccion, anterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=anterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.ServicioMaterial AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.MaterialId=@Id AND anterior.VersionFila=@VersionOriginal;
             IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
@@ -86,19 +97,19 @@ BEGIN
         END;
         IF @Id IS NULL
         BEGIN
-            INSERT INTO dbo.ServicioMaterial (CodigoInterno, CodigoMaterialSAP, Descripcion, UnidadMedidaId, EspecialidadId, CodigoDetraccion, Activo, UsuarioRegistro)
-            VALUES (@CodigoInterno, @CodigoMaterialSAP, @Descripcion, @UnidadMedidaId, @EspecialidadId, @CodigoDetraccion, @Activo, @UsuarioId);
+            INSERT INTO dbo.ServicioMaterial (CodigoInterno, Posicion, CodigoMaterialSAP, Descripcion, UnidadMedidaId, EspecialidadId, CodigoDetraccion, Activo, UsuarioRegistro)
+            VALUES (@CodigoInterno, @Posicion, @CodigoMaterialSAP, @Descripcion, @UnidadMedidaId, @EspecialidadId, @CodigoDetraccion, @Activo, @UsuarioId);
             SET @Id=CONVERT(BIGINT,SCOPE_IDENTITY());
         END
         ELSE
         BEGIN
-            UPDATE dbo.ServicioMaterial SET CodigoInterno=@CodigoInterno, CodigoMaterialSAP=@CodigoMaterialSAP, Descripcion=@Descripcion, UnidadMedidaId=@UnidadMedidaId, EspecialidadId=@EspecialidadId, CodigoDetraccion=@CodigoDetraccion, Activo=@Activo,
+            UPDATE dbo.ServicioMaterial SET CodigoInterno=@CodigoInterno, Posicion=CASE WHEN EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS campo WHERE campo.[key]=N'Posicion') THEN @Posicion ELSE Posicion END, CodigoMaterialSAP=@CodigoMaterialSAP, Descripcion=@Descripcion, UnidadMedidaId=@UnidadMedidaId, EspecialidadId=@EspecialidadId, CodigoDetraccion=@CodigoDetraccion, Activo=@Activo,
                 FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE MaterialId=@Id;
         END;
         DELETE FROM dbo.MaterialZona WHERE MaterialId=@Id;
         INSERT INTO dbo.MaterialZona (MaterialId,ZonaId)
         SELECT @Id,CONVERT(INT,seleccion.value) FROM OPENJSON(@Datos,N'$.ZonaIds') AS seleccion GROUP BY CONVERT(INT,seleccion.value);
-        SELECT @Posterior=(SELECT posterior.CodigoInterno, posterior.CodigoMaterialSAP, posterior.Descripcion, posterior.UnidadMedidaId, posterior.EspecialidadId, posterior.CodigoDetraccion, posterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=posterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
+        SELECT @Posterior=(SELECT posterior.CodigoInterno, posterior.Posicion, posterior.CodigoMaterialSAP, posterior.Descripcion, posterior.UnidadMedidaId, posterior.EspecialidadId, posterior.CodigoDetraccion, posterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=posterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
         FROM dbo.ServicioMaterial AS posterior WHERE posterior.MaterialId=@Id;
         SET @EstadoAnterior=JSON_VALUE(@Anterior,N'$.Activo');
         SET @EstadoNuevo=JSON_VALUE(@Posterior,N'$.Activo');

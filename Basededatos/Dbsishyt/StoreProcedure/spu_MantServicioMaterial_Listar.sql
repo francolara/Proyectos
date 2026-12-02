@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Devuelve posicion y unidad de medida en el resultado paginado.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Devuelve el código SAP y las tarifas PEN y USD para el listado de Materiales y servicios.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Filtra materiales por estado y afectación a detracción en listado e impresión.
 -- =============================================
@@ -29,8 +30,9 @@ BEGIN
         SELECT m.MaterialId AS Id, m.CodigoInterno AS Codigo, m.Descripcion AS Descripcion, CASE WHEN m.Activo = 1 THEN N'ACTIVO' ELSE N'INACTIVO' END AS Estado,
             (SELECT STRING_AGG(CONVERT(NVARCHAR(MAX), z.Descripcion), N', ') FROM dbo.MaterialZona AS mz INNER JOIN dbo.Zona AS z ON z.Id = mz.ZonaId WHERE mz.MaterialId = m.MaterialId) AS Informacion, m.FechaRegistro, creador.Nombres AS UsuarioRegistro,
             m.FechaActualizacion, editor.Nombres AS UsuarioActualizacion,
-            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion, m.CodigoMaterialSAP
+            CONVERT(BIT,CASE WHEN NULLIF(TRIM(m.CodigoDetraccion),N'') IS NULL THEN 0 ELSE 1 END) AS AfectoDetraccion, m.CodigoMaterialSAP, TRY_CONVERT(INT,m.Posicion) AS Posicion, unidad.Descripcion AS UnidadMedida
         INTO #Pagina FROM dbo.ServicioMaterial AS m
+        LEFT JOIN dbo.UnidadMedida AS unidad ON unidad.Id = m.UnidadMedidaId
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id = m.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id = m.UsuarioActualizacion
         WHERE (@Patron IS NULL OR m.CodigoInterno LIKE @Patron ESCAPE N'~' OR m.Descripcion LIKE @Patron ESCAPE N'~' OR m.CodigoMaterialSAP LIKE @Patron ESCAPE N'~') AND (@SoloActivos = 0 OR m.Activo = 1)
@@ -39,14 +41,14 @@ BEGIN
         WITH MaterialesPaginados AS
         (
             SELECT p.Id, p.Codigo, p.Descripcion, p.Estado, p.Informacion, p.FechaRegistro,
-                p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion, p.AfectoDetraccion, p.CodigoMaterialSAP
+                p.UsuarioRegistro, p.FechaActualizacion, p.UsuarioActualizacion, p.AfectoDetraccion, p.CodigoMaterialSAP, p.Posicion, p.UnidadMedida
             FROM #Pagina AS p
             ORDER BY p.Codigo, p.Id
             OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY
         )
         SELECT materialPaginado.Id, materialPaginado.Codigo, materialPaginado.Descripcion, materialPaginado.Estado, materialPaginado.Informacion, materialPaginado.FechaRegistro,
             materialPaginado.UsuarioRegistro, materialPaginado.FechaActualizacion, materialPaginado.UsuarioActualizacion, materialPaginado.AfectoDetraccion, materialPaginado.CodigoMaterialSAP,
-            precio.PrecioPEN, precio.PrecioUSD
+            precio.PrecioPEN, precio.PrecioUSD, materialPaginado.Posicion, materialPaginado.UnidadMedida
         FROM MaterialesPaginados AS materialPaginado
         OUTER APPLY
         (

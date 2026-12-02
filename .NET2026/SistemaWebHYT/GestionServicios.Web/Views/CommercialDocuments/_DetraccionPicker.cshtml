@@ -1,4 +1,5 @@
 @* Firma: FRANCO LARA - 17/11/2026 | Reutiliza la ayuda de detracciones compartida con materiales. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Ayuda de detracciones del catálogo FralseCont para compras con importe automático, moneda de depósito y equivalente. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Presenta la detracción automática por material y la selección de respaldo en facturas de venta. *@
 @using System.Globalization
@@ -33,7 +34,7 @@
         }
         <div class="hyt-field">
             <label for="commercial-withholding-amount">Importe de la detracción</label>
-            <input id="commercial-withholding-amount" type="text" readonly />
+            <input data-hyt-money id="commercial-withholding-amount" type="text" readonly />
         </div>
         @if (!Model.Sales)
         {
@@ -43,11 +44,11 @@
             </div>
             <div class="hyt-field" data-commercial-foreign-withholding hidden>
                 <label asp-for="Input.ImporteDetraccion">Importe a depositar en la otra moneda</label>
-                <input asp-for="Input.ImporteDetraccion" type="number" step="0.01" min="0.01" />
+                <input data-hyt-money asp-for="Input.ImporteDetraccion" type="number" step="0.01" min="0.01" />
             </div>
             <div class="hyt-field" data-commercial-withholding-equivalent hidden>
                 <label for="commercial-withholding-equivalent">Equivalente en moneda del comprobante</label>
-                <input id="commercial-withholding-equivalent" type="text" readonly />
+                <input data-hyt-money id="commercial-withholding-equivalent" type="text" readonly />
             </div>
         }
     </div>

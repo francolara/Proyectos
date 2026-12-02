@@ -1,7 +1,10 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Valida posiciones enteras con separadores de miles y aplica formato monetario solo a importes. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Selector de detracciones en diálogo compartido con comprobantes. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
 @using GestionServicios.Web.ViewModels.Maintenance
 @using GestionServicios.Application.Maintenance
+@using GestionServicios.Web.ViewModels.Shared
 @using System.Globalization
 @model MaintenanceFormModel
 @* Firma: FRANCO LARA - 05/11/2026 | Campos compartidos, código interno informativo bajo el retorno fuera del formulario y tarifas contextuales; campos según persona y tipo de documento oculto; Código SAP en Cliente y datos HYT ocultos y lista de enlaces con descripción e icono de apertura; Acciones presentadas como botones HYT; Franja de responsables, historial oculto en todas las vistas y descripción de tres líneas y dirección con combos de ubigeo. *@
@@ -25,6 +28,7 @@
 @foreach (var field in Model.Entity.Fields.Where(field => field.Kind is not ("AutoCode" or "Hidden")))
 {
     var value = Model.Input.Fields.GetValueOrDefault(field.Name) ?? "";
+    if (field.Kind == "Integer") value = IntegerDisplay.WithThousands(value);
     var clientType=Model.Input.Fields.GetValueOrDefault("TipoEntidad");
     var clientField=Model.Entity.Key=="clientes";
     var inactive=clientField && (field.Name=="RazonSocial" && clientType!="JURIDICA" || field.Name is "Nombres" or "Apellidos" && clientType!="NATURAL");
@@ -94,7 +98,7 @@
     }
     else
     {
-        <input id="field-@field.Name" name="Fields[@field.Name]" value="@value" placeholder="@(field.Kind=="AutoCode"?"Se asigna al guardar":null)" readonly="@disabled" disabled="@inactive" required="@(required && !inactive)" maxlength="@(field.MaxLength > 0 ? field.MaxLength : null)" type="@(field.Kind == "Email" ? "email" : field.Kind == "Url" ? "url" : "text")" inputmode="@(field.Kind == "Decimal" ? "decimal" : "text")" />
+        <input class="@(field.Kind == "Decimal" ? "hyt-money" : null)" id="field-@field.Name" name="Fields[@field.Name]" value="@value" placeholder="@(field.Kind=="AutoCode"?"Se asigna al guardar":null)" readonly="@disabled" disabled="@inactive" required="@(required && !inactive)" maxlength="@(field.MaxLength > 0 ? field.MaxLength : null)" type="@(field.Kind == "Email" ? "email" : field.Kind == "Url" ? "url" : "text")" inputmode="@(field.Kind == "Decimal" ? "decimal" : field.Kind == "Integer" ? "numeric" : "text")" pattern="@(field.Kind == "Integer" ? MaintenanceInput.IntegerInputPattern : null)" />
         @if (field.Kind == "Decimal") { <small>Usa punto decimal; hasta dos decimales. Vacío significa sin precio.</small> }
     }
     </div>

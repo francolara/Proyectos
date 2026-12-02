@@ -29,13 +29,18 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
         return View(new CompanyModel(input,record,CanEdit,page){Catalogs=await maintenance.CatalogsAsync(Actor,ct),Signatures=await repository.ListBudgetSignaturesAsync(Actor,ct)});
     }
     [HttpGet("CorrelativoPresupuesto")]
-    public async Task<IActionResult> BudgetNumber(CancellationToken ct)
-        => View(await LoadBudgetNumberAsync(null, null, ct));
+    public async Task<IActionResult> BudgetNumber(string? attentionType, CancellationToken ct)
+    {
+        attentionType ??= "EMERGENCIA";
+        if (attentionType is not ("EMERGENCIA" or "INVITACION")) return BadRequest();
+        return View(await LoadBudgetNumberAsync(attentionType, null, null, ct));
+    }
 
     [HttpPost("CorrelativoPresupuesto")]
     [Authorize(Policy = "perm:CONFIGURACION.EDITAR")]
-    public async Task<IActionResult> SaveBudgetNumber(string? next, string? reason, CancellationToken ct)
+    public async Task<IActionResult> SaveBudgetNumber(string? attentionType, string? next, string? reason, CancellationToken ct)
     {
+        if (attentionType is not ("EMERGENCIA" or "INVITACION")) return BadRequest();
         if (!long.TryParse(next, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number < 1)
             ModelState.AddModelError("Next", "Ingresa un número entero positivo de hasta 19 dígitos.");
         reason = reason?.Trim();
@@ -45,24 +50,22 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
         {
             try
             {
-                await repository.SaveNextBudgetNumberAsync(Actor, number, reason!, ct);
+                await repository.SaveNextBudgetNumberAsync(Actor, attentionType, number, reason!, ct);
                 TempData["Notice"] = "Siguiente correlativo guardado.";
-                return RedirectToAction(nameof(BudgetNumber));
+                return RedirectToAction(nameof(BudgetNumber), new { attentionType });
             }
             catch (MaintenanceException error)
             {
                 ModelState.AddModelError("", error.Message);
             }
         }
-        return View(nameof(BudgetNumber), await LoadBudgetNumberAsync(next, reason, ct));
+        return View(nameof(BudgetNumber), await LoadBudgetNumberAsync(attentionType, next, reason, ct));
     }
 
-    private async Task<BudgetNumberModel> LoadBudgetNumberAsync(string? next, string? reason, CancellationToken ct)
+    private async Task<BudgetNumberModel> LoadBudgetNumberAsync(string attentionType, string? next, string? reason, CancellationToken ct)
     {
-        var minimum = (decimal)await repository.GetLastBudgetNumberAsync(Actor, ct) + 1;
-        var lima = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
-        var culture = System.Globalization.CultureInfo.InvariantCulture;
-        return new(minimum, lima.ToString("yyyyMM", culture), CanEdit, next ?? string.Empty, reason);
+        var minimum = (decimal)await repository.GetLastBudgetNumberAsync(Actor, attentionType, ct) + 1;
+        return new(minimum, attentionType, CanEdit, next ?? string.Empty, reason);
     }
 
     [HttpGet("ComprobantesElectronicos")]

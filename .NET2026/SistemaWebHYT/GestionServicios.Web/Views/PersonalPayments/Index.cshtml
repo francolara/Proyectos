@@ -1,6 +1,7 @@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.PersonalPaymentsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Estado de cuenta, movimientos de personal y registro de cese. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y cantidades en la grilla. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Separa el registro de cese del estado de cuenta. *@
 @{
     ViewData["Title"] = "Estado de cuenta";
@@ -81,7 +82,7 @@ else
                 </div>
                 <div class="hyt-field">
                     <label for="personalpayments-amount-1">Importe</label>
-                    <input id="personalpayments-amount-1" name="Amount" inputmode="decimal" required />
+                    <input data-hyt-money id="personalpayments-amount-1" name="Amount" inputmode="decimal" required />
                 </div>
                 <div class="hyt-field">
                     <label for="personalpayments-currency-1">Moneda</label>

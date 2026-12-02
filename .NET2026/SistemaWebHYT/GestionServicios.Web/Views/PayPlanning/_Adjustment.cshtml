@@ -1,5 +1,6 @@
 @model GestionServicios.Web.Controllers.PayPlanAdjustmentField
 @* Firma: FRANCO LARA - 09/11/2026 | Captura individual de horas completas o descuentos con ayuda de presupuestos. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Selección de conceptos y edición de abonos y cargos con importes o porcentajes sugeridos. Identifica la base mensual en la segunda quincena. *@
 @{
     var row = Model.Value;
@@ -48,6 +49,6 @@
         <input type="number" min="0" max="100" step="0.0001" data-adjustment-field="Porcentaje" />
     </label>
     <label class="hyt-field">Importe (S/)
-        <input name="@(prefix + ".Importe")" data-adjustment-field="Importe" class="hyt-money" inputmode="decimal" value="@(row?.Importe.ToString("0.00") ?? "0.00")" required />
+        <input data-hyt-money name="@(prefix + ".Importe")" data-adjustment-field="Importe" class="hyt-money" inputmode="decimal" value="@(row?.Importe.ToString("0.00") ?? "0.00")" required />
     </label>
 </div>

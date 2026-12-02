@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Asigna PS o PPTO con contador propio y protege el tipo del numero emitido y registra la posicion del maestro de materiales. Conserva el formato historico de las partidas con posicion entera en el maestro.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Asigna un correlativo global sin reinicio por mes ni año.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Conserva la firma elegida y sus metadatos en la revisión del presupuesto.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Asigna el número de presupuesto como número de cotización al guardar.
@@ -65,13 +66,15 @@ BEGIN
         SET @Propia=1;
         DECLARE @Anterior NVARCHAR(MAX),@AnteriorRevision NVARCHAR(MAX),@AnteriorPartidas NVARCHAR(MAX),@Estado NVARCHAR(20),
             @MonedaAnterior NVARCHAR(3),@ClienteAnterior BIGINT,@TiendaAnterior BIGINT,@TipoAnterior NVARCHAR(20),@NumeroRevision INT,
-            @RevisionOrigen BIGINT=@RevisionId,@Registro NVARCHAR(100),@Accion NVARCHAR(60),@EsNuevo BIT=CASE WHEN @PresupuestoId IS NULL THEN 1 ELSE 0 END;
+            @NumeroAnterior NVARCHAR(40),@RevisionOrigen BIGINT=@RevisionId,@Registro NVARCHAR(100),@Accion NVARCHAR(60),@EsNuevo BIT=CASE WHEN @PresupuestoId IS NULL THEN 1 ELSE 0 END;
         IF @EsNuevo=0
         BEGIN
             SELECT @Anterior=(SELECT p.ClienteId,p.TiendaId,p.TipoAtencion,p.Descripcion,p.FechaSolicitud FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES),
-                @ClienteAnterior=p.ClienteId,@TiendaAnterior=p.TiendaId,@TipoAnterior=p.TipoAtencion
+                @ClienteAnterior=p.ClienteId,@TiendaAnterior=p.TiendaId,@TipoAnterior=p.TipoAtencion,@NumeroAnterior=p.NumeroPresupuesto
             FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.VersionFila=@VersionPresupuesto;
             IF @Anterior IS NULL THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a consultarlo.',1;
+            IF @TipoAnterior <> @Tipo AND (@NumeroAnterior LIKE N'PS %' OR @NumeroAnterior LIKE N'PPTO %')
+                THROW 51305, N'[HYT_VALIDACION] El tipo no puede cambiar después de asignar un número de serie.', 1;
             SELECT @Estado=r.Estado,@MonedaAnterior=r.CodigoMoneda,
                 @AnteriorRevision=(SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.NumeroCotizacionCliente,r.ClienteNombre,r.ClienteDocumento,r.ClienteDireccion,r.TiendaNombre,r.TiendaDireccion,
                     r.FechaEjecucion,r.Trimestre,r.VigenciaTexto,r.CodigoSAPProveedor,r.ContratoMarco,r.Especialidad,r.Coordinador,r.Encargado,r.Consideraciones,r.Firmante,r.CargoFirmante,
@@ -145,7 +148,7 @@ BEGIN
         FROM #Lineas AS linea INNER JOIN dbo.PresupuestoPartida AS original ON original.PartidaId=linea.PartidaAnterior AND original.RevisionId=@RevisionOrigen
         WHERE linea.OrigenPrecio=N'TARIFARIO' AND original.OrigenPrecio=N'TARIFARIO' AND linea.PartidaTarifarioId=original.PartidaTarifarioId AND original.CodigoMonedaOrigen=@Moneda AND @ClienteAnterior=@ClienteId;
         UPDATE linea SET MaterialId=material.MaterialId,PrecioOrigen=CASE WHEN @Moneda=N'USD' THEN tarifa.PrecioUSD ELSE tarifa.PrecioPEN END,CodigoMonedaOrigen=@Moneda,CodigoTipoIGVOrigen=tarifa.CodigoTipoIGV,
-            Descripcion=COALESCE(linea.Descripcion,material.Descripcion),Unidad=COALESCE(linea.Unidad,unidad.Codigo),Posicion=COALESCE(linea.Posicion,tarifa.Posicion,material.Posicion),
+            Descripcion=COALESCE(linea.Descripcion,material.Descripcion),Unidad=COALESCE(linea.Unidad,unidad.Codigo),
             CodigoInterno=COALESCE(linea.CodigoInterno,material.CodigoInterno),CodigoMaterialSAP=COALESCE(linea.CodigoMaterialSAP,tarifa.CodigoMaterialSAP,material.CodigoMaterialSAP),
             TipoServicio=COALESCE(linea.TipoServicio,servicio.Descripcion),NumeroNecesidad=COALESCE(linea.NumeroNecesidad,tarifa.NumeroNecesidad),
             ZonasTexto=COALESCE(linea.ZonasTexto,(SELECT STRING_AGG(CONVERT(NVARCHAR(MAX),zona.Descripcion),N', ') FROM dbo.TarifarioPartidaZona AS vinculo INNER JOIN dbo.Zona AS zona ON zona.Id=vinculo.ZonaId WHERE vinculo.PartidaId=tarifa.PartidaId)),Conservar=1
@@ -163,9 +166,19 @@ BEGIN
             THROW 51317,N'[HYT_VALIDACION] Completa descripción, unidad, moneda, tratamiento IGV y motivo de precio manual.',1;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio=N'MANUAL' AND linea.MaterialId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.ServicioMaterial AS material WHERE material.MaterialId=linea.MaterialId))
             THROW 51317,N'[HYT_VALIDACION] El material indicado no existe.',1;
-        UPDATE linea SET CentroSAPFICO=tienda.CentroSAPFICO,Posicion=COALESCE(material.CodigoInterno,linea.CodigoInterno),CodigoInterno=COALESCE(material.CodigoInterno,linea.CodigoInterno)
-        FROM #Lineas AS linea CROSS JOIN dbo.Tienda AS tienda
-        LEFT JOIN dbo.ServicioMaterial AS material ON material.MaterialId=linea.MaterialId WHERE tienda.TiendaId=@TiendaId;
+        UPDATE linea
+        SET CentroSAPFICO = tienda.CentroSAPFICO,
+            Posicion = CASE WHEN material.MaterialId IS NULL THEN linea.Posicion
+                            WHEN original.MaterialId = linea.MaterialId
+                                AND NULLIF(original.Posicion, original.CodigoInterno) IS NOT NULL THEN original.Posicion
+                            ELSE CONVERT(NVARCHAR(60), material.Posicion) END,
+            CodigoInterno = COALESCE(material.CodigoInterno, linea.CodigoInterno)
+        FROM #Lineas AS linea
+        CROSS JOIN dbo.Tienda AS tienda
+        LEFT JOIN dbo.ServicioMaterial AS material ON material.MaterialId = linea.MaterialId
+        LEFT JOIN dbo.PresupuestoPartida AS original ON original.PartidaId = linea.PartidaAnterior
+            AND original.RevisionId = @RevisionOrigen
+        WHERE tienda.TiendaId = @TiendaId;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio=N'MANUAL' AND linea.PartidaTarifarioId IS NOT NULL AND NOT EXISTS
             (SELECT 1 FROM dbo.TarifarioPartida AS referencia INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId=referencia.VersionId
              INNER JOIN dbo.Tarifario AS cabecera ON cabecera.TarifarioId=version.TarifarioId
@@ -213,13 +226,17 @@ BEGIN
         BEGIN
             DECLARE @NumeroInterno NVARCHAR(40);
             EXEC dbo.spu_ObtenerNumeroInterno @TipoRegistro=N'PRESUPUESTO',@NumeroInterno=@NumeroInterno OUTPUT;
-            DECLARE @RegistroUtc DATETIME2(3)=SYSUTCDATETIME(),@Periodo CHAR(6),@Secuencia BIGINT,@NumeroPresupuesto NVARCHAR(40);
-            SET @Periodo=CONVERT(CHAR(6),CONVERT(DATETIME2,@RegistroUtc AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time'),112);
-            UPDATE dbo.PresupuestoCorrelativoGlobal
+            DECLARE @RegistroUtc DATETIME2(3) = SYSUTCDATETIME(),
+                @Secuencia BIGINT, @NumeroPresupuesto NVARCHAR(40);
+            UPDATE dbo.PresupuestoCorrelativoSerie
             SET @Secuencia = Ultimo = Ultimo + 1
-            WHERE Id = 1;
-            IF @@ROWCOUNT = 0 THROW 51305,N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.',1;
-            SET @NumeroPresupuesto=CONCAT(@Periodo,CASE WHEN @Secuencia<1000000 THEN RIGHT(CONCAT(N'000000',@Secuencia),6) ELSE CONVERT(NVARCHAR(20),@Secuencia) END);
+            WHERE TipoAtencion = @Tipo AND Ultimo < 9223372036854775807;
+            IF @@ROWCOUNT = 0
+                THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo se agotó o no está inicializado.', 1;
+            DECLARE @Prefijo NVARCHAR(4) = CASE WHEN @Tipo = N'EMERGENCIA' THEN N'PS' ELSE N'PPTO' END;
+            SET @NumeroPresupuesto = CONCAT(@Prefijo, N' ',
+                CASE WHEN @Secuencia < 1000000 THEN RIGHT(CONCAT(N'000000', @Secuencia), 6)
+                     ELSE CONVERT(NVARCHAR(20), @Secuencia) END);
             INSERT INTO dbo.Presupuesto (NumeroInterno,NumeroPresupuesto,FechaRegistro,ClienteId,TiendaId,TipoAtencion,Descripcion,FechaSolicitud,UsuarioRegistro)
             VALUES (@NumeroInterno,@NumeroPresupuesto,@RegistroUtc,@ClienteId,@TiendaId,@Tipo,@Descripcion,@FechaSolicitud,@UsuarioId);
             SET @PresupuestoId=CONVERT(BIGINT,SCOPE_IDENTITY());

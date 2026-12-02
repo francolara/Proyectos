@@ -1,5 +1,14 @@
+using System.Globalization;
 using GestionServicios.Contracts;
 namespace GestionServicios.Web.ViewModels.Shared;
+
+public static class IntegerDisplay
+{
+    public static string WithThousands(string? value) =>
+        int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+            ? number.ToString("N0", CultureInfo.InvariantCulture)
+            : value ?? string.Empty;
+}
 
 public sealed record DatePickerModel(string Name, string Label, DateOnly? Value = null, bool ReadOnly = false, bool Required = false, DateOnly? Min = null, DateOnly? Max = null)
 {

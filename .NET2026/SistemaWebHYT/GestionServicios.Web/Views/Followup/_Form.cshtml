@@ -1,4 +1,5 @@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Número de presupuesto en tarjeta derecha y estado informativo en lugar del selector de revisión OC; fechas OC al ancho de su columna; retira el botón Ver registro y estados; Guía/Ejecución comparten campos en consulta y edición; consulta permite Editar registro según permiso dentro del popup. *@
 @using GestionServicios.Web.ViewModels.Budgets
 @using GestionServicios.Application.Budgets
@@ -36,7 +37,7 @@
         @if(field.Kind=="LongText")
         {<textarea id="@id" name="@name" maxlength="@field.Maximum" rows="3">@value</textarea>}
         else if(field.Kind=="Money")
-        {<input id="@id" name="@name" value="@value" inputmode="decimal" pattern="[0-9]{1,17}([.][0-9]{1,2})?" maxlength="20" /><small>Moneda de la revisión. Hasta dos decimales; usa punto decimal.</small>}
+        {<input data-hyt-money id="@id" name="@name" value="@value" inputmode="decimal" pattern="[0-9]{1,17}([.][0-9]{1,2})?" maxlength="20" /><small>Moneda de la revisión. Hasta dos decimales; usa punto decimal.</small>}
         else
         {<input id="@id" name="@name" value="@value" maxlength="@field.Maximum" required="@field.Required" />}
     }

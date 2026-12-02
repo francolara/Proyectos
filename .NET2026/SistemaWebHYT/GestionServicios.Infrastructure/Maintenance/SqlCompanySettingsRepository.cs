@@ -6,16 +6,17 @@ namespace GestionServicios.Infrastructure.Maintenance;
 
 public sealed class SqlCompanySettingsRepository(SqlConnectionFactory connections):ICompanySettingsRepository
 {
-    public async Task<long> GetLastBudgetNumberAsync(string actor, CancellationToken ct)
+    public async Task<long> GetLastBudgetNumberAsync(string actor, string attentionType, CancellationToken ct)
     {
         await using var connection = connections.CreateConnection();
         await connection.OpenAsync(ct);
         await using var command = new SqlCommand("dbo.spu_PresupuestoCorrelativoGlobal_Obtener", connection) { CommandType = CommandType.StoredProcedure };
         command.Parameters.Add("@UsuarioId", SqlDbType.NVarChar, 128).Value = actor;
+        command.Parameters.Add("@TipoAtencion", SqlDbType.NVarChar, 20).Value = attentionType;
         return (long)(await command.ExecuteScalarAsync(ct))!;
     }
 
-    public async Task SaveNextBudgetNumberAsync(string actor, long next, string reason, CancellationToken ct)
+    public async Task SaveNextBudgetNumberAsync(string actor, string attentionType, long next, string reason, CancellationToken ct)
     {
         try
         {
@@ -24,6 +25,7 @@ public sealed class SqlCompanySettingsRepository(SqlConnectionFactory connection
             await using var command = new SqlCommand("dbo.spu_PresupuestoCorrelativoGlobal_Guardar", connection) { CommandType = CommandType.StoredProcedure };
             command.Parameters.Add("@UsuarioId", SqlDbType.NVarChar, 128).Value = actor;
             command.Parameters.Add("@CorrelacionId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+            command.Parameters.Add("@TipoAtencion", SqlDbType.NVarChar, 20).Value = attentionType;
             command.Parameters.Add("@Siguiente", SqlDbType.BigInt).Value = next;
             command.Parameters.Add("@Motivo", SqlDbType.NVarChar, -1).Value = reason;
             await command.ExecuteNonQueryAsync(ct);

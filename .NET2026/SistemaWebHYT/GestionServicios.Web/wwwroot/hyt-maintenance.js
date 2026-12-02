@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 02/12/2026 | Solicita los once digitos del RUC en clientes juridicos.
 // Firma: FRANCO LARA - 03/11/2026 | Ayudas MVC, zonas múltiples y predeterminados por versión/material.
 // Firma: FRANCO LARA - 05/11/2026 | Copia SAP, unidades por abreviatura y campos por persona, número de documento y tipo de identidad oculto y títulos específicos en ayudas.
 import { setDialog } from './hyt-ui.js';
@@ -149,6 +150,9 @@ if (clientForm) {
         }
         number.readOnly = readOnly || (!legal && !natural);
         number.required = !readOnly && (legal || natural);
+        number.inputMode = legal ? 'numeric' : 'text';
+        if (legal) number.pattern = '[0-9]{11}';
+        else number.removeAttribute('pattern');
         const label = clientForm.querySelector('[data-field="NumeroIdentificacion"] label');
         label.textContent = (legal ? 'Número de RUC' : 'Número de DNI / CE') + (number.required ? ' *' : '');
     }

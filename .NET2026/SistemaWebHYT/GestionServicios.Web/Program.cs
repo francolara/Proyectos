@@ -49,6 +49,7 @@ builder.Services.AddScoped<GestionServicios.Application.Followup.IDocumentReposi
 builder.Services.AddScoped<GestionServicios.Application.Budgets.IBudgetRepository, GestionServicios.Infrastructure.Budgets.SqlBudgetRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Budgets.IBudgetPrintRepository, GestionServicios.Infrastructure.Budgets.SqlBudgetPrintRepository>();
 builder.Services.AddScoped<GestionServicios.Web.Services.BudgetPrintRenderer>();
+builder.Services.AddScoped<GestionServicios.Web.Services.BudgetExcelExporter>();
 builder.Services.AddScoped<IPasswordHasher<AccessAccount>, PasswordHasher<AccessAccount>>();
 builder.Services.Configure<CloudflareTurnstileSettings>(builder.Configuration.GetSection("CloudflareTurnstile"));
 builder.Services.AddHttpClient<ITurnstileVerifier,CloudflareTurnstileVerifier>(client=>client.Timeout=TimeSpan.FromSeconds(10));

@@ -1,3 +1,4 @@
+/* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto. */
 /* Firma: FRANCO LARA - 19/11/2026 | Adapta la tarjeta de tema al menú y a la paleta de HYT. */
 /* Firma: FRANCO LARA - 05/11/2026 | Interfaz HYT uniforme, acciones, trazabilidad, cabeceras, temas claro/oscuro y ventana compacta de tarifario simple. Detalle de presupuesto al ancho completo. */
 :root{--hyt-neutral-0:#fff;--hyt-neutral-50:#f5f5f5;--hyt-neutral-100:#ededed;--hyt-neutral-200:#dedede;--hyt-neutral-600:#626262;--hyt-neutral-800:#252525;--hyt-neutral-900:#181818;--hyt-surface:var(--hyt-neutral-0);--hyt-surface-alt:var(--hyt-neutral-50);--hyt-input:var(--hyt-neutral-0);--hyt-text:var(--hyt-neutral-900);--hyt-muted:var(--hyt-neutral-600);--hyt-border:var(--hyt-neutral-200);--hyt-control-border:#aaa;--hyt-background:var(--hyt-neutral-50);--hyt-hover:#fff3f3;--hyt-subtle:#fff8f8;--hyt-link:#b0101b;--hyt-disabled:#efefef;--hyt-chart-ink:#181818;--hyt-chart-muted:#969696;color-scheme:light;color:var(--hyt-text);background:var(--hyt-background)}
@@ -104,7 +105,8 @@ body{color:var(--hyt-text);background:var(--hyt-background)}
 form[data-budget-form] .hyt-budget-table{table-layout:fixed;width:100%;min-width:1300px}
 form[data-budget-form] .hyt-budget-table th,form[data-budget-form] .hyt-budget-table td{min-width:0;padding:10px 8px;vertical-align:middle}
 form[data-budget-form] .hyt-budget-table .hyt-col-item{width:3%}
-form[data-budget-form] .hyt-budget-table .hyt-col-material{width:40%}
+form[data-budget-form] .hyt-budget-table .hyt-col-material{width:34%}
+form[data-budget-form] .hyt-budget-table .hyt-col-position{width:6%}
 form[data-budget-form] .hyt-budget-table .hyt-col-sap{width:9%}
 form[data-budget-form] .hyt-budget-table .hyt-col-tariff{width:4%}
 form[data-budget-form] .hyt-budget-table .hyt-col-need{width:5%}
@@ -314,6 +316,12 @@ dl.hyt-panel.hyt-payroll-summary { padding: 24px; }
 .hyt-adjustment-row-actions .hyt-adjustment-icon { box-sizing: border-box; flex: 0 0 36px; padding: 0; }
 .hyt-adjustment-icon[data-plan-remove] { color: var(--hyt-link); }
 
+
+/* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea los campos monetarios de los formularios. */
+input[data-hyt-money] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
 
 .hyt-table .hyt-money,
 .hyt-money,

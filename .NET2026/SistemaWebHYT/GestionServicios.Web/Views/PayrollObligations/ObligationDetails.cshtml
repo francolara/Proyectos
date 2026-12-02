@@ -3,6 +3,7 @@
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
 @* Firma: FRANCO LARA - 10/11/2026 | Ficha independiente con estimado, trabajadores incluidos y alta pendiente para programar el pago. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Identifica la ficha mensual como Pensiones. *@
 @{
     var catalog = await PayrollCatalog.CatalogAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, Context.RequestAborted);
@@ -38,7 +39,7 @@
                 </div>
                 <div class="hyt-field">
                     <label for="payrollobligations-amount-1">Importe en soles</label>
-                    <input id="payrollobligations-amount-1" name="Amount" inputmode="decimal" value="@obligation?.Importe.ToString("0.00")" class="hyt-money" required />
+                    <input data-hyt-money id="payrollobligations-amount-1" name="Amount" inputmode="decimal" value="@obligation?.Importe.ToString("0.00")" class="hyt-money" required />
                     @if (obligation is null)
                     {
                         <p role="status" data-obligation-estimate></p>

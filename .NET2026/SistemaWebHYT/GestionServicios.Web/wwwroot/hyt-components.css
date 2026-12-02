@@ -122,27 +122,28 @@
   font-weight: 900;
 }
 
+/* Firma: FRANCO LARA - 01/12/2026 | Controles de mes y año del calendario HYT. */
 .app-date-picker-title {
-  text-align: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 5rem);
+  gap: 4px;
 }
 
-.app-date-picker-title strong,
-.app-date-picker-title span {
-  display: block;
+.app-date-picker-title select,
+.app-date-picker-title input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+  border: 1px solid var(--hyt-border, #dedede);
+  border-radius: 6px;
+  background: var(--hyt-input, white);
+  color: var(--hyt-text, #181818);
+  font: inherit;
 }
 
-.app-date-picker-title strong {
-  color: var(--hyt-black);
-  font-size: 0.98rem;
-  font-weight: 800;
-}
-
-.app-date-picker-title span {
-  color: var(--hyt-muted);
-  font-size: 0.73rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.app-date-picker-title select {
+  text-transform: capitalize;
 }
 
 .app-date-picker-weekdays,

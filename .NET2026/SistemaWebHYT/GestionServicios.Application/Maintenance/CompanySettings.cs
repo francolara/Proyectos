@@ -13,8 +13,8 @@ public sealed record DocumentSeries(string Tipo,string Serie);
 
 public interface ICompanySettingsRepository
 {
-    Task<long> GetLastBudgetNumberAsync(string actor, CancellationToken ct);
-    Task SaveNextBudgetNumberAsync(string actor, long next, string reason, CancellationToken ct);
+    Task<long> GetLastBudgetNumberAsync(string actor, string attentionType, CancellationToken ct);
+    Task SaveNextBudgetNumberAsync(string actor, string attentionType, long next, string reason, CancellationToken ct);
     Task<IReadOnlyList<BudgetSignatureOption>> ListBudgetSignaturesAsync(string actor,CancellationToken ct);
     Task SaveBudgetSignatureAsync(string actor,string? name,string? payload,bool defaultSignature,long? id,bool? active,CancellationToken ct);
     Task<IReadOnlyList<DocumentSeries>> ListSeriesAsync(string actor,CancellationToken ct);

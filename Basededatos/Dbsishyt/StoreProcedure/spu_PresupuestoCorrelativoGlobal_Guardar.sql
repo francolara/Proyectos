@@ -1,8 +1,10 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Consulta o ajusta el contador de la serie seleccionada.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Valida y audita el ajuste del siguiente correlativo global.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_PresupuestoCorrelativoGlobal_Guardar
     @UsuarioId NVARCHAR(128),
+    @TipoAtencion NVARCHAR(20),
     @CorrelacionId UNIQUEIDENTIFIER,
     @Siguiente BIGINT,
     @Motivo NVARCHAR(MAX)
@@ -34,23 +36,23 @@ BEGIN
 
         BEGIN TRANSACTION;
         SET @TransaccionPropia = 1;
-        DECLARE @Ultimo BIGINT, @MayorRegistrado BIGINT;
+        IF @TipoAtencion IS NULL OR @TipoAtencion NOT IN (N'EMERGENCIA', N'INVITACION')
+            THROW 51305, N'[HYT_VALIDACION] Selecciona una serie de presupuesto válida.', 1;
+        DECLARE @Ultimo BIGINT;
         SELECT @Ultimo = contador.Ultimo
-        FROM dbo.PresupuestoCorrelativoGlobal AS contador WITH (UPDLOCK, HOLDLOCK)
-        WHERE contador.Id = 1;
+        FROM dbo.PresupuestoCorrelativoSerie AS contador WITH (UPDLOCK, HOLDLOCK)
+        WHERE contador.TipoAtencion = @TipoAtencion;
         IF @Ultimo IS NULL
-            THROW 51305, N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.', 1;
-        SELECT @MayorRegistrado = MAX(TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34)))
-        FROM dbo.Presupuesto AS p;
-        IF @Siguiente <= @Ultimo OR @Siguiente <= @MayorRegistrado
-            THROW 51305, N'[HYT_VALIDACION] El siguiente correlativo debe superar el contador global y todos los correlativos registrados. Revisa el mínimo actualizado.', 1;
+            THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo no está inicializado.', 1;
+        IF @Siguiente <= @Ultimo
+            THROW 51305, N'[HYT_VALIDACION] El siguiente correlativo debe superar el último valor de la serie. Revisa el mínimo actualizado.', 1;
 
         IF @Siguiente - 1 > @Ultimo
         BEGIN
-            UPDATE dbo.PresupuestoCorrelativoGlobal SET Ultimo = @Siguiente - 1 WHERE Id = 1;
+            UPDATE dbo.PresupuestoCorrelativoSerie SET Ultimo = @Siguiente - 1 WHERE TipoAtencion = @TipoAtencion;
             DECLARE @Cambios NVARCHAR(MAX) =
             (
-                SELECT @Ultimo + 1 AS SiguienteCorrelativoAnterior, @Siguiente AS SiguienteCorrelativoNuevo
+                SELECT @TipoAtencion AS TipoAtencion, @Ultimo + 1 AS SiguienteCorrelativoAnterior, @Siguiente AS SiguienteCorrelativoNuevo
                 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
             );
             EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'ConfiguracionHYT', N'1',

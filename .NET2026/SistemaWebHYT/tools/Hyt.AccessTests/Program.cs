@@ -169,10 +169,10 @@ ValidateMaintenance(rejectedCurrency, "Cambio de moneda exige revalorizar y no a
 var materialDefinition = MaintenanceDefinitions.Find("materiales")!;
 var materialFields = new Dictionary<string, string?>
 {
-    ["CodigoInterno"] = "0001-A", ["Descripcion"] = "Servicio", ["UnidadMedidaId"] = "1", ["Activo"] = "true"
+    ["CodigoInterno"] = "0001-A", ["Posicion"] = "1,148", ["Descripcion"] = "Servicio", ["UnidadMedidaId"] = "1", ["Activo"] = "true"
 };
 var materialInput = MaintenanceInput.Validate(materialDefinition, materialFields, null, null, [1, 2, 1]);
-ValidateMaintenance(materialInput.Issues.Count == 0 && !materialInput.Payload.Contains("0001-A") && materialInput.Payload.Contains("[1,2]"), "Material ignora código interno enviado y conserva zonas sin duplicados");
+ValidateMaintenance(materialInput.Issues.Count == 0 && !materialInput.Payload.Contains("0001-A") && materialInput.Payload.Contains("[1,2]") && materialInput.Payload.Contains("\"Posicion\":1148"), "Material ignora código interno enviado y conserva zonas sin duplicados");
 ValidateMaintenance(MaintenanceInput.Validate(materialDefinition, materialFields, 1, "inválida", []).Issues.Count > 0, "Edición rechaza versión de concurrencia inválida");
 var priceDefinition = MaintenanceDefinitions.Find("partidas-tarifario")!;
 var priceFields = new Dictionary<string, string?>
@@ -195,6 +195,9 @@ ValidateMaintenance(naturalClient.Issues.Count==0&&naturalClient.Payload.Contain
 clientFields["TipoIdentificacion"]="RUC";
 ValidateMaintenance(!MaintenanceInput.Validate(MaintenanceDefinitions.Find("clientes")!,clientFields,null,null,[]).Issues.Any(issue=>issue.Field=="TipoIdentificacion"),"Tipo oculto no valida documentos de persona natural");
 clientFields["TipoEntidad"]="JURIDICA";
+clientFields["NumeroIdentificacion"]="20109072177.00";
+ValidateMaintenance(MaintenanceInput.Validate(MaintenanceDefinitions.Find("clientes")!,clientFields,null,null,[]).Issues.Any(issue=>issue.Field=="NumeroIdentificacion"),"El RUC rechaza decimales");
+clientFields["NumeroIdentificacion"]="20109072177";
 var legalClient=MaintenanceInput.Validate(MaintenanceDefinitions.Find("clientes")!,clientFields,null,null,[]);
 ValidateMaintenance(legalClient.Issues.Count==0&&legalClient.Payload.Contains("\"Nombres\":null")&&legalClient.Payload.Contains("\"Apellidos\":null"),"Jurídica admite RUC y descarta nombres y apellidos");
 clientFields["TipoIdentificacion"]="DNI";
@@ -390,7 +393,7 @@ Check(Regex.IsMatch(masterList, "<a[^>]*data-hyt-record-action=\"view\"[^>]*>Ver
 var previousMasterAccount = repository.Account;
 repository.Account = previousMasterAccount with { Permissions = [.. previousMasterAccount.Permissions, "MATERIALES.CONSULTAR"] };
 var beforeMaterialLookup=repository.Account;
-repository.Account=repository.Account with {Permissions=[..repository.Account.Permissions,"MATERIALES.CREAR","REPORTES.IMPRIMIR"]};
+repository.Account=repository.Account with {Permissions=[..repository.Account.Permissions,"MATERIALES.CREAR","REPORTES.IMPRIMIR","TARIFARIOS.CONSULTAR"]};
 var withholdingForm=await maintenanceClient.GetStringAsync("/Maestros/materiales/Nuevo");
 Check(withholdingForm.Contains("material-withholding-lookup")&&withholdingForm.Contains("Buscar detracción")&&
     !withholdingForm.Contains("<select id=\"field-CodigoDetraccion\""),"Materiales reutiliza el diálogo de detracciones de comprobantes");
@@ -399,6 +402,19 @@ Check(maintenanceFactory.Maintenance.LastActive==false&&maintenanceFactory.Maint
     filteredMaterials.Contains("name=\"active\"")&&filteredMaterials.Contains("affectedByWithholding=true"),
     "Materiales envía los filtros de estado y detracción y los conserva en los enlaces");
 var filteredMaterialPrint=await maintenanceClient.GetStringAsync("/Maestros/materiales?active=false&affectedByWithholding=true&search=prueba-reporte&print=true");
+var materialPositionList = WebUtility.HtmlDecode(filteredMaterials);
+Check(materialPositionList.Contains("Posición") && materialPositionList.Contains("1,148") &&
+    WebUtility.HtmlDecode(filteredMaterialPrint).Contains("Posición") && filteredMaterialPrint.Contains("1,148"),
+    "Materiales muestra la posicion con miles en el listado y en la impresion");
+var auditColumns = new[] { "Registro", "Registrado por", "Actualización", "Actualizado por" };
+var materialReportHtml = WebUtility.HtmlDecode(filteredMaterialPrint);
+Check(auditColumns.All(column => !materialPositionList.Contains($">{column}</th>") &&
+    materialReportHtml.Contains($">{column}</th>")) &&
+    materialPositionList.Contains(">Tarifa USD</th>") && materialPositionList.Contains(">25.00</td>") &&
+    materialReportHtml.Contains(">Tarifa USD</th>"),
+    "Materiales muestra la tarifa USD y reserva las columnas de auditoria para la impresion");
+Check(materialPositionList.Contains(">Unidad</th>") && materialPositionList.Contains(">Metro lineal</td>"),
+    "El listado de materiales muestra la unidad de medida");
 Check(maintenanceFactory.Maintenance.LastActive==false&&maintenanceFactory.Maintenance.LastAffected==true&&
     WebUtility.HtmlDecode(filteredMaterialPrint).Contains("Afecto a detracción")&&filteredMaterialPrint.Contains("Inactivo"),
     "La impresión aplica los filtros e incluye el estado y la afectación a detracción");
@@ -531,6 +547,59 @@ foreach(var savedView in new[]{printHeadingView,printHeadingEdit})
 }
 Check(!(await maintenanceClient.GetStringAsync("/Presupuestos/Nuevo")).Contains("hyt-budget-print-card"),"Presupuesto sin guardar no muestra opciones de impresión");
 var printToken=await MaintenanceToken("/Presupuestos/1");
+async Task<HttpResponseMessage> DownloadBudgetExcel(int id, byte[] version, bool withToken = true)
+{
+    using var fields = new FormUrlEncodedContent(new Dictionary<string, string>
+    {
+        ["budgetId"] = id.ToString(), ["revisionId"] = id.ToString(),
+        ["version"] = Convert.ToBase64String(version),
+        ["__RequestVerificationToken"] = withToken ? printToken : ""
+    });
+    return await maintenanceClient.PostAsync("/Presupuestos/Impresiones/Excel", fields);
+}
+
+Check(Regex.IsMatch(printHeadingView, @"<form\b(?=[^>]*action=""/Presupuestos/Impresiones/Excel"")(?=[^>]*\bdata-hyt-no-loading\b)[^>]*>"),
+    "El formulario Excel no bloquea la descarga siguiente");
+using (var untrusted = await DownloadBudgetExcel(1, new byte[8], withToken: false))
+    Check(untrusted.StatusCode == HttpStatusCode.BadRequest, "Excel exige proteccion antifalsificacion");
+using (var stale = await DownloadBudgetExcel(1, [1, 0, 0, 0, 0, 0, 0, 0]))
+    Check(stale.StatusCode == HttpStatusCode.Conflict, "Excel rechaza una version anterior");
+
+foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, "4720"), (51, 0, 1, ""), (52, 1, 1, "118") })
+{
+    using var response = await DownloadBudgetExcel(id, new byte[8]);
+    Check(response.StatusCode == HttpStatusCode.OK &&
+        response.Content.Headers.ContentType?.MediaType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" &&
+        response.Content.Headers.ContentDisposition?.DispositionType == "attachment", "HYT descarga Excel para la revision " + id);
+    Check(response.Content.Headers.ContentDisposition?.FileNameStar == $"PPTO-{id} · Cliente _prueba_.xlsx",
+        "Excel usa el correlativo visible y el nombre del cliente como titulo de descarga");
+    var bytes = await response.Content.ReadAsByteArrayAsync();
+    using var stream = new MemoryStream(bytes);
+    using var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+    var book = doc.WorkbookPart!;
+    var worksheet = book.WorksheetParts.Single().Worksheet!;
+    var cells = worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToDictionary(cell => cell.CellReference!.Value!);
+    string CellText(string address) => cells[address].InnerText;
+    var subtitle = CellText("A2");
+    Check(subtitle.Contains("GASFITERÍA, EBANISTERÍA, ELECTRICIDAD") && subtitle.Contains("991346699") &&
+        subtitle.Contains("hytserviciosg@gmail.com - rene_torres35@hotmail.com"), "Excel conserva el encabezado comercial de la plantilla");
+    var rowOfTotal = 19 + rows + groups + 3;
+    var notes = CellText($"A{rowOfTotal + 2}");
+    Check(notes.StartsWith("Consideraciones de prueba.", StringComparison.Ordinal) &&
+        cells.Values.Count(cell => cell.InnerText.Contains("Muy atentamente,", StringComparison.Ordinal)) == (id == 50 ? 1 : 0) &&
+        (id != 50 || notes.Contains("Sin otro particular quedamos a su disposición.\nMuy atentamente,", StringComparison.Ordinal)),
+        "Excel usa las consideraciones guardadas sin despedida fija ni duplicados: " + id);
+    Check(CellText("I5") == $"PPTO-{id}" && CellText("B4") == "Cliente <prueba>" &&
+        CellText($"J{rowOfTotal}") == total && !book.ExternalWorkbookParts.Any() &&
+        !worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.CellFormula>().Any(), "Excel usa datos guardados y ajusta la zona de totales: " + id);
+    if (rows > 0)
+        Check(CellText("A20") == "Tienda Centro" && CellText("E20") == "1148" &&
+            CellText("F20") == "000SAP" && CellText("J18") == (id == 52 ? "PRECIO (USD)" : "PRECIO (PEN)") &&
+            cells["E20"].InlineString is null, "Excel conserva tienda, SAP, posicion numerica y moneda: " + id);
+    var output = Environment.GetEnvironmentVariable("HYT_EXCEL_TEST_OUTPUT");
+    if (!string.IsNullOrWhiteSpace(output))
+        await File.WriteAllBytesAsync(Path.Combine(output, $"Presupuesto-{id}.xlsx"), bytes);
+}
 foreach(var format in new[]{"NUEVO","ANTERIOR"})
 {
     var generated=await maintenanceClient.PostAsync("/Presupuestos/Impresiones/Generar",new FormUrlEncodedContent(new Dictionary<string,string>{["__RequestVerificationToken"]=printToken,["budgetId"]="1",["revisionId"]="1",["version"]=Convert.ToBase64String(new byte[8]),["format"]=format}));
@@ -539,7 +608,7 @@ foreach(var format in new[]{"NUEVO","ANTERIOR"})
     Check(document.StatusCode==HttpStatusCode.OK&&html.StartsWith("<!DOCTYPE html>",StringComparison.OrdinalIgnoreCase)&&html.Contains("data:image/png;base64,")&&html.Contains(format=="NUEVO"?"118.00":"100.00")&&html.Contains("data-report-print")&&html.Contains("data-report-csv")&&!html.Contains("-empty-row\"><")&&document.Headers.GetValues("Content-Security-Policy").Single().Contains("script-src 'self'"),"Reporte conserva logo e importes y ofrece impresión y CSV: "+format);
     Check(html.Contains("Firma autorizada para presupuesto")&&html.Contains(Convert.ToBase64String(signatureBytes)),"Impresión conserva firma embebida desde almacenamiento: "+format);
     Check(html.Contains(GestionServicios.Application.Maintenance.CompanySettings.DefaultSubtitle),"Impresión muestra subtítulo completo desde configuración: "+format);
-    Check(format=="NUEVO"?html.Contains("CENTRO SAP FICO")&&html.Contains("000SAP"):html.Contains("P. PARCIAL")&&html.Contains("COSTO FINAL SIN IGV"),"Columnas del formato "+format);
+    Check(format=="NUEVO"?html.Contains("CENTRO SAP FICO")&&html.Contains("<td>Tienda Centro</td><td>F001</td>")&&html.Contains("<td>1,148</td><td>000SAP</td>")&&!html.Contains("<td>0001-A</td>"):html.Contains("P. PARCIAL")&&html.Contains("COSTO FINAL SIN IGV"),"Columnas del formato "+format);
     if(format=="ANTERIOR")Check(html.Contains("Coordinador/Encargado:")&&html.Contains("Contacto de tienda"),"Formato anterior muestra contacto de tienda bajo Tienda");
     if(format=="ANTERIOR")Check(!html.Contains("class=\"report-status\"")&&!html.Contains("Coordinador / encargado")&&!html.Contains("Generado ")&&!html.Contains("Los precios unitarios"),"Formato anterior omite estado, responsables internos, generación y notas automáticas");
     Check(!(await document.Content.ReadAsStringAsync()).Contains("Cliente <prueba>"),"Reporte codifica datos de cliente: "+format);
@@ -1124,13 +1193,16 @@ Check((await payrollClient.GetStringAsync("/Configuracion/HYT")).Contains(budget
 var budgetNumberHtml = await payrollClient.GetStringAsync(budgetNumberUrl);
 Check(budgetNumberHtml.Contains("data-minimum=\"1\"") && budgetNumberHtml.Contains("budget-number-preview"),
     "El ajuste muestra el mínimo y la vista previa");
-using var missingBudgetNumberReason = await PayrollPost(budgetNumberUrl, new() { ["Next"] = "1843" });
+using var missingBudgetNumberReason = await PayrollPost(budgetNumberUrl, new() { ["AttentionType"] = "EMERGENCIA", ["Next"] = "1843" });
 Check(WebUtility.HtmlDecode(await missingBudgetNumberReason.Content.ReadAsStringAsync()).Contains("Escribe un motivo"),
     "El formulario de correlativo requiere motivo");
-using var savedBudgetNumber = await PayrollPost(budgetNumberUrl, new() { ["Next"] = "1843", ["Reason"] = "Inicio en HYT" });
+using var savedBudgetNumber = await PayrollPost(budgetNumberUrl, new() { ["AttentionType"] = "EMERGENCIA", ["Next"] = "1843", ["Reason"] = "Inicio en HYT" });
 Check(savedBudgetNumber.StatusCode == HttpStatusCode.Redirect &&
     (await payrollClient.GetStringAsync(budgetNumberUrl)).Contains("data-minimum=\"1843\""),
     "El formulario guarda y vuelve a mostrar el siguiente correlativo");
+var invitationSeries = await payrollClient.GetStringAsync(budgetNumberUrl + "?attentionType=INVITACION");
+Check(invitationSeries.Contains("data-prefix=\"PPTO\"") && invitationSeries.Contains("data-minimum=\"1\""),
+    "Configurar PS deja intacto el correlativo PPTO");
 using var currencyMismatch = await PayrollPost(telecreditSettingsUrl, new()
 {
     ["AccountType"] = "C", ["AccountNumber"] = "1911000152155", ["Currency"] = "PEN"

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la numeracion de presupuestos por series PS y PPTO y la posicion de los materiales. Exige posiciones enteras. Valida el RUC sin separadores.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Correlativo global de presupuestos y configuración de arranque.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Homologa unidades con el catálogo SUNAT y actualiza el mantenimiento. Exige tienda y la muestra en el maestro de contactos.
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Usuarios, contraseñas, perfiles de acceso y auditoría.
@@ -366,6 +367,9 @@ BEGIN
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'NumeroIdentificacion' AND LEN(dato.value)>30) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: NumeroIdentificacion.',1;
         DECLARE @NumeroIdentificacion NVARCHAR(30) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.NumeroIdentificacion'))),N'');
         IF @NumeroIdentificacion IS NULL THROW 51205,N'[HYT_VALIDACION] Dato obligatorio: NumeroIdentificacion.',1;
+        IF @TipoEntidad = N'JURIDICA' AND (LEN(@NumeroIdentificacion) <> 11
+            OR @NumeroIdentificacion COLLATE Latin1_General_100_BIN2 LIKE N'%[^0-9]%')
+            THROW 51204, N'[HYT_VALIDACION] El RUC debe tener 11 dígitos sin puntos ni espacios.', 1;
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'RazonSocial' AND LEN(dato.value)>200) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: RazonSocial.',1;
         DECLARE @RazonSocial NVARCHAR(200) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.RazonSocial'))),N'');
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'Nombres' AND LEN(dato.value)>150) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: Nombres.',1;
@@ -1355,6 +1359,46 @@ END;
 GO
 
 
+-- Fuente: Script/083_PosicionEnteraMaterialHYT.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF EXISTS
+(
+    SELECT 1 FROM sys.columns AS columna
+    WHERE columna.object_id = OBJECT_ID(N'dbo.ServicioMaterial')
+      AND columna.name = N'Posicion' AND columna.system_type_id <> TYPE_ID(N'int')
+)
+BEGIN
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF EXISTS
+        (
+            SELECT 1 FROM dbo.ServicioMaterial WITH (TABLOCKX, HOLDLOCK)
+            WHERE NULLIF(TRIM(CONVERT(NVARCHAR(60), Posicion)), N'') IS NOT NULL
+              AND TRY_CONVERT(INT, Posicion) IS NULL
+        )
+            THROW 51204, N'Hay posiciones que no son enteros. Corrige esos valores antes de migrar.', 1;
+
+        UPDATE dbo.ServicioMaterial
+        SET Posicion = NULL
+        WHERE Posicion IS NOT NULL AND TRIM(CONVERT(NVARCHAR(60), Posicion)) = N'';
+
+        ALTER TABLE dbo.ServicioMaterial ALTER COLUMN Posicion INT NULL;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
+        SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
+        RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
+    END CATCH;
+END;
+GO
+
+
 -- Fuente: StoreProcedure/spu_MantServicioMaterial_Guardar.sql
 USE [SistemaWebHYT];
 GO
@@ -1379,6 +1423,16 @@ BEGIN
         IF @@TRANCOUNT <> 0 THROW 51202, N'[HYT_VALIDACION] La operación administra su transacción.', 1;
         IF ISJSON(@Datos)<>1 THROW 51203, N'[HYT_VALIDACION] Datos no válidos.', 1;
         DECLARE @CodigoInterno NVARCHAR(60);
+        DECLARE @PosicionTexto NVARCHAR(4000) = NULLIF(TRIM(JSON_VALUE(@Datos,N'$.Posicion')),N'');
+        DECLARE @Posicion INT = TRY_CONVERT(INT,@PosicionTexto);
+        IF EXISTS
+        (
+            SELECT 1 FROM OPENJSON(@Datos) AS dato
+            WHERE dato.[key] = N'Posicion' AND dato.[type] <> 0
+              AND NULLIF(TRIM(dato.value), N'') IS NOT NULL
+              AND (@Posicion IS NULL OR @PosicionTexto NOT LIKE N'%[0-9]%')
+        )
+            THROW 51204, N'[HYT_VALIDACION] La posicion debe ser un numero entero de 32 bits.', 1;
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'CodigoMaterialSAP' AND LEN(dato.value)>60) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: CodigoMaterialSAP.',1;
         DECLARE @CodigoMaterialSAP NVARCHAR(60) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.CodigoMaterialSAP'))),N'');
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'Descripcion' AND LEN(dato.value)>1500) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: Descripcion.',1;
@@ -1400,7 +1454,7 @@ BEGIN
         DECLARE @Anterior NVARCHAR(MAX), @Posterior NVARCHAR(MAX), @EstadoAnterior NVARCHAR(40), @EstadoNuevo NVARCHAR(40);
         IF @Id IS NOT NULL
         BEGIN
-            SELECT @Anterior=(SELECT anterior.CodigoInterno, anterior.CodigoMaterialSAP, anterior.Descripcion, anterior.UnidadMedidaId, anterior.EspecialidadId, anterior.CodigoDetraccion, anterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=anterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
+            SELECT @Anterior=(SELECT anterior.CodigoInterno, anterior.Posicion, anterior.CodigoMaterialSAP, anterior.Descripcion, anterior.UnidadMedidaId, anterior.EspecialidadId, anterior.CodigoDetraccion, anterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=anterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.ServicioMaterial AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.MaterialId=@Id AND anterior.VersionFila=@VersionOriginal;
             IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
@@ -1435,19 +1489,19 @@ BEGIN
         END;
         IF @Id IS NULL
         BEGIN
-            INSERT INTO dbo.ServicioMaterial (CodigoInterno, CodigoMaterialSAP, Descripcion, UnidadMedidaId, EspecialidadId, CodigoDetraccion, Activo, UsuarioRegistro)
-            VALUES (@CodigoInterno, @CodigoMaterialSAP, @Descripcion, @UnidadMedidaId, @EspecialidadId, @CodigoDetraccion, @Activo, @UsuarioId);
+            INSERT INTO dbo.ServicioMaterial (CodigoInterno, Posicion, CodigoMaterialSAP, Descripcion, UnidadMedidaId, EspecialidadId, CodigoDetraccion, Activo, UsuarioRegistro)
+            VALUES (@CodigoInterno, @Posicion, @CodigoMaterialSAP, @Descripcion, @UnidadMedidaId, @EspecialidadId, @CodigoDetraccion, @Activo, @UsuarioId);
             SET @Id=CONVERT(BIGINT,SCOPE_IDENTITY());
         END
         ELSE
         BEGIN
-            UPDATE dbo.ServicioMaterial SET CodigoInterno=@CodigoInterno, CodigoMaterialSAP=@CodigoMaterialSAP, Descripcion=@Descripcion, UnidadMedidaId=@UnidadMedidaId, EspecialidadId=@EspecialidadId, CodigoDetraccion=@CodigoDetraccion, Activo=@Activo,
+            UPDATE dbo.ServicioMaterial SET CodigoInterno=@CodigoInterno, Posicion=CASE WHEN EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS campo WHERE campo.[key]=N'Posicion') THEN @Posicion ELSE Posicion END, CodigoMaterialSAP=@CodigoMaterialSAP, Descripcion=@Descripcion, UnidadMedidaId=@UnidadMedidaId, EspecialidadId=@EspecialidadId, CodigoDetraccion=@CodigoDetraccion, Activo=@Activo,
                 FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE MaterialId=@Id;
         END;
         DELETE FROM dbo.MaterialZona WHERE MaterialId=@Id;
         INSERT INTO dbo.MaterialZona (MaterialId,ZonaId)
         SELECT @Id,CONVERT(INT,seleccion.value) FROM OPENJSON(@Datos,N'$.ZonaIds') AS seleccion GROUP BY CONVERT(INT,seleccion.value);
-        SELECT @Posterior=(SELECT posterior.CodigoInterno, posterior.CodigoMaterialSAP, posterior.Descripcion, posterior.UnidadMedidaId, posterior.EspecialidadId, posterior.CodigoDetraccion, posterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=posterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
+        SELECT @Posterior=(SELECT posterior.CodigoInterno, posterior.Posicion, posterior.CodigoMaterialSAP, posterior.Descripcion, posterior.UnidadMedidaId, posterior.EspecialidadId, posterior.CodigoDetraccion, posterior.Activo, JSON_QUERY((SELECT z.ZonaId AS Id FROM dbo.MaterialZona AS z WHERE z.MaterialId=posterior.MaterialId FOR JSON PATH)) AS Zonas FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
         FROM dbo.ServicioMaterial AS posterior WHERE posterior.MaterialId=@Id;
         SET @EstadoAnterior=JSON_VALUE(@Anterior,N'$.Activo');
         SET @EstadoNuevo=JSON_VALUE(@Posterior,N'$.Activo');
@@ -2096,9 +2150,37 @@ BEGIN
         UNION ALL
         SELECT TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34))
         FROM dbo.Presupuesto AS p
+        WHERE p.NumeroPresupuesto NOT LIKE N'%[^0-9]%'
     ) AS historial;
 END;
 COMMIT TRANSACTION;
+GO
+
+
+-- Fuente: Tablas/PresupuestoCorrelativoSerie.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF OBJECT_ID(N'dbo.PresupuestoCorrelativoSerie', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PresupuestoCorrelativoSerie
+    (
+        TipoAtencion NVARCHAR(20) NOT NULL CONSTRAINT PK_PresupuestoCorrelativoSerie PRIMARY KEY
+            CONSTRAINT CK_PresupuestoCorrelativoSerie_Tipo CHECK (TipoAtencion IN (N'EMERGENCIA', N'INVITACION')),
+        Ultimo BIGINT NOT NULL CONSTRAINT CK_PresupuestoCorrelativoSerie_Ultimo CHECK (Ultimo >= 0)
+    );
+END;
+
+INSERT INTO dbo.PresupuestoCorrelativoSerie (TipoAtencion, Ultimo)
+SELECT series.TipoAtencion, 0
+FROM (VALUES (N'EMERGENCIA'), (N'INVITACION')) AS series(TipoAtencion)
+WHERE NOT EXISTS
+(
+    SELECT 1 FROM dbo.PresupuestoCorrelativoSerie AS contador WITH (UPDLOCK, HOLDLOCK)
+    WHERE contador.TipoAtencion = series.TipoAtencion
+);
 GO
 
 
@@ -2106,7 +2188,8 @@ GO
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_PresupuestoCorrelativoGlobal_Obtener
-    @UsuarioId NVARCHAR(128)
+    @UsuarioId NVARCHAR(128),
+    @TipoAtencion NVARCHAR(20)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -2119,13 +2202,13 @@ BEGIN
             WHERE usuario.Id = @UsuarioId AND usuario.Activo = 1 AND permiso.CodigoPermiso = N'CONFIGURACION.CONSULTAR'
         )
             THROW 51300, N'[HYT_PERMISO] No tiene permiso para consultar el correlativo.', 1;
-        DECLARE @Ultimo BIGINT, @MayorRegistrado BIGINT;
-        SELECT @Ultimo = contador.Ultimo FROM dbo.PresupuestoCorrelativoGlobal AS contador WHERE contador.Id = 1;
+        IF @TipoAtencion IS NULL OR @TipoAtencion NOT IN (N'EMERGENCIA', N'INVITACION')
+            THROW 51305, N'[HYT_VALIDACION] Selecciona una serie de presupuesto válida.', 1;
+        DECLARE @Ultimo BIGINT;
+        SELECT @Ultimo = contador.Ultimo FROM dbo.PresupuestoCorrelativoSerie AS contador WHERE contador.TipoAtencion = @TipoAtencion;
         IF @Ultimo IS NULL
-            THROW 51305, N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.', 1;
-        SELECT @MayorRegistrado = MAX(TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34)))
-        FROM dbo.Presupuesto AS p;
-        SELECT CASE WHEN @MayorRegistrado > @Ultimo THEN @MayorRegistrado ELSE @Ultimo END AS Ultimo;
+            THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo no está inicializado.', 1;
+        SELECT @Ultimo AS Ultimo;
     END TRY
     BEGIN CATCH
         DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
@@ -2143,6 +2226,7 @@ USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_PresupuestoCorrelativoGlobal_Guardar
     @UsuarioId NVARCHAR(128),
+    @TipoAtencion NVARCHAR(20),
     @CorrelacionId UNIQUEIDENTIFIER,
     @Siguiente BIGINT,
     @Motivo NVARCHAR(MAX)
@@ -2174,23 +2258,23 @@ BEGIN
 
         BEGIN TRANSACTION;
         SET @TransaccionPropia = 1;
-        DECLARE @Ultimo BIGINT, @MayorRegistrado BIGINT;
+        IF @TipoAtencion IS NULL OR @TipoAtencion NOT IN (N'EMERGENCIA', N'INVITACION')
+            THROW 51305, N'[HYT_VALIDACION] Selecciona una serie de presupuesto válida.', 1;
+        DECLARE @Ultimo BIGINT;
         SELECT @Ultimo = contador.Ultimo
-        FROM dbo.PresupuestoCorrelativoGlobal AS contador WITH (UPDLOCK, HOLDLOCK)
-        WHERE contador.Id = 1;
+        FROM dbo.PresupuestoCorrelativoSerie AS contador WITH (UPDLOCK, HOLDLOCK)
+        WHERE contador.TipoAtencion = @TipoAtencion;
         IF @Ultimo IS NULL
-            THROW 51305, N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.', 1;
-        SELECT @MayorRegistrado = MAX(TRY_CONVERT(BIGINT, SUBSTRING(p.NumeroPresupuesto, 7, 34)))
-        FROM dbo.Presupuesto AS p;
-        IF @Siguiente <= @Ultimo OR @Siguiente <= @MayorRegistrado
-            THROW 51305, N'[HYT_VALIDACION] El siguiente correlativo debe superar el contador global y todos los correlativos registrados. Revisa el mínimo actualizado.', 1;
+            THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo no está inicializado.', 1;
+        IF @Siguiente <= @Ultimo
+            THROW 51305, N'[HYT_VALIDACION] El siguiente correlativo debe superar el último valor de la serie. Revisa el mínimo actualizado.', 1;
 
         IF @Siguiente - 1 > @Ultimo
         BEGIN
-            UPDATE dbo.PresupuestoCorrelativoGlobal SET Ultimo = @Siguiente - 1 WHERE Id = 1;
+            UPDATE dbo.PresupuestoCorrelativoSerie SET Ultimo = @Siguiente - 1 WHERE TipoAtencion = @TipoAtencion;
             DECLARE @Cambios NVARCHAR(MAX) =
             (
-                SELECT @Ultimo + 1 AS SiguienteCorrelativoAnterior, @Siguiente AS SiguienteCorrelativoNuevo
+                SELECT @TipoAtencion AS TipoAtencion, @Ultimo + 1 AS SiguienteCorrelativoAnterior, @Siguiente AS SiguienteCorrelativoNuevo
                 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
             );
             EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'ConfiguracionHYT', N'1',
@@ -2267,13 +2351,15 @@ BEGIN
         SET @Propia=1;
         DECLARE @Anterior NVARCHAR(MAX),@AnteriorRevision NVARCHAR(MAX),@AnteriorPartidas NVARCHAR(MAX),@Estado NVARCHAR(20),
             @MonedaAnterior NVARCHAR(3),@ClienteAnterior BIGINT,@TiendaAnterior BIGINT,@TipoAnterior NVARCHAR(20),@NumeroRevision INT,
-            @RevisionOrigen BIGINT=@RevisionId,@Registro NVARCHAR(100),@Accion NVARCHAR(60),@EsNuevo BIT=CASE WHEN @PresupuestoId IS NULL THEN 1 ELSE 0 END;
+            @NumeroAnterior NVARCHAR(40),@RevisionOrigen BIGINT=@RevisionId,@Registro NVARCHAR(100),@Accion NVARCHAR(60),@EsNuevo BIT=CASE WHEN @PresupuestoId IS NULL THEN 1 ELSE 0 END;
         IF @EsNuevo=0
         BEGIN
             SELECT @Anterior=(SELECT p.ClienteId,p.TiendaId,p.TipoAtencion,p.Descripcion,p.FechaSolicitud FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES),
-                @ClienteAnterior=p.ClienteId,@TiendaAnterior=p.TiendaId,@TipoAnterior=p.TipoAtencion
+                @ClienteAnterior=p.ClienteId,@TiendaAnterior=p.TiendaId,@TipoAnterior=p.TipoAtencion,@NumeroAnterior=p.NumeroPresupuesto
             FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.VersionFila=@VersionPresupuesto;
             IF @Anterior IS NULL THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a consultarlo.',1;
+            IF @TipoAnterior <> @Tipo AND (@NumeroAnterior LIKE N'PS %' OR @NumeroAnterior LIKE N'PPTO %')
+                THROW 51305, N'[HYT_VALIDACION] El tipo no puede cambiar después de asignar un número de serie.', 1;
             SELECT @Estado=r.Estado,@MonedaAnterior=r.CodigoMoneda,
                 @AnteriorRevision=(SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.NumeroCotizacionCliente,r.ClienteNombre,r.ClienteDocumento,r.ClienteDireccion,r.TiendaNombre,r.TiendaDireccion,
                     r.FechaEjecucion,r.Trimestre,r.VigenciaTexto,r.CodigoSAPProveedor,r.ContratoMarco,r.Especialidad,r.Coordinador,r.Encargado,r.Consideraciones,r.Firmante,r.CargoFirmante,
@@ -2347,7 +2433,7 @@ BEGIN
         FROM #Lineas AS linea INNER JOIN dbo.PresupuestoPartida AS original ON original.PartidaId=linea.PartidaAnterior AND original.RevisionId=@RevisionOrigen
         WHERE linea.OrigenPrecio=N'TARIFARIO' AND original.OrigenPrecio=N'TARIFARIO' AND linea.PartidaTarifarioId=original.PartidaTarifarioId AND original.CodigoMonedaOrigen=@Moneda AND @ClienteAnterior=@ClienteId;
         UPDATE linea SET MaterialId=material.MaterialId,PrecioOrigen=CASE WHEN @Moneda=N'USD' THEN tarifa.PrecioUSD ELSE tarifa.PrecioPEN END,CodigoMonedaOrigen=@Moneda,CodigoTipoIGVOrigen=tarifa.CodigoTipoIGV,
-            Descripcion=COALESCE(linea.Descripcion,material.Descripcion),Unidad=COALESCE(linea.Unidad,unidad.Codigo),Posicion=COALESCE(linea.Posicion,tarifa.Posicion,material.Posicion),
+            Descripcion=COALESCE(linea.Descripcion,material.Descripcion),Unidad=COALESCE(linea.Unidad,unidad.Codigo),
             CodigoInterno=COALESCE(linea.CodigoInterno,material.CodigoInterno),CodigoMaterialSAP=COALESCE(linea.CodigoMaterialSAP,tarifa.CodigoMaterialSAP,material.CodigoMaterialSAP),
             TipoServicio=COALESCE(linea.TipoServicio,servicio.Descripcion),NumeroNecesidad=COALESCE(linea.NumeroNecesidad,tarifa.NumeroNecesidad),
             ZonasTexto=COALESCE(linea.ZonasTexto,(SELECT STRING_AGG(CONVERT(NVARCHAR(MAX),zona.Descripcion),N', ') FROM dbo.TarifarioPartidaZona AS vinculo INNER JOIN dbo.Zona AS zona ON zona.Id=vinculo.ZonaId WHERE vinculo.PartidaId=tarifa.PartidaId)),Conservar=1
@@ -2365,9 +2451,19 @@ BEGIN
             THROW 51317,N'[HYT_VALIDACION] Completa descripción, unidad, moneda, tratamiento IGV y motivo de precio manual.',1;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio=N'MANUAL' AND linea.MaterialId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.ServicioMaterial AS material WHERE material.MaterialId=linea.MaterialId))
             THROW 51317,N'[HYT_VALIDACION] El material indicado no existe.',1;
-        UPDATE linea SET CentroSAPFICO=tienda.CentroSAPFICO,Posicion=COALESCE(material.CodigoInterno,linea.CodigoInterno),CodigoInterno=COALESCE(material.CodigoInterno,linea.CodigoInterno)
-        FROM #Lineas AS linea CROSS JOIN dbo.Tienda AS tienda
-        LEFT JOIN dbo.ServicioMaterial AS material ON material.MaterialId=linea.MaterialId WHERE tienda.TiendaId=@TiendaId;
+        UPDATE linea
+        SET CentroSAPFICO = tienda.CentroSAPFICO,
+            Posicion = CASE WHEN material.MaterialId IS NULL THEN linea.Posicion
+                            WHEN original.MaterialId = linea.MaterialId
+                                AND NULLIF(original.Posicion, original.CodigoInterno) IS NOT NULL THEN original.Posicion
+                            ELSE CONVERT(NVARCHAR(60), material.Posicion) END,
+            CodigoInterno = COALESCE(material.CodigoInterno, linea.CodigoInterno)
+        FROM #Lineas AS linea
+        CROSS JOIN dbo.Tienda AS tienda
+        LEFT JOIN dbo.ServicioMaterial AS material ON material.MaterialId = linea.MaterialId
+        LEFT JOIN dbo.PresupuestoPartida AS original ON original.PartidaId = linea.PartidaAnterior
+            AND original.RevisionId = @RevisionOrigen
+        WHERE tienda.TiendaId = @TiendaId;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio=N'MANUAL' AND linea.PartidaTarifarioId IS NOT NULL AND NOT EXISTS
             (SELECT 1 FROM dbo.TarifarioPartida AS referencia INNER JOIN dbo.TarifarioVersion AS version ON version.VersionId=referencia.VersionId
              INNER JOIN dbo.Tarifario AS cabecera ON cabecera.TarifarioId=version.TarifarioId
@@ -2415,13 +2511,17 @@ BEGIN
         BEGIN
             DECLARE @NumeroInterno NVARCHAR(40);
             EXEC dbo.spu_ObtenerNumeroInterno @TipoRegistro=N'PRESUPUESTO',@NumeroInterno=@NumeroInterno OUTPUT;
-            DECLARE @RegistroUtc DATETIME2(3)=SYSUTCDATETIME(),@Periodo CHAR(6),@Secuencia BIGINT,@NumeroPresupuesto NVARCHAR(40);
-            SET @Periodo=CONVERT(CHAR(6),CONVERT(DATETIME2,@RegistroUtc AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time'),112);
-            UPDATE dbo.PresupuestoCorrelativoGlobal
+            DECLARE @RegistroUtc DATETIME2(3) = SYSUTCDATETIME(),
+                @Secuencia BIGINT, @NumeroPresupuesto NVARCHAR(40);
+            UPDATE dbo.PresupuestoCorrelativoSerie
             SET @Secuencia = Ultimo = Ultimo + 1
-            WHERE Id = 1;
-            IF @@ROWCOUNT = 0 THROW 51305,N'[HYT_VALIDACION] El correlativo global de presupuestos no está inicializado.',1;
-            SET @NumeroPresupuesto=CONCAT(@Periodo,CASE WHEN @Secuencia<1000000 THEN RIGHT(CONCAT(N'000000',@Secuencia),6) ELSE CONVERT(NVARCHAR(20),@Secuencia) END);
+            WHERE TipoAtencion = @Tipo AND Ultimo < 9223372036854775807;
+            IF @@ROWCOUNT = 0
+                THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo se agotó o no está inicializado.', 1;
+            DECLARE @Prefijo NVARCHAR(4) = CASE WHEN @Tipo = N'EMERGENCIA' THEN N'PS' ELSE N'PPTO' END;
+            SET @NumeroPresupuesto = CONCAT(@Prefijo, N' ',
+                CASE WHEN @Secuencia < 1000000 THEN RIGHT(CONCAT(N'000000', @Secuencia), 6)
+                     ELSE CONVERT(NVARCHAR(20), @Secuencia) END);
             INSERT INTO dbo.Presupuesto (NumeroInterno,NumeroPresupuesto,FechaRegistro,ClienteId,TiendaId,TipoAtencion,Descripcion,FechaSolicitud,UsuarioRegistro)
             VALUES (@NumeroInterno,@NumeroPresupuesto,@RegistroUtc,@ClienteId,@TiendaId,@Tipo,@Descripcion,@FechaSolicitud,@UsuarioId);
             SET @PresupuestoId=CONVERT(BIGINT,SCOPE_IDENTITY());

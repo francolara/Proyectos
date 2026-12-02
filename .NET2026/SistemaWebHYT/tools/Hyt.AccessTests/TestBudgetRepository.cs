@@ -37,12 +37,13 @@ sealed class TestBudgetRepository : IBudgetRepository
         revision["TiendaCodigo"]="T001";revision["SimboloMoneda"]="S/";revision["EmpresaSnapshotJson"]=JsonSerializer.Serialize(new {Ruc="00000000000",RazonSocial="HYT PRUEBA",Direccion="Dirección de prueba",Telefono="",Correo="",NombreFirmante="Firmante",CargoFirmante="Comercial"});
         revision["Consideraciones"]="Consideraciones de prueba.\nIncluye los trabajos descritos.";
         revision["NumeroCotizacionCliente"]="COT-0001A";revision["ClienteDireccion"]="Dirección del cliente";revision["Trimestre"]="IV TRIMESTRE";revision["ZonaTexto"]="Sur / Centro";revision["VigenciaTexto"]="Precios válidos 2026";revision["CodigoSAPProveedor"]="00003000009822";revision["ContratoMarco"]="8000017240";revision["Especialidad"]="INST. SANITARIAS";revision["FechaEjecucion"]="2026-11-10";revision["Coordinador"]="Coordinador";revision["Encargado"]="Encargado";
-        var line=new Dictionary<string,object?> { ["PartidaId"]=1,["MaterialId"]=1,["PartidaTarifarioId"]=1,["OrigenPrecio"]="TARIFARIO",["Grupo"]=null,["Posicion"]="001-A",["CodigoInterno"]="0001-A",["CodigoMaterialSAP"]="000SAP",["CentroSAPFICO"]="F001",["NumeroNecesidad"]=null,["TipoServicio"]=null,["Descripcion"]="Servicio",["Unidad"]="UND",["Cantidad"]=1m,["PrecioOrigen"]=100m,["CodigoMonedaOrigen"]="PEN",["CodigoTipoIGVOrigen"]="SIN_IGV",["PrecioUnitario"]=100m,["BaseImponible"]=100m,["Impuesto"]=18m,["Total"]=118m,["ZonasTexto"]="Sur, Centro",["MotivoPrecioManual"]=null };
+        var line=new Dictionary<string,object?> { ["PartidaId"]=1,["MaterialId"]=1,["PartidaTarifarioId"]=1,["OrigenPrecio"]="TARIFARIO",["Grupo"]=null,["Posicion"]="1148",["CodigoInterno"]="0001-A",["CodigoMaterialSAP"]="000SAP",["CentroSAPFICO"]="F001",["NumeroNecesidad"]=null,["TipoServicio"]=null,["Descripcion"]="Servicio",["Unidad"]="UND",["Cantidad"]=1m,["PrecioOrigen"]=100m,["CodigoMonedaOrigen"]="PEN",["CodigoTipoIGVOrigen"]="SIN_IGV",["PrecioUnitario"]=100m,["BaseImponible"]=100m,["Impuesto"]=18m,["Total"]=118m,["ZonasTexto"]="Sur, Centro",["MotivoPrecioManual"]=null };
         line["NumeroLinea"]=1;
         var lines=new[]{line};
         if(id==50)
         {
             lines=Enumerable.Range(1,40).Select(index=>new Dictionary<string,object?>(line){["PartidaId"]=index,["NumeroLinea"]=index,["Grupo"]="Grupo "+((index-1)/10+1),["Descripcion"]="Servicio "+index+". "+string.Concat(Enumerable.Repeat("Descripción extensa de trabajos y materiales; incluye códigos y observaciones técnicas. ",3))}).ToArray();
+            revision["Consideraciones"]="Consideraciones de prueba.\n\nSin otro particular quedamos a su disposición.\nMuy atentamente,";
             revision["Subtotal"]=4000m;revision["Impuesto"]=720m;revision["Total"]=4720m;
         }
         if(id==51){lines=[];revision["Subtotal"]=null;revision["Impuesto"]=null;revision["Total"]=null;}

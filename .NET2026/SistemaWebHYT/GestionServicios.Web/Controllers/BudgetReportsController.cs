@@ -13,7 +13,7 @@ namespace GestionServicios.Web.Controllers;
 [Authorize(Policy="perm:PRESUPUESTOS.CONSULTAR")]
 [Authorize(Policy="perm:REPORTES.CONSULTAR")]
 [Route("Presupuestos/Impresiones")]
-public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPrintRepository prints,BudgetPrintRenderer renderer):Controller
+public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPrintRepository prints,BudgetPrintRenderer renderer,BudgetExcelExporter excel):Controller
 {
     private string Actor=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     [HttpPost("Generar"), Authorize(Policy = "perm:PRESUPUESTOS.IMPRIMIR")]
@@ -32,6 +32,41 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         }
         catch(MaintenanceException error){TempData["Notice"]=error.Message;return RedirectToAction("Details","Budget",new {id=budgetId,revisionId});}
     }
+    [HttpPost("Excel"), Authorize(Policy = "perm:PRESUPUESTOS.DESCARGAR")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ExportExcel(long budgetId, long revisionId, string? version, CancellationToken ct)
+    {
+        if (budgetId <= 0 || revisionId <= 0) return BadRequest();
+        var expected = new byte[8];
+        if (!Convert.TryFromBase64String(version ?? "", expected, out var written) || written != expected.Length)
+            return BadRequest("Vuelve a abrir la revisión.");
+        var record = await budgets.GetAsync(Actor, budgetId, revisionId, 1, ct);
+        if (record is null) return NotFound();
+        if (!Convert.FromBase64String(BudgetRecord.Text(record.Revision, "VersionFila")).AsSpan().SequenceEqual(expected))
+            return Conflict("La revisión cambió. Vuelve a consultarla.");
+        try
+        {
+            return File(await excel.ExportAsync(record, ct),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ExcelFileName(record));
+        }
+        catch (MaintenanceException error)
+        {
+            TempData["Notice"] = error.Message;
+            return RedirectToAction("Details", "Budget", new { id = budgetId, revisionId });
+        }
+    }
+
+    private static string ExcelFileName(BudgetRecord record)
+    {
+        // Windows also opens downloads generated on Linux.
+        const string invalid = @"<>:""/\|?*";
+        var title = BudgetPrintModel.Title(record);
+        var safe = string.Concat(title.Select(character =>
+            char.IsControl(character) || invalid.Contains(character) ? '_' : character));
+        return $"{safe.Trim().TrimEnd('.')}.xlsx";
+    }
+
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Document(long id,bool download=false,CancellationToken ct=default)
     {

@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 02/12/2026 | Carga la posicion al seleccionar un material y muestra separadores de miles.
 // Firma: FRANCO LARA - 10/11/2026 | Precarga la tarifa del material y el código SAP del cliente.
 // Firma: FRANCO LARA - 06/11/2026 | Tarifa del material disponible sin cliente; iconos compactos con ayudas accesibles. Selección del nombre del tipo de servicio y títulos SAP; sin aviso al completar cantidades ni confirmación de moneda.
 // Firma: FRANCO LARA - 03/11/2026 | Presupuestos MVC: ayudas, partidas, previsualización y revalorización explícita.
@@ -20,6 +21,13 @@ if(form){
     const header=name=>form.querySelector(`[name="Draft.Revision[${name}]"]`);
     const field=(row,name)=>row.querySelector(`[name$=".${name}"]`);
     const number=value=>value===null||value===undefined?'Pendiente':new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+    const positionFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+    function showPosition(row) {
+        const raw = field(row, 'Posicion').value;
+        const display = row.querySelector('[data-line-position]');
+        display.value = /^[+-]?\d+$/.test(raw) ? positionFormat.format(Number(raw)) : raw;
+        display.title = display.value;
+    }
     function renumber(){
         body.querySelectorAll('[data-budget-line]').forEach((row,index)=>{
             row.querySelector('[data-line-number]').textContent=String(index+1);
@@ -39,6 +47,7 @@ if(form){
         for(const [name,value]of Object.entries({OrigenPrecio:'MANUAL',PartidaTarifarioId:item.tariffLineId,MaterialId:item.materialId,CodigoInterno:item.internalCode,Posicion:item.position,CodigoMaterialSAP:item.sapCode,Descripcion:item.description,Unidad:item.unit,PrecioManual:netPrice(item),CodigoMonedaOrigen:item.currency,CodigoTipoIGVOrigen:'SIN_IGV',ZonasTexto:item.zones,MotivoPrecioManual:'Precio neto del detalle del presupuesto'}))field(row,name).value=value??'';
         if(!field(row,'TipoServicio').value)field(row,'TipoServicio').value=item.serviceType??'';field(row,'TipoServicio').title=field(row,'TipoServicio').value;
         if(!field(row,'NumeroNecesidad').value)field(row,'NumeroNecesidad').value=item.needNumber??'';
+        showPosition(row);
         field(row,'CodigoMaterialSAP').title=field(row,'CodigoMaterialSAP').value;row.querySelector('[data-line-material-code]').textContent=item.internalCode;
         sync(row);prices.set(row,new Map([[item.currency,field(row,'PrecioManual').value]]));
     }
@@ -53,6 +62,7 @@ if(form){
         const selected=String(item.id);
         const currency=header('CodigoMoneda').value;
         for(const [name,value] of Object.entries({MaterialId:selected,PartidaTarifarioId:'',PrecioManual:'',Unidad:'',CodigoInterno:item.code,Descripcion:item.description,CodigoMaterialSAP:'',Posicion:'',ZonasTexto:''}))field(row,name).value=value;
+        showPosition(row);
         row.querySelector('[data-line-material-code]').textContent=item.code;
         const selection=new Map();
         prices.set(row,selection);
@@ -62,6 +72,8 @@ if(form){
             const data=await response.json();
             if(prices.get(row)!==selection||!row.isConnected)return;
             field(row,'Unidad').value=data.fields.UnidadCodigo??'';
+            field(row,'Posicion').value=data.fields.Posicion??'';
+            showPosition(row);
             field(row,'CodigoMaterialSAP').value=data.fields.CodigoMaterialSAP??'';
             field(row,'CodigoMaterialSAP').title=field(row,'CodigoMaterialSAP').value;
         }catch{

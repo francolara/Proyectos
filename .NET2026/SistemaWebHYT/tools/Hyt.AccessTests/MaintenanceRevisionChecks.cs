@@ -38,7 +38,7 @@ static class MaintenanceRevisionChecks
             check(relatedList.Contains("/modulo/"+relatedEntity)&&relatedList.Contains("Código de cliente")&&relatedList.Contains("CLI-000099")&&relatedList.Contains("Cliente de prueba"),"Menú y listado muestran cliente en "+relatedEntity);
         }
         html=await client.GetStringAsync("/Maestros/materiales/Nuevo");
-        check(!html.Contains("Fields[Posicion]")&&html.Contains("internal-record-code")&&!html.Contains("Fields[CodigoInterno]")&&!Input(html,"Fields[CodigoMaterialSAP]").Contains("readonly"),"Material retira posición y distingue código interno de SAP editable");
+        check(Input(html,"Fields[Posicion]").Length>0&&!Input(html,"Fields[Posicion]").Contains("readonly")&&html.Contains("internal-record-code")&&!html.Contains("Fields[CodigoInterno]")&&!Input(html,"Fields[CodigoMaterialSAP]").Contains("readonly"),"Material permite editar posición y SAP y conserva el código interno automático");
         check(html.Contains("/modulo/especialidades")&&html.Contains("/modulo/tipos-servicio"),"Especialidades y tipos de servicio figuran en el menú principal");
         html=await client.GetStringAsync("/Maestros/materiales");check(!html.Contains("href=\"/Maestros/especialidades\"")&&!html.Contains("href=\"/Maestros/tipos-servicio\""),"Materiales ya no contiene enlaces de mantenimiento anidados");
         html=await client.GetStringAsync("/Maestros/unidades/Nuevo");

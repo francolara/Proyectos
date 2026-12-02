@@ -70,6 +70,7 @@ public static class MaintenanceDefinitions
         ], null, false),
         new("materiales", "Materiales y servicios", "ServicioMaterial", "MATERIALES", [
             new("CodigoInterno", "Código interno", "AutoCode", false, 60, null, null, null),
+            new("Posicion", "Posición", "Integer", false, 14, null, null, null),
             new("CodigoMaterialSAP", "Código de material SAP", "Text", false, 60, null, null, null),
             new("Descripcion", "Descripción", "LongText", true, 1500, null, null, null),
             new("UnidadMedidaId", "Unidad de medida", "Reference", true, 0, "unidades", null, null),

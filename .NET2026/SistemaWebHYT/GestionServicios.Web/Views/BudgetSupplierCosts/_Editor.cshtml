@@ -1,5 +1,6 @@
 @model GestionServicios.Web.Controllers.SupplierCostEditor
 @* Firma: FRANCO LARA - 09/11/2026 | Registro de costo con ayuda de proveedores y referencias de OC y guía. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @{ var input = Model.Input; }
 <section data-supplier-editor aria-label="Registrar un costo" data-document-title="Registrar costo de proveedor">
     <dl class="hyt-payroll-summary">
@@ -37,7 +38,7 @@
             </div>
             <div class="hyt-field">
                 <label for="budgetsuppliercosts-amount-1">Importe</label>
-                <input id="budgetsuppliercosts-amount-1" name="Amount" inputmode="decimal" value="@(input.Amount == 0 ? "" : input.Amount.ToString("0.00"))" required />
+                <input data-hyt-money id="budgetsuppliercosts-amount-1" name="Amount" inputmode="decimal" value="@(input.Amount == 0 ? "" : input.Amount.ToString("0.00"))" required />
             </div>
             <div class="hyt-field">
                 <label for="budgetsuppliercosts-currency-1">Moneda</label>

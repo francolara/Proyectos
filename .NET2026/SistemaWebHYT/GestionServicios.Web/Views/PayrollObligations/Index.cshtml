@@ -1,5 +1,6 @@
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Registro de AFP, ONP con catálogo previsional. Aplica el estándar HYT de grillas, filtros y formularios. Ayudas de catálogo en pop-up. Alinea importes y cantidades en la grilla. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Listado independiente con acceso a ficha y tasas previsionales. Muestra la programación y confirma pagos desde la fila. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Alinea y uniforma las acciones de edición y confirmación de pago por fila y agrega la impresión del mes consultado. *@
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación mensual con correlativo, aportes editables por trabajador, total por entidad y confirmación desde el encabezado. Unifica el orden de la confirmación de pago. *@
@@ -241,7 +242,7 @@
                                     @if (editable)
                                     {
                                         <input type="hidden" form="pension-plan-form" name="@(prefix + ".Documento")" value="@worker.Documento" />
-                                        <input form="pension-plan-form" name="@(prefix + ".Aporte")" inputmode="decimal"
+                                        <input data-hyt-money form="pension-plan-form" name="@(prefix + ".Aporte")" inputmode="decimal"
                                                aria-label="Aporte estimado de @worker.Nombre" value="@worker.Estimado.ToString("0.00")"
                                                data-plan-base data-pension-contribution="@index" />
                                     }

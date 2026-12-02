@@ -2,12 +2,12 @@ using System.Text.Json;
 using GestionServicios.Application.Maintenance;
 sealed class TestCompanyRepository:ICompanySettingsRepository
 {
-    private long lastBudgetNumber;
-    public Task<long> GetLastBudgetNumberAsync(string actor, CancellationToken ct) => Task.FromResult(lastBudgetNumber);
-    public Task SaveNextBudgetNumberAsync(string actor, long next, string reason, CancellationToken ct)
+    private readonly Dictionary<string, long> lastBudgetNumbers = new();
+    public Task<long> GetLastBudgetNumberAsync(string actor, string attentionType, CancellationToken ct) => Task.FromResult(lastBudgetNumbers.GetValueOrDefault(attentionType));
+    public Task SaveNextBudgetNumberAsync(string actor, string attentionType, long next, string reason, CancellationToken ct)
     {
-        if (next <= lastBudgetNumber) throw new MaintenanceException("El siguiente correlativo debe superar el contador global.");
-        lastBudgetNumber = next - 1;
+        if (next <= lastBudgetNumbers.GetValueOrDefault(attentionType)) throw new MaintenanceException("El siguiente correlativo debe superar el contador de la serie.");
+        lastBudgetNumbers[attentionType] = next - 1;
         return Task.CompletedTask;
     }
 

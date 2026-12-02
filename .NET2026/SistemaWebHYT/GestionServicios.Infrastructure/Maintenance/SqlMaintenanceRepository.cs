@@ -80,7 +80,9 @@ public sealed class SqlMaintenanceRepository(SqlConnectionFactory connections) :
                     entity.Key=="materiales" && reader.FieldCount>9 ? reader.GetBoolean(9) : null,
                     entity.Key=="materiales" && reader.FieldCount>10 ? Text(reader, 10) : null,
                     entity.Key == "materiales" && reader.FieldCount > 11 && !reader.IsDBNull(11) ? reader.GetDecimal(11) : null,
-                    entity.Key == "materiales" && reader.FieldCount > 12 && !reader.IsDBNull(12) ? reader.GetDecimal(12) : null));
+                    entity.Key == "materiales" && reader.FieldCount > 12 && !reader.IsDBNull(12) ? reader.GetDecimal(12) : null,
+                    entity.Key == "materiales" && reader.FieldCount > 13 && !reader.IsDBNull(13) ? reader.GetInt32(13) : null,
+                    entity.Key == "materiales" && reader.FieldCount > 14 ? Text(reader,14) : null));
             await reader.NextResultAsync(cancellationToken);
             var total = await reader.ReadAsync(cancellationToken) ? reader.GetInt64(0) : 0;
             return new MaintenancePage(rows, total, page);

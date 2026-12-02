@@ -12,6 +12,11 @@ public static partial class MaintenanceInput
     [GeneratedRegex(@"^\d{1,13}(\.\d{1,2})?$")]
     private static partial Regex PricePattern();
 
+    public const string IntegerInputPattern = "(?:[+]|-)?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)";
+
+    [GeneratedRegex(@"\A" + IntegerInputPattern + @"\z", RegexOptions.CultureInvariant)]
+    private static partial Regex IntegerPattern();
+
     public static ValidatedInput Validate(EntityDefinition entity, IReadOnlyDictionary<string, string?> fields,
         long? id, string? rowVersion, IEnumerable<int> zones, IEnumerable<ClientDocumentLink>? documentLinks = null)
     {
@@ -58,6 +63,14 @@ public static partial class MaintenanceInput
                 case "Date":
                     valid = DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
                     break;
+                case "Integer":
+                    var integer = 0;
+                    valid = IntegerPattern().IsMatch(text)
+                        && int.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands,
+                            CultureInfo.InvariantCulture, out integer);
+                    if (!valid) issues.Add(new(field.Name, $"Ingresa un número entero en {field.Label.ToLowerInvariant()}."));
+                    values[field.Name] = valid ? integer : null;
+                    continue;
                 case "Decimal":
                     valid = PricePattern().IsMatch(text) && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _);
                     value = valid ? decimal.Parse(text, CultureInfo.InvariantCulture) : null;
@@ -87,6 +100,9 @@ public static partial class MaintenanceInput
         string? Text(string key) => values.GetValueOrDefault(key)?.ToString();
         if (entity.Key == "clientes")
         {
+            if (Text("TipoEntidad") == "JURIDICA" && Text("NumeroIdentificacion") is { } ruc
+                && (ruc.Length != 11 || !ruc.All(char.IsAsciiDigit)))
+                issues.Add(new("NumeroIdentificacion", "El RUC debe tener 11 dígitos sin puntos ni espacios."));
             var names = Text("TipoEntidad") == "NATURAL" ? new[] { "Nombres", "Apellidos" } : new[] { "RazonSocial" };
             foreach (var name in names)
                 if (string.IsNullOrWhiteSpace(Text(name))) issues.Add(new(name, "Completa el nombre según el tipo de cliente."));

@@ -1,6 +1,7 @@
 @model GestionServicios.Web.Controllers.PayPlanningPage
 @inject TimeProvider BenefitClock
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación semestral de CTS y Gratificaciones con exportación de Gratificaciones como Haberes y de CTS con cuenta del maestro visible en la grilla estándar. Unifica el orden de la confirmación de pago. Muestra el correlativo de su tipo. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA | Create date: 30/11/2026 | Muestra banco, cuenta y CCI de CTS y Gratificaciones. *@
 @{
     var plan = Model.Plan;
@@ -129,7 +130,7 @@ else
                         <td class="hyt-money">
                             @if (Model.CanEdit)
                             {
-                                <input name="@(prefix + ".Base")" inputmode="decimal" required
+                                <input data-hyt-money name="@(prefix + ".Base")" inputmode="decimal" required
                                        aria-label="Importe para @row.Nombre" value="@row.Base.ToString("0.00")" data-plan-base data-benefit-amount />
                             }
                             else { @row.Base.ToString("N2") }
