@@ -799,7 +799,7 @@ Configuración conocida:
 |---|---|
 | Script | `/usr/local/sbin/fralse-sql-backup` |
 | Contenedor | `fralse-sqlserver` |
-| Bases | `FralseCont`, `ZonaDeportiva` |
+| Bases | `FralseCont`, `ZonaDeportiva`, `SistemaWebHYT` |
 | Área temporal | `/srv/backups/sqlserver` |
 | Destino R2 | `r2:fralse-sql-backups` |
 | Recipient público age | `/etc/fralse-backup/age-recipient.txt` |
