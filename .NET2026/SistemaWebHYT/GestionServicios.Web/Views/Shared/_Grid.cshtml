@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Permite la acción única Consultar con el modo de ficha según permisos. Admite una ayuda junto al encabezado de una columna. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Botones Ver y Editar con ancho uniforme; acciones informativas en celdas con pop-up y acceso por teclado; tarjetas enlazadas a documentos relacionados; borde rojo identifica acciones con registro existente. *@
 @model GridModel
 @{ Model.Validate(); }
@@ -6,9 +7,26 @@
 <section class="hyt-panel" aria-label="@Model.Label">
 @if (Model.Error is not null) { <p class="hyt-grid-message" role="alert">@Model.Error</p> }
 else {
-<div class="hyt-table-wrap" tabindex="0" role="region" aria-label="@("Tabla de " + Model.Label)"><table class="hyt-table"><caption class="hyt-sr-only">@Model.Label</caption><thead><tr>@foreach (var header in Model.Headers) { <th scope="col">@header</th> }<th scope="col">Acciones</th></tr></thead><tbody>
+<div class="hyt-table-wrap" tabindex="0" role="region" aria-label="@("Tabla de " + Model.Label)"><table class="hyt-table"><caption class="hyt-sr-only">@Model.Label</caption><thead><tr>@for (var column = 0; column < Model.Headers.Count; column++) {
+    <th scope="col">@Model.Headers[column]@if (Model.HeaderPartials?.TryGetValue(column, out var partial) == true) { <partial name="@partial" /> }</th>
+}<th scope="col">Acciones</th></tr></thead><tbody>
 @if (Model.Rows.Count == 0) { <tr><td colspan="@(Model.Headers.Count + 1)" class="hyt-grid-message">No se encontraron registros con los filtros seleccionados.</td></tr> }
-@foreach (var row in Model.Rows) { <tr>@for(var index=0;index<row.Cells.Count;index++) { <td>@if(row.CellActions?.TryGetValue(index,out var cellAction)==true){if(cellAction.Navigate){<a class="hyt-internal-code hyt-related-code" href="@cellAction.Url" title="@cellAction.Label"><output>@row.Cells[index]</output></a>}else{<a class="hyt-button-secondary hyt-cell-action" href="@cellAction.Url" data-document-open="@(!cellAction.DoubleClick)" data-document-doubleclick="@cellAction.DoubleClick" title="@cellAction.Label" aria-label="@cellAction.Label">@row.Cells[index]</a>}}else{@row.Cells[index]}</td> }<td><div class="hyt-grid-actions">@if (row.CanView) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Details" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Ver</a> } @if (row.CanEdit) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Edit" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Editar</a> }@foreach(var action in row.Actions??[]){if(action.Popup){<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url" data-document-open>@action.Label</a>}else{<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url">@action.Label</a>}}</div></td></tr> }
+@foreach (var row in Model.Rows) { <tr>@for(var index=0;index<row.Cells.Count;index++) { <td>@if(row.CellActions?.TryGetValue(index,out var cellAction)==true){if(cellAction.Navigate){<a class="hyt-internal-code hyt-related-code" href="@cellAction.Url" title="@cellAction.Label"><output>@row.Cells[index]</output></a>}else{<a class="hyt-button-secondary hyt-cell-action" href="@cellAction.Url" data-document-open="@(!cellAction.DoubleClick)" data-document-doubleclick="@cellAction.DoubleClick" title="@cellAction.Label" aria-label="@cellAction.Label">@row.Cells[index]</a>}}else{@row.Cells[index]}</td> }<td><div class="hyt-grid-actions">
+    @if (Model.ConsultEditAction is { } consultEditAction)
+    {
+        if (row.CanView || row.CanEdit)
+        {
+            <a class="hyt-button-secondary hyt-action-button hyt-record-action" data-hyt-record-action="consult"
+               asp-controller="@Model.Controller" asp-action="@(row.CanEdit ? consultEditAction : "Details")"
+               asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Consultar</a>
+        }
+    }
+    else
+    {
+        @if (row.CanView) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Details" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Ver</a> }
+        @if (row.CanEdit) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Edit" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Editar</a> }
+    }
+    @foreach(var action in row.Actions??[]){if(action.Popup){<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url" data-document-open>@action.Label</a>}else{<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url">@action.Label</a>}}</div></td></tr> }
 </tbody></table></div>
 <footer class="hyt-pagination"><span>@Model.TotalRecords registros · Página @(Model.TotalPages == 0 ? 0 : Model.Page) de @Model.TotalPages · 20 por página</span><nav aria-label="Páginas de resultados">@if (Model.Page > 1) { <a class="hyt-button-secondary" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@Model.QueryFor(Model.Page - 1)">Anterior</a> } else { <span class="hyt-button-secondary" aria-disabled="true">Anterior</span> } @if (Model.Page < Model.TotalPages) { <a class="hyt-button-secondary" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@Model.QueryFor(Model.Page + 1)">Siguiente</a> } else { <span class="hyt-button-secondary" aria-disabled="true">Siguiente</span> }</nav></footer>
 }

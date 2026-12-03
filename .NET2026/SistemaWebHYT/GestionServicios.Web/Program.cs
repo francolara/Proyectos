@@ -35,6 +35,7 @@ builder.Services.AddScoped<GestionServicios.Web.Services.IR2ObjectClient,Gestion
 builder.Services.AddScoped<GestionServicios.Web.Services.IDocumentFileStore,GestionServicios.Web.Services.R2DocumentFileStore>();
 builder.Services.AddScoped<GestionServicios.Application.Reporting.IReportingRepository,GestionServicios.Infrastructure.Reporting.SqlReportingRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Billing.IFactoringRepository,GestionServicios.Infrastructure.Billing.SqlCommercialDocumentRepository>();
+builder.Services.AddScoped<GestionServicios.Application.Billing.ICollectionRepository,GestionServicios.Infrastructure.Billing.SqlCommercialDocumentRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Billing.ICommercialDocumentRepository,GestionServicios.Infrastructure.Billing.SqlCommercialDocumentRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Billing.IInvoiceMarkRepository,GestionServicios.Infrastructure.Billing.SqlInvoiceMarkRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Payroll.ISupplierPaymentsRepository, GestionServicios.Infrastructure.Payroll.SqlSupplierPaymentsRepository>();

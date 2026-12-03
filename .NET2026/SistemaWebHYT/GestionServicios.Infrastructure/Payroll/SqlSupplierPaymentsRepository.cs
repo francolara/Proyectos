@@ -162,7 +162,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             OptionalText(reader, "NumeroCuenta"),
             reader.GetFieldValue<bool>(reader.GetOrdinal("Activo")),
             reader.GetFieldValue<byte[]>(reader.GetOrdinal("VersionFila")),
-            reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalText(reader, "CuentaInterbancaria")), ct);
+            reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalText(reader, "CuentaInterbancaria"),
+            OptionalText(reader, "CuentaDetracciones")), ct);
 
     public Task<IReadOnlyList<SupplierCost>> CostsAsync(string actor, long? budgetId, long? supplierId, long? costId, bool pendingOnly, int page, CancellationToken ct, SupplierCostFilters? filters = null)
         => ReadAsync("spu_CostoProveedor_Listar", actor, command =>
@@ -176,6 +177,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@Hasta", SqlDbType.Date, filters?.To?.ToDateTime(TimeOnly.MinValue));
             Add(command, "@EstadoFiltro", SqlDbType.VarChar, filters?.Status, 10);
             Add(command, "@Buscar", SqlDbType.NVarChar, filters?.Search, 180);
+            if (filters?.IncludeBankDetails == true)
+                Add(command, "@IncluirDatosBancarios", SqlDbType.Bit, true);
         }, reader => new SupplierCost(
             reader.GetFieldValue<long>(reader.GetOrdinal("CostoProveedorId")),
             reader.GetFieldValue<long>(reader.GetOrdinal("PresupuestoId")),
@@ -193,11 +196,13 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             OptionalText(reader, "NumeroCuenta"),
             reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalDate(reader, "FechaCosto"), reader.FieldCount > 16 ? OptionalText(reader, "FacturaCompra") : null), ct);
 
-    public Task<IReadOnlyList<SupplierPayment>> PaymentsAsync(string actor, long costId, int page, CancellationToken ct)
+    public Task<IReadOnlyList<SupplierPayment>> PaymentsAsync(string actor, long costId, int page, CancellationToken ct, long? paymentId = null)
         => ReadAsync("spu_PagoProveedor_Listar", actor, command =>
         {
             Add(command, "@CostoProveedorId", SqlDbType.BigInt, costId);
             Add(command, "@Pagina", SqlDbType.Int, page);
+            if (paymentId.HasValue)
+                Add(command, "@PagoProveedorId", SqlDbType.BigInt, paymentId);
         }, reader => new SupplierPayment(
             reader.GetFieldValue<long>(reader.GetOrdinal("PagoProveedorId")),
             reader.GetFieldValue<decimal>(reader.GetOrdinal("Importe")),
@@ -206,7 +211,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             reader.GetFieldValue<string>(reader.GetOrdinal("MonedaCodigo")),
             reader.GetFieldValue<long>(reader.GetOrdinal("Total")),
             OptionalText(reader, "Frecuencia"), OptionalDate(reader, "PeriodoDesde"),
-            OptionalDate(reader, "PeriodoHasta")), ct);
+            OptionalDate(reader, "PeriodoHasta"), OptionalDate(reader, "FechaAnulacion"),
+            OptionalText(reader, "MotivoAnulacion")), ct);
 
     public Task<long> SaveSupplierAsync(string actor, SupplierInput input, CancellationToken ct)
         => WriteAsync("spu_ProveedorHYT_Guardar", actor, command =>
@@ -221,6 +227,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@NumeroCuenta", SqlDbType.NVarChar, input.Account, 34);
             Add(command, "@CuentaInterbancaria", SqlDbType.VarChar, input.Cci, 100);
             Add(command, "@ActualizarCCI", SqlDbType.Bit, input.UpdateCci);
+            Add(command, "@CuentaDetracciones", SqlDbType.VarChar, input.WithholdingAccount, 100);
+            Add(command, "@ActualizarCuentaDetracciones", SqlDbType.Bit, input.UpdateWithholdingAccount);
         }, ct);
 
     public Task<long> SaveCostAsync(string actor, SupplierCostInput input, CancellationToken ct)
@@ -233,6 +241,14 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@Importe", SqlDbType.Decimal, input.Amount);
             Add(command, "@MonedaCodigo", SqlDbType.NVarChar, input.Currency, 3);
             Add(command, "@DocumentoSustento", SqlDbType.NVarChar, input.Document, 100);
+        }, ct);
+
+    public Task<long> CancelPaymentAsync(string actor, long costId, long paymentId, string reason, CancellationToken ct)
+        => WriteAsync("spu_PagoProveedor_Anular", actor, command =>
+        {
+            Add(command, "@CostoProveedorId", SqlDbType.BigInt, costId);
+            Add(command, "@PagoProveedorId", SqlDbType.BigInt, paymentId);
+            Add(command, "@Motivo", SqlDbType.NVarChar, reason, 1000);
         }, ct);
 
     public Task<long> SavePaymentAsync(string actor, SupplierPaymentInput input, CancellationToken ct)

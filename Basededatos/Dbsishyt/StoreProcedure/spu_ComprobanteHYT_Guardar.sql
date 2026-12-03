@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Protege los datos financieros de facturas con cobros registrados. Usa el correlativo de clientes para el alta desde comprobantes.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Permite editar ventas con versión de fila, conserva XML y audita los cambios. Extiende edición a compras, protege saldos y valida las series configuradas de venta.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Operaciones de provisiones y ventas. Admite carga atómica y alta de clientes desde XML y conserva la fecha de vencimiento y calcula la detracción manual con el catálogo de FralseCont y admite depósito en otra moneda con equivalente calculado.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Calcula la detracción de ventas por materiales o conserva los datos declarados en XML y vincula la orden de compra del cliente y valida la factura y el motivo SUNAT en notas de crédito manuales de venta.
@@ -155,7 +156,7 @@ BEGIN
                     THROW 51601,N'[HYT_VALIDACION] El XML debe contener el nombre completo del cliente nuevo.',1;
                 WHILE 1=1
                 BEGIN
-                    SET @Secuencia=CONVERT(NVARCHAR(20),NEXT VALUE FOR dbo.SecuenciaCodigoInterno);
+                    SET @Secuencia=CONVERT(NVARCHAR(20),NEXT VALUE FOR dbo.SecuenciaCodigoCliente);
                     SET @Codigo=N'CLI-'+REPLICATE(N'0',CASE WHEN LEN(@Secuencia)<6 THEN 6-LEN(@Secuencia) ELSE 0 END)+@Secuencia;
                     IF NOT EXISTS(SELECT 1 FROM dbo.Cliente WHERE Codigo=@Codigo) BREAK;
                 END;
@@ -229,6 +230,13 @@ BEGIN
                          OR actual.ClienteId<>@ClienteId OR actual.Moneda<>@Moneda)
             )
                 THROW 51601,N'[HYT_VALIDACION] El comprobante tiene notas de crédito vinculadas. Conserva su tipo, numeración, cliente y moneda.',1;
+            IF @EsVenta=1 AND EXISTS(SELECT 1 FROM dbo.CobranzaAplicacionHYT WHERE ComprobanteId=@Id)
+                AND EXISTS(SELECT 1 FROM dbo.ComprobanteHYT AS actual WHERE actual.ComprobanteId=@Id
+                    AND (actual.Tipo<>@Tipo OR ISNULL(actual.Serie,N'')<>ISNULL(@Serie,N'')
+                        OR ISNULL(actual.Numero,N'')<>ISNULL(@Numero,N'') OR actual.ClienteId<>@ClienteId
+                        OR actual.Moneda<>@Moneda OR actual.Importe<>@Importe OR actual.DetraccionDocumento<>@DetraccionDocumento
+                        OR actual.Fecha<>@Fecha))
+                THROW 51601,N'[HYT_VALIDACION] La factura tiene cobros. Conserva su identificacion e importes.',1;
             IF @EsVenta=0
             BEGIN
                 IF EXISTS(SELECT 1 FROM dbo.ComprobanteHYTPago WHERE ComprobanteId=@Id)

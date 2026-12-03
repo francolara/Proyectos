@@ -1,9 +1,12 @@
+// Firma: FRANCO LARA - 02/12/2026 | Habilita vista previa y descarga de los documentos de Pensiones y devuelve los errores a la confirmación de la entidad.
 using GestionServicios.Application.Followup;
 using GestionServicios.Application.Maintenance;
 using GestionServicios.Web.Services;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using GestionServicios.Application.Payroll;
 using GestionServicios.Web.Security;
 using GestionServicios.Web.ViewModels.Reporting;
@@ -279,23 +282,30 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
     public async Task<IActionResult> ConfirmPayment(long id, string month, PaymentConfirmationForm input, CancellationToken ct, string? regime = null, string? entity = null)
     {
         if (id <= 0 || !TryMonth(month, out var period)) return BadRequest();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
-            TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
-        if (!ModelState.IsValid || !TryVersion(id, input.Version, out var version) || input.Date > today)
-            return PaymentResult(month, regime, entity, "Revisa la fecha, el número de operación y la observación (hasta 1000 caracteres).", true);
+        IActionResult RejectPayment(string message)
+        {
+            input.RememberError(TempData, message, id);
+            return RedirectToAction(nameof(Index), new { month, regime, entity });
+        }
+
+        var validation = input.Validate(PaymentConfirmationForm.Today(clock));
+        if (!TryVersion(id, input.Version, out var version))
+            return RejectPayment("Vuelve a abrir la obligación guardada antes de confirmar.");
+        if (validation is not null || !ModelState.IsValid)
+            return RejectPayment(validation ?? "Revisa los datos de la confirmación de pago.");
 
         var data = await repository.ObligationsAsync(Actor, period, ct);
         var obligation = data.Obligaciones.FirstOrDefault(row => row.ObligacionId == id);
         if (obligation is null) return NotFound();
         if (obligation.FechaPago.HasValue)
-            return PaymentResult(month, regime, entity, "La obligación ya está pagada.", true);
+            return RejectPayment("La obligación ya está pagada.");
         if (!obligation.VersionFila.AsSpan().SequenceEqual(version))
-            return PaymentResult(month, regime, entity, "La obligación cambió. Revisa el importe antes de confirmar.", true);
+            return RejectPayment("La obligación cambió. Revisa el importe antes de confirmar.");
 
         try
         {
             if (!obligation.AportesCuadrados())
-                return PaymentResult(month, regime, entity, "Guarda los aportes de los trabajadores y verifica el total antes de confirmar.", true);
+                return RejectPayment("Guarda los aportes de los trabajadores y verifica el total antes de confirmar.");
             var kind = new DocumentKind("pago-pensiones", "PAGOPENSIONES", "Pago de pensiones", "OBLIGACIONES");
             var folder = DocumentUploadRules.Folder(kind.Code, id.ToString(CultureInfo.InvariantCulture));
             var evidence = await PayPlanningController.SavePaymentEvidenceAsync(input, kind, folder, files, ct);
@@ -310,16 +320,16 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
         }
         catch (MaintenanceException error)
         {
-            return PaymentResult(month, regime, entity, error.Message, true);
+            return RejectPayment(error.Message);
         }
         catch (SqlException error) when (error.Number == 50000)
         {
-            return PaymentResult(month, regime, entity, "No se pudo confirmar el pago. Revisa si la obligación cambió.", true);
+            return RejectPayment("No se pudo confirmar el pago. Revisa si la obligación cambió.");
         }
     }
 
     [HttpGet("{id:long}/DocumentoPago")]
-    public async Task<IActionResult> PaymentDocument(long id, string month, int index, CancellationToken ct)
+    public async Task<IActionResult> PaymentDocument(long id, string month, int index, CancellationToken ct, bool download = true)
     {
         if (id <= 0 || !TryMonth(month, out var period)) return BadRequest();
         var data = await repository.ObligationsAsync(Actor, period, ct);
@@ -331,9 +341,7 @@ public sealed class PayrollObligationsController(IPayrollObligationsRepository r
         try
         {
             var bytes = await files.ReadAsync(document, ct);
-            Response.Headers["Cache-Control"] = "private, no-store";
-            Response.Headers["X-Content-Type-Options"] = "nosniff";
-            return bytes is null ? NotFound() : File(bytes, document.TipoContenido, document.NombreOriginal);
+            return bytes is null ? NotFound() : PayPlanningController.PaymentEvidenceFile(Response, document, bytes, download);
         }
         catch (MaintenanceException error)
         {
@@ -461,4 +469,37 @@ public sealed class PaymentConfirmationForm
     [Required, StringLength(100)] public string Reference { get; set; } = "";
     [StringLength(1000)] public string? Observation { get; set; }
     public List<IFormFile> Attachments { get; set; } = [];
+
+    internal static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
+
+    internal string? Validate(DateOnly today, DateOnly? firstDate = null)
+    {
+        if (Date is not DateOnly date) return "Ingresa una fecha de pago válida.";
+        if (firstDate is { } minimum && date < minimum)
+            return $"Para este período, la fecha de pago debe ser a partir del {minimum:dd/MM/yyyy}.";
+        if (date > today) return $"La fecha de pago no puede ser posterior al {today:dd/MM/yyyy}.";
+        if (string.IsNullOrWhiteSpace(Reference) || Reference.Length > 100)
+            return "Ingresa el número de operación (hasta 100 caracteres).";
+        if (Observation?.Length > 1000) return "La observación debe tener hasta 1000 caracteres.";
+        return null;
+    }
+
+    internal void RememberError(ITempDataDictionary tempData, string message, long? obligationId = null)
+    {
+        var error = new PaymentConfirmationError(message, Date, Reference?.Length <= 100 ? Reference : null,
+            Observation?.Length <= 1000 ? Observation : null, Attachments.Count > 0, obligationId);
+        tempData[PaymentConfirmationError.TempDataKey] = JsonSerializer.Serialize(error);
+    }
 }
+
+public sealed record PaymentConfirmationError(string Message, DateOnly? Date, string? Reference,
+    string? Observation, bool HadAttachments, long? ObligationId)
+{
+    internal const string TempDataKey = "PaymentConfirmationError";
+
+    public static PaymentConfirmationError? Read(ITempDataDictionary tempData) =>
+        tempData[TempDataKey] is string json ? JsonSerializer.Deserialize<PaymentConfirmationError>(json) : null;
+}
+
+public sealed record PaymentConfirmationFields(string Id, PaymentConfirmationError? Error, DateOnly? FirstDate = null);

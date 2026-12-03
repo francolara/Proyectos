@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Presenta los estados comerciales en las gráficas del panel.
 // Firma: FRANCO LARA - 11/11/2026 | Estilo de gestión con área de tendencia, colores por serie y barras animadas con escala común y selector de cobertura documental, minigráficos por período y entrada de la distribución de facturación.
 // Firma: FRANCO LARA - 06/11/2026 | Nombres comerciales de estados del presupuesto/OC y navegación por fuente independiente. Curvas con nombres legibles Confirmación del cliente y Facturado sobre registros vigentes.
 // Firma: FRANCO LARA - 03/11/2026 | Gráficos SVG HYT con curvas sin sobrepasar valores, detalle por teclado y agrupación acotada.
@@ -5,7 +6,7 @@
 (()=>{
 const source=document.querySelector('#hyt-dashboard-data');if(!source)return;
 const model=JSON.parse(source.textContent),data=model.data,ns='http://www.w3.org/2000/svg';
-const stateLabel=state=>({BORRADOR:'Registrado',ENVIADO:'Enviado',OBSERVADO:'Observado',APROBADO:'Aceptada',RECHAZADO:'Rechazada',CANCELADO:'Cancelado',REGISTRADA:'Registrada',TRABAJO_COMPLETADO:'Completado',CERRADA_OPERATIVAMENTE:'Cerrada operativamente',CANCELADA:'Cancelada'}[state]??state);
+const stateLabel=state=>({BORRADOR:'Registrado',ENVIADO:'Enviada',APROBADO:'Aceptada',LISTA_FACTURAR:'Lista para Facturar',FACTURADA:'Facturada',CANCELADO:'No Ganada',REGISTRADA:'Registrado',EJECUTADO:'Ejecutado',CONFIRMADO:'Confirmado',FACTURADO:'Facturado',CANCELADA:'Cancelada'}[state]??state);
 const seriesColors = {
     Presupuestos: 'var(--hyt-dashboard-blue)',
     Ordenes: 'var(--hyt-dashboard-indigo)',
@@ -16,8 +17,8 @@ const stateColors = {
     BORRADOR: 'var(--hyt-dashboard-blue)', ENVIADO: 'var(--hyt-dashboard-indigo)',
     OBSERVADO: 'var(--hyt-dashboard-amber)', APROBADO: 'var(--hyt-dashboard-green)',
     RECHAZADO: 'var(--hyt-link)', CANCELADO: 'var(--hyt-chart-muted)',
-    REGISTRADA: 'var(--hyt-dashboard-blue)', TRABAJO_COMPLETADO: 'var(--hyt-dashboard-green)',
-    CERRADA_OPERATIVAMENTE: 'var(--hyt-dashboard-indigo)', CANCELADA: 'var(--hyt-chart-muted)'
+    REGISTRADA: 'var(--hyt-dashboard-blue)', EJECUTADO: 'var(--hyt-dashboard-indigo)', CONFIRMADO: 'var(--hyt-dashboard-amber)',
+    FACTURADO: 'var(--hyt-dashboard-green)', CANCELADA: 'var(--hyt-chart-muted)'
 };
 const value=n=>Number.isFinite(Number(n))?Math.max(0,Number(n)):0;
 function node(tag,attrs={},text){const element=document.createElementNS(ns,tag);for(const [key,val] of Object.entries(attrs))element.setAttribute(key,String(val));if(text!==undefined)element.textContent=text;return element;}
@@ -165,7 +166,7 @@ for(let tick=0;tick<=4;tick++){
     states.append(node('line',{x1:left,x2:744,y1:position,y2:position,stroke:'var(--hyt-border)'}),
         node('text',{x:left-8,y:position+4,'text-anchor':'end'},(maximum*tick/4).toLocaleString('es-PE')));
 }
-rows.forEach((row,index)=>{const slot=width/rows.length,x=left+slot*index+slot*.2,height=value(row.Cantidad)/maximum*plotHeight,label=stateLabel(row.Estado),text=label+': '+row.Cantidad;const bar=title(node('rect',{x,y:bottom-height,width:slot*.6,height,rx:4,fill:stateColors[row.Estado] ?? "var(--hyt-chart-muted)",class:"hyt-chart-bar",tabindex:0,role:'link','aria-label':text+' · Abrir listado'}),text);const open=()=>{const url=new URL(isBudget?'/Presupuestos':'/Seguimiento/oc-cliente',location.origin);url.searchParams.set('from',model.from);url.searchParams.set('to',model.to);url.searchParams.set('state',row.Estado);if(model.client)url.searchParams.set('client',model.client);if(model.store)url.searchParams.set('store',model.store);globalThis.hytLoading?.navigation();location.assign(url.pathname+url.search);};bar.addEventListener('click',open);bar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});states.append(bar);states.append(node('text',{x:x+slot*.3,y:bottom-height-10,'text-anchor':'middle'},row.Cantidad));states.append(title(node('text',{x:x+slot*.3,y:244,'text-anchor':'middle'},row.Estado==='CERRADA_OPERATIVAMENTE'?'Cerrada':label),label));});
+rows.forEach((row,index)=>{const slot=width/rows.length,x=left+slot*index+slot*.2,height=value(row.Cantidad)/maximum*plotHeight,label=stateLabel(row.Estado),text=label+': '+row.Cantidad;const bar=title(node('rect',{x,y:bottom-height,width:slot*.6,height,rx:4,fill:stateColors[row.Estado] ?? "var(--hyt-chart-muted)",class:"hyt-chart-bar",tabindex:0,role:'link','aria-label':text+' · Abrir listado'}),text);const open=()=>{const url=new URL(isBudget?'/Presupuestos':'/Seguimiento/oc-cliente',location.origin);url.searchParams.set('from',model.from);url.searchParams.set('to',model.to);url.searchParams.set('state',row.Estado);if(model.client)url.searchParams.set('client',model.client);if(model.store)url.searchParams.set('store',model.store);globalThis.hytLoading?.navigation();location.assign(url.pathname+url.search);};bar.addEventListener('click',open);bar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});states.append(bar);states.append(node('text',{x:x+slot*.3,y:bottom-height-10,'text-anchor':'middle'},row.Cantidad));states.append(title(node('text',{x:x+slot*.3,y:244,'text-anchor':'middle'},label),label));});
 }}
 if(states&&rows.length){const legend=document.createElement('ul');legend.className='hyt-states-legend';for(const row of rows){const item=document.createElement('li');const swatch=document.createElement('span');swatch.className='hyt-chart-swatch';
 swatch.style.backgroundColor=stateColors[row.Estado]??'var(--hyt-chart-muted)';

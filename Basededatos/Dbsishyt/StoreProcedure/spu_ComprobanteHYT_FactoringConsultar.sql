@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Devuelve el desembolso neto registrado del lote.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Consulta negociaciones, facturas elegibles y reporte del lote.
 -- Firma: FRANCO LARA | Create date: 12/11/2026 | Incluye la referencia en el listado de lotes para su impresión.
 -- Firma: FRANCO LARA | Create date: 14/11/2026 | Devuelve el estado del lote y el saldo de sus facturas. Excluye facturas sin saldo de la ayuda y filtra los lotes por estado antes de contarlos y paginarlos.
@@ -18,7 +19,7 @@ BEGIN
 
         SELECT (
             SELECT JSON_QUERY(CASE WHEN @Id IS NOT NULL THEN (
-                SELECT lote.LoteId,lote.Financiera,lote.FechaNegociacion,lote.FechaDesembolso,lote.Porcentaje,lote.Moneda,lote.Referencia,lote.Observaciones,lote.Estado,
+                SELECT lote.LoteId,lote.Financiera,lote.FechaNegociacion,lote.FechaDesembolso,lote.Porcentaje,lote.Moneda,lote.Referencia,lote.Observaciones,lote.Estado,lote.ImporteDesembolsado,
                     JSON_QUERY(COALESCE((
                         SELECT c.ComprobanteId,c.Serie,c.Numero,c.Fecha,c.FechaVencimiento,c.NombreTercero,c.DocumentoTercero,c.Importe,venta.SaldoPendiente
                         FROM dbo.FactoringFacturaHYT AS factura

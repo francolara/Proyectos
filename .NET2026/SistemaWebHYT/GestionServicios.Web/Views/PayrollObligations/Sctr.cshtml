@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Añade la leyenda de colores y plazos de vigencia junto a Estado. Aplica el aviso verde a las confirmaciones de guardado y muestra Consultar para abrir la ficha de póliza. Usa el encabezado uniforme en la leyenda de vigencia. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Descarga la póliza adjunta desde el listado. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Desglosa la cobertura debajo de la póliza sin alterar las columnas. Agrega la impresión del listado filtrado. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Filtra por estado y trabajador, con desglose de cobertura desde el listado. *@
@@ -27,7 +28,7 @@
 
 </div>
 </header>
-@if (TempData["ObligationMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["ObligationMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
 <form method="get" asp-action="Sctr" class="hyt-filters">
     <div class="hyt-field">
@@ -55,7 +56,11 @@ else
 {
     <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Vigencia de pólizas SCTR">
         <table class="hyt-table hyt-align-sctr-policies">
-            <thead><tr><th scope="col">Aseguradora</th><th scope="col">Póliza</th><th scope="col">Cobertura</th><th scope="col">Desde</th><th scope="col">Hasta</th><th scope="col">Trabajadores</th><th scope="col">Estado</th>@if (showActions) { <th scope="col">Acciones</th> }</tr></thead>
+            <thead><tr><th scope="col">Aseguradora</th><th scope="col">Póliza</th><th scope="col">Cobertura</th><th scope="col">Desde</th><th scope="col">Hasta</th><th scope="col">Trabajadores</th><th scope="col">
+                Estado
+                <button type="button" class="hyt-status-legend-trigger" popovertarget="sctr-status-legend"
+                        aria-label="Ver colores y plazos de vigencia SCTR">?</button>
+            </th>@if (showActions) { <th scope="col">Acciones</th> }</tr></thead>
             <tbody>
             @foreach (var row in Model.Policies)
             {
@@ -83,7 +88,7 @@ else
                             }
                             @if (Model.CanEdit)
                             {
-                                <a class="hyt-button-secondary hyt-action-button" asp-action="SctrForm" asp-route-policyId="@row.PolizaId">Editar póliza</a>
+                                <a class="hyt-button-secondary hyt-action-button" data-hyt-record-action="consult" asp-action="SctrForm" asp-route-policyId="@row.PolizaId">Consultar</a>
                             }
                         </div></td>
                     }
@@ -105,4 +110,17 @@ else
             </tbody>
         </table>
     </div>
+    <section id="sctr-status-legend" class="hyt-status-legend" popover="auto" aria-labelledby="sctr-status-legend-title">
+        <h2 id="sctr-status-legend-title" class="hyt-status-legend-title">Vigencia de la póliza</h2>
+        <dl>
+            <dt><span class="hyt-sctr-status" data-status="PROGRAMADA">@statuses["PROGRAMADA"]</span></dt>
+            <dd>La cobertura aún no empieza.</dd>
+            <dt><span class="hyt-sctr-status" data-status="VIGENTE">@statuses["VIGENTE"]</span></dt>
+            <dd>Quedan 31 días o más.</dd>
+            <dt><span class="hyt-sctr-status" data-status="POR_VENCER">@statuses["POR_VENCER"]</span></dt>
+            <dd>Quedan de 0 a 30 días, incluido el día del vencimiento.</dd>
+            <dt><span class="hyt-sctr-status" data-status="VENCIDA">@statuses["VENCIDA"]</span></dt>
+            <dd>Desde el día posterior al vencimiento.</dd>
+        </dl>
+    </section>
 }

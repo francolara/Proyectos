@@ -1,4 +1,4 @@
-@* Firma: FRANCO LARA | Create date: 02/12/2026 | Conserva el tipo de atención al editar un presupuesto numerado por serie y muestra la posición de cada partida. Permite descargar la revisión en Excel cuantas veces se necesite. *@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Conserva el tipo de atención al editar un presupuesto numerado por serie y muestra la posición de cada partida. Permite descargar la revisión en Excel y editar su firmante y cargo. Aplica el aviso verde a las confirmaciones de guardado. Muestra el estado comercial y la fecha de envío en la consulta. Muestra la hora de envío cuando está disponible. Muestra Ejecutado en la ficha del presupuesto. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Selecciona la firma activa por nombre y conserva su identificador. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Retira la ayuda de tarifa y el campo manual de número de cotización. Muestra la facturación por comprobante vinculado. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
@@ -28,7 +28,7 @@
     var dateParsed=DateOnly.TryParseExact(Header("FechaEmision"),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var initialDate)?initialDate:(DateOnly?)null;
 }
 @if(record?.Text("FacturadoComprobante").Equals("true",StringComparison.OrdinalIgnoreCase)==true){<p class="hyt-status" role="status">Facturado · Comprobante de venta vinculado</p>}
-<header class="hyt-page-header hyt-budget-header"><div><h1>@(record is null?"Nuevo presupuesto":"Presupuesto")</h1><p>@(input.NewRevision?"Nueva revisión a partir de la anterior":record is null?"Registrado":("Revisión "+BudgetRecord.Text(record.Revision,"NumeroRevision")+" · "+BudgetStates.Label(state)))</p></div><div class="hyt-master-heading-actions"><a class="hyt-button-secondary" href="@input.ReturnUrl">Volver al listado</a><div class="hyt-internal-code"><span>Número de presupuesto</span><output id="budget-record-number">@(record?.Text("NumeroInterno")??"Se asigna al guardar")</output></div></div>
+<header class="hyt-page-header hyt-budget-header"><div><h1>@(record is null?"Nuevo presupuesto":"Presupuesto")</h1><p>@(input.NewRevision?"Nueva revisión a partir de la anterior":record is null?"Registrado":("Revisión "+BudgetRecord.Text(record.Revision,"NumeroRevision")+" · "+BudgetStates.Label(record.Data.GetProperty("Revisiones")[0].GetProperty("RevisionId").GetInt64() == input.RevisionId ? BudgetStates.Current(record) : state)))</p></div><div class="hyt-master-heading-actions"><a class="hyt-button-secondary" href="@input.ReturnUrl">Volver al listado</a><div class="hyt-internal-code"><span>Número de presupuesto</span><output id="budget-record-number">@(record?.Text("NumeroInterno")??"Se asigna al guardar")</output></div></div>
 @if (record is not null && !input.NewRevision && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.CONSULTAR"))
 {
     var canPrint = User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "PRESUPUESTOS.IMPRIMIR");
@@ -62,6 +62,15 @@
     }
 }
 </header>
+@if (record is not null && DateOnly.TryParseExact(BudgetRecord.Text(record.Revision,"FechaEnvio"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var sentOn))
+{
+    var sentTime = TimeOnly.TryParse(BudgetRecord.Text(record.Revision,"HoraEnvio"), CultureInfo.InvariantCulture, out var time) ? time : (TimeOnly?)null;
+    <p>Fecha de envío <strong>@BudgetStates.FormatSendDate(sentOn,sentTime)</strong></p>
+}
+@if (record is not null && record.Data.TryGetProperty("EjecucionTerminada",out var completed) && completed.ValueKind==JsonValueKind.True)
+{
+    <p>Ejecución <strong>Ejecutado</strong></p>
+}
 @if(TempData["Notice"] is string notice){<p role="status">@notice</p>}
 @* Firma: FRANCO LARA - 09/11/2026 | Acceso al listado y al pop-up de costos de proveedores del presupuesto. *@
 @if (record is not null && Model.ReadOnly && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "COSTOS_PROVEEDOR.CONSULTAR"))
@@ -76,7 +85,7 @@
         }
     </div>
 }
-@if (TempData["SupplierCostSaved"] is string costMessage) { <p role="status">@costMessage</p> }
+@if (TempData["SupplierCostSaved"] is string costMessage) { <p class="hyt-success-notice" role="status">@costMessage</p> }
 <form method="post" asp-action="Save" class="hyt-panel hyt-master-form" data-budget-form data-hyt-save data-tax-rate="@(rate?.ToString(CultureInfo.InvariantCulture)??"")" data-read-only="@Model.ReadOnly.ToString().ToLowerInvariant()" data-original-currency="@(record is null?"":BudgetRecord.Text(record.Revision,"CodigoMoneda"))">
 <input type="hidden" name="Draft.DetalleNeto" value="true"/><input type="hidden" name="Id" value="@input.Id" /><input type="hidden" name="RevisionId" value="@input.RevisionId" /><input type="hidden" name="HeaderVersion" value="@input.HeaderVersion" /><input type="hidden" name="RevisionVersion" value="@input.RevisionVersion" /><input type="hidden" name="NewRevision" value="@input.NewRevision.ToString().ToLowerInvariant()" /><input type="hidden" name="ReturnUrl" value="@input.ReturnUrl" />
 <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
@@ -145,7 +154,17 @@
 </div>
 }
 <div class="hyt-field"><label for="budget-Consideraciones">Consideraciones</label><textarea id="budget-Consideraciones" name="Draft.Revision[Consideraciones]" rows="6" maxlength="20000">@Header("Consideraciones")</textarea></div>
-@foreach(var hidden in new[]{"Coordinador","Encargado","Firmante","CargoFirmante"}){<input type="hidden" name="Draft.Revision[@hidden]" value="@Header(hidden)"/>}
+<div class="hyt-master-fields">
+    <div class="hyt-field">
+        <label for="budget-Firmante">Firmante</label>
+        <input id="budget-Firmante" name="Draft.Revision[Firmante]" value="@Header("Firmante")" maxlength="150" />
+    </div>
+    <div class="hyt-field">
+        <label for="budget-CargoFirmante">Cargo del firmante</label>
+        <input id="budget-CargoFirmante" name="Draft.Revision[CargoFirmante]" value="@Header("CargoFirmante")" maxlength="150" />
+    </div>
+</div>
+@foreach(var hidden in new[]{"Coordinador","Encargado"}){<input type="hidden" name="Draft.Revision[@hidden]" value="@Header(hidden)"/>}
 @if(!Model.ReadOnly){<button type="submit" class="hyt-button-primary">Guardar presupuesto</button>}
 </fieldset></form>
 @if(Model.ReadOnly)

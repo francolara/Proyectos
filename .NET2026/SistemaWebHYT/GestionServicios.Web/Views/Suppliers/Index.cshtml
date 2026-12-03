@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Usa una sola acción Consultar por proveedor. Agrega la impresión del listado filtrado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.SuppliersList
 @* Firma: FRANCO LARA - 09/11/2026 | Búsqueda y consulta del maestro de proveedores. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y números en la grilla. *@
@@ -8,10 +9,17 @@
 }
 <header class="hyt-page-header">
     <div><h1>Proveedores</h1><p>Consulta a quiénes paga HYT y los datos de sus fichas.</p></div>
-    @if (Model.CanEdit)
-    {
-        <a asp-action="Details" asp-route-returnUrl="@returnUrl" class="hyt-button-primary">Nuevo proveedor</a>
-    }
+    <div class="hyt-master-related">
+        @if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+        {
+            <a asp-action="Index" asp-route-search="@Model.Search" asp-route-print="true"
+               class="hyt-button-secondary" target="_blank" rel="noopener">Imprimir listado</a>
+        }
+        @if (Model.CanEdit)
+        {
+            <a asp-action="Details" asp-route-returnUrl="@returnUrl" class="hyt-button-primary">Nuevo proveedor</a>
+        }
+    </div>
 </header>
 <form method="get" asp-action="Index" class="hyt-filters">
     <div class="hyt-field">
@@ -28,6 +36,7 @@
     {
         Label = (string)ViewData["Title"]!,
         Controller = "Suppliers",
+        ConsultEditAction = "Edit",
         Headers = ["RUC", "Razón social", "Banco", "Cuenta", "Estado"],
         Rows = Model.Suppliers.Select(row => new GridRow(row.Id.ToString(),
             [row.TaxId, row.Name, row.Bank ?? "—", row.MaskedAccount ?? "—", row.Active ? "Activo" : "Inactivo"], CanEdit: Model.CanEdit)).ToArray(),

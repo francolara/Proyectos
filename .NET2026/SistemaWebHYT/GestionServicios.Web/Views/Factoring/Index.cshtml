@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Etiqueta el acceso a la ficha de factoring como Consultar. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Muestra y filtra por estado de la negociación en el listado y conserva el filtro al imprimir. *@
 @* Firma: FRANCO LARA - 12/11/2026 | Agrega la impresión del listado con los filtros de la consulta. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Listado de negociaciones y acceso a impresión por lote. *@
@@ -54,7 +55,7 @@
                     <td>@CommercialPage.Text(row,"Cantidad")</td>
                     <td>@CommercialPage.Text(row,"Moneda") @CommercialPage.Money(CommercialPage.Amount(row,"Importe"))</td>
                     <td><div class="hyt-grid-actions">
-                        <a class="hyt-button-secondary hyt-action-button" asp-action="Details" asp-route-id="@id">Ver</a>
+                        <a class="hyt-button-secondary hyt-action-button" data-hyt-record-action="consult" asp-action="Details" asp-route-id="@id">Consultar</a>
                         <a class="hyt-button-secondary hyt-action-button" asp-action="Details" asp-route-id="@id" asp-route-print="true" target="_blank" rel="noopener">Imprimir</a>
                     </div></td>
                 </tr>

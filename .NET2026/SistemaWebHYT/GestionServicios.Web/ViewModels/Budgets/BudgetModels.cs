@@ -21,7 +21,7 @@ public sealed class BudgetInputModel
     }
 }
 public sealed record BudgetListModel(GridModel Grid,FilterModel Filter,bool CanEdit,IReadOnlyList<StateKpi>? Kpis=null);
-public sealed record BudgetFormModel(BudgetInputModel Input,BudgetRecord? Record,JsonElement Defaults,bool ReadOnly,bool CanEdit,string ClientLabel,string StoreLabel,int AuditPage=1,bool CanChangeState=false);
+public sealed record BudgetFormModel(BudgetInputModel Input,BudgetRecord? Record,JsonElement Defaults,bool ReadOnly,bool CanEdit,string ClientLabel,string StoreLabel,int AuditPage=1);
 public sealed record BudgetLineModel(BudgetDraftLine Line,string Index,string? UnitPrice=null,string? Total=null);
 public sealed class BudgetStateInput
 {
@@ -31,7 +31,7 @@ public sealed class BudgetStateInput
     public string? RevisionVersion { get; set; }
     public string NewState { get; set; }="";
     public string? EventDate { get; set; }
-    public string? Responsible { get; set; }
+    public string? SendTime { get; set; }
     public string? Reason { get; set; }
     public string? ReturnUrl { get; set; }
 }

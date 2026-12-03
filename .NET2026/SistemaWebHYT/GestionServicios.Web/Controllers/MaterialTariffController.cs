@@ -88,7 +88,11 @@ public sealed class MaterialTariffController(IMaintenanceRepository repository):
             try
             {
                 await repository.SaveMaterialTariffAsync(Actor,materialId,input.Id,version,input.TaxCode,pen,usd,input.Active,ct);
-                if(standalone)return RedirectToAction(nameof(IndexGlobal));
+                if (standalone)
+                {
+                    TempData["SuccessMessage"] = "Tarifario guardado.";
+                    return RedirectToAction(nameof(IndexGlobal));
+                }
                 ViewData["ResetMaterialPricePage"]=!input.Id.HasValue;
                 return View("~/Views/Master/CompactSaved.cshtml",materialId);
             }

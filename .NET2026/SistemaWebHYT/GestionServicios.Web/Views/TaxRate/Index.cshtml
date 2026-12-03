@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @{ViewData["Wide"]=true;}
 @using GestionServicios.Web.ViewModels.Maintenance
 @using System.Globalization
@@ -6,7 +7,7 @@
 @* Firma: FRANCO LARA - 05/11/2026 | Listado al ancho disponible y acciones uniformes; Acciones presentadas como botones HYT. *@
 @{ ViewData["Title"] = "Vigencias del IGV"; var pages = Model.Data.Total / 20 + (Model.Data.Total % 20 == 0 ? 0 : 1); }
 <header class="hyt-page-header"><div><h1>Vigencias del IGV</h1><p>Cada presupuesto conservará la tasa aplicada en su revisión.</p></div><a class="hyt-button-secondary" asp-controller="Company" asp-action="Index">Datos de HYT</a></header>
-@if (TempData["Notice"] is string notice) { <p role="status">@notice</p> }
+@if (TempData["Notice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 @if (Model.Error is not null) { <p role="alert">@Model.Error</p><a class="hyt-button-secondary hyt-action-button" asp-action="Index">Reintentar</a> }
 else
 {

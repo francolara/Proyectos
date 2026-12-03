@@ -41,7 +41,7 @@ public sealed class WorkerVacationsController(IWorkersRepository repository, Tim
         try
         {
             await repository.SaveVacationPeriodAsync(Actor, id, new(input.From, input.To, input.Days), ct);
-            return Finish(id, "Período registrado.");
+            return Finish(id, "Período registrado.", success: true);
         }
         catch (SqlException error) when (error.Number == 50000)
         {
@@ -68,7 +68,7 @@ public sealed class WorkerVacationsController(IWorkersRepository repository, Tim
         {
             await repository.SaveVacationAsync(Actor, id,
                 new(input.PeriodId, input.From, input.To, input.Days, input.Status, input.EntryId, version), ct);
-            return Finish(id, "Vacaciones guardadas.");
+            return Finish(id, "Vacaciones guardadas.", success: true);
         }
         catch (SqlException error) when (error.Number == 50000)
         {
@@ -82,9 +82,9 @@ public sealed class WorkerVacationsController(IWorkersRepository repository, Tim
         }
     }
 
-    private RedirectToActionResult Finish(long id, string message, long? entryId = null)
+    private RedirectToActionResult Finish(long id, string message, long? entryId = null, bool success = false)
     {
-        TempData["VacationMessage"] = message;
+        TempData[success ? "SuccessMessage" : "VacationMessage"] = message;
         return RedirectToAction(nameof(Index), new { id, entryId });
     }
 }

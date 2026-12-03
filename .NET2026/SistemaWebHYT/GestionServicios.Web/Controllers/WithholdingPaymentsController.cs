@@ -29,7 +29,8 @@ public sealed class WithholdingPaymentsController(ICommercialDocumentRepository 
             proveedor?.Length > 150 || buscar?.Length > 150 || pagina is < 1 or > 100000) return BadRequest("Revisa los filtros.");
         var supplier = string.IsNullOrWhiteSpace(proveedor) ? null : proveedor.Trim();
         var search = string.IsNullOrWhiteSpace(buscar) ? null : buscar.Trim();
-        Task<JsonElement> Load(int page) => repository.ReadWithholdingsAsync(Actor, estado, supplier, search, page, ct);
+        var canSeeAccount = User.HasClaim(AccessService.PermissionClaim, "PROVEEDORES.CUENTA");
+        Task<JsonElement> Load(int page) => repository.ReadWithholdingsAsync(Actor, estado, supplier, search, page, ct, canSeeAccount);
         if (print)
         {
             if (!User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR")) return Forbid();
@@ -39,12 +40,12 @@ public sealed class WithholdingPaymentsController(ICommercialDocumentRepository 
                 var status = estado switch { "PENDIENTE" => "Pendientes", "PAGADA" => "Pagadas", _ => "Todos" };
                 return View("ListingReport", CommercialListingReport.Withholdings(reportRows,
                     [ListingReport.Filter("Estado", status), ListingReport.Filter("Proveedor", supplier),
-                        ListingReport.Filter("Buscar", search)]));
+                        ListingReport.Filter("Buscar", search)], canSeeAccount));
             }
             catch (MaintenanceException error) { return Conflict(error.Message); }
         }
         var rows = await Load(pagina);
-        return View(new WithholdingList(rows, estado, supplier, search, pagina, CanPay));
+        return View(new WithholdingList(rows, estado, supplier, search, pagina, CanPay, canSeeAccount));
     }
 
     [HttpGet("{id:long}/Pagar")]
@@ -80,5 +81,5 @@ public sealed class WithholdingPaymentsController(ICommercialDocumentRepository 
     private string ReturnUrl(string? url) => Url.IsLocalUrl(url) ? url! : Url.Action(nameof(Index))!;
 }
 
-public sealed record WithholdingList(JsonElement Rows, string State, string? Supplier, string? Search, int Page, bool CanPay);
+public sealed record WithholdingList(JsonElement Rows, string State, string? Supplier, string? Search, int Page, bool CanPay, bool CanSeeAccount);
 public sealed record WithholdingPayment(JsonElement Document, decimal Balance, DateOnly Today, string ReturnUrl);

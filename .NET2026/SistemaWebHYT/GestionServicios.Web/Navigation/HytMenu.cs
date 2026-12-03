@@ -38,6 +38,7 @@ public static class HytMenu
         new("pago-detracciones", "Pago de detracciones", "Logística", "PAGOS_PROVEEDOR.CONSULTAR"),
         new("reportes-logisticos", "Reporte", "Logística", "PAGOS_PROVEEDOR.CONSULTAR"),
         new("emision-comprobantes", "Emisión de comprobantes", "Administración", "FACTURADO.CONSULTAR"),
+        new("cobranza", "Cobranza", "Administración", "COBRANZA.CONSULTAR"),
         new("factoring", "Negociación de Factoring", "Administración", "FACTORING.CONSULTAR"),
         new("usuarios", "Usuarios y permisos", "Administración", "USUARIOS.CONSULTAR"),
         new("configuracion", "Configuración HYT", "Administración", "CONFIGURACION.CONSULTAR"),

@@ -8,10 +8,24 @@
     "quality_profile": "showcase",
     "viewBox": [
       1234,
-      750
+      882
     ]
   },
   "components": [
+    {
+      "id": "utilitario",
+      "type": "frontend",
+      "label": "Utilitario",
+      "sublabel": "Unir PDF en el navegador",
+      "pos": [
+        26,
+        758
+      ],
+      "size": [
+        188,
+        72
+      ]
+    },
     {
       "id": "clientes",
       "type": "database",
@@ -146,6 +160,20 @@
       "pos": [
         994,
         630
+      ],
+      "size": [
+        188,
+        72
+      ]
+    },
+    {
+      "id": "cobranza",
+      "type": "frontend",
+      "label": "Cobranza",
+      "sublabel": "Cobros y saldos de facturas",
+      "pos": [
+        994,
+        758
       ],
       "size": [
         188,
@@ -311,6 +339,26 @@
       ],
       "labelDy": 24,
       "labelDx": -55
+    },
+    {
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "factura emitida",
+      "from": "ventas",
+      "to": "cobranza"
+    },
+    {
+      "fromSide": "bottom",
+      "toSide": "left",
+      "via": [
+        [
+          846,
+          794
+        ]
+      ],
+      "label": "lote cerrado",
+      "from": "factoring",
+      "to": "cobranza"
     }
   ]
 }

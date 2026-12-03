@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Presenta los controles de acceso según permisos en consulta y edición. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Administración de acceso y trazabilidad HYT. *@
 @using GestionServicios.Web.ViewModels.Security
 @using GestionServicios.Web.Security
@@ -12,7 +13,7 @@
     <div><h1>@ViewData["Title"]</h1><p>@(Model.ReadOnly ? Model.Input.Email : "Completa los datos y selecciona un perfil de acceso.")</p></div>
     <a class="hyt-button-secondary" asp-action="Index">Volver al listado</a>
 </header>
-@if (TempData["SecurityNotice"] is string notice) { <p class="hyt-panel hyt-master-trace" role="status">@notice</p> }
+@if (TempData["SecurityNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 <form method="post" asp-action="@(editing ? "Update" : "Create")" asp-route-id="@id" class="hyt-panel hyt-master-form">
     <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
     <input type="hidden" name="Version" value="@Model.Input.Version" />
@@ -49,7 +50,7 @@
     { <a class="hyt-button-primary" asp-action="Edit" asp-route-id="@id">Editar usuario</a> }
     </div>
 </form>
-@if (Model.Record is { } row && Model.ReadOnly)
+@if (Model.Record is { } row)
 {
     var locked = DateTimeOffset.TryParse(row.Text("LockoutEnd"), out var until) && until > DateTimeOffset.UtcNow;
     <section class="hyt-panel hyt-master-trace">

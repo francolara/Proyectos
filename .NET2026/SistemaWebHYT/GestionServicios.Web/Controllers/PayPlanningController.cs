@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Sirve los documentos privados de pagos en vista previa o descarga explícita y devuelve los errores a la confirmación de pago.
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
@@ -10,6 +11,7 @@ using GestionServicios.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Microsoft.Net.Http.Headers;
 
 namespace GestionServicios.Web.Controllers;
 
@@ -138,10 +140,12 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         byte[] version;
         try { version = Convert.FromBase64String(input.Version ?? ""); }
         catch (FormatException) { return BadRequest(); }
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
-            TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
-        if (!ModelState.IsValid || version.Length != 8 || input.Date < from || input.Date > today)
-            TempData["PayPlanPaymentError"] = "Revisa la fecha, el número de operación y la observación (hasta 1000 caracteres).";
+        var today = PaymentConfirmationForm.Today(clock);
+        var validation = input.Validate(today, FirstPaymentDate(frequency, from));
+        if (version.Length != 8)
+            input.RememberError(TempData, "Vuelve a abrir la planificación guardada antes de confirmar.");
+        else if (validation is not null || !ModelState.IsValid)
+            input.RememberError(TempData, validation ?? "Revisa los datos de la confirmación de pago.");
         else
         {
             try
@@ -164,19 +168,19 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
             }
             catch (MaintenanceException error)
             {
-                TempData["PayPlanPaymentError"] = error.Message;
+                input.RememberError(TempData, error.Message);
             }
             catch (SqlException error) when (error.Number is 50000 or 266 or 2601 or 2627)
             {
-                TempData["PayPlanPaymentError"] = error.Errors.Cast<SqlError>().FirstOrDefault(item => item.Number == 50000)?.Message
-                    ?? "No se pudo confirmar el pago. Revisa el período y los movimientos registrados.";
+                input.RememberError(TempData, error.Errors.Cast<SqlError>().FirstOrDefault(item => item.Number == 50000)?.Message
+                    ?? "No se pudo confirmar el pago. Revisa el período y los movimientos registrados.");
             }
         }
         return RedirectToAction(nameof(Index), new { frequency, from = from.ToString("yyyy-MM-dd") });
     }
 
     [HttpGet("DocumentoPago")]
-    public async Task<IActionResult> PaymentDocument(string frequency, DateOnly from, int index, CancellationToken ct)
+    public async Task<IActionResult> PaymentDocument(string frequency, DateOnly from, int index, CancellationToken ct, bool download = true)
     {
         if (!ValidFrequency(frequency) || from > new DateOnly(9999, 12, 24) || Start(frequency, from) != from)
             return BadRequest();
@@ -189,12 +193,30 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         try
         {
             var content = await files.ReadAsync(document, ct);
-            return content is null ? NotFound() : File(content, document.TipoContenido, document.NombreOriginal);
+            return content is null ? NotFound() : PaymentEvidenceFile(Response, document, content, download);
         }
         catch (MaintenanceException error)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, error.Message);
         }
+    }
+
+    internal static IActionResult PaymentEvidenceFile(HttpResponse response, DocumentAttachment document, byte[] content, bool download)
+    {
+        if (!download && document.TipoContenido is not ("application/pdf" or "image/png" or "image/jpeg"))
+            return new NotFoundResult();
+
+        response.Headers.CacheControl = "private, no-store";
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        if (download)
+            return new FileContentResult(content, document.TipoContenido) { FileDownloadName = document.NombreOriginal };
+
+        var disposition = new ContentDispositionHeaderValue("inline");
+        disposition.SetHttpFileName(document.NombreOriginal);
+        response.Headers.ContentDisposition = disposition.ToString();
+        response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        return new FileContentResult(content, document.TipoContenido) { EnableRangeProcessing = true };
     }
 
     internal static async Task<PaymentEvidence> SavePaymentEvidenceAsync(PaymentConfirmationForm input,
@@ -293,6 +315,14 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
                 || adjustment.Tipo == "ABONO" && adjustment.ConceptoId > 0 && adjustment.Horas == 0
                 || adjustment.Tipo == "DESCUENTO" && adjustment.Horas == 0
                 && (adjustment.ConceptoId > 0 || adjustment.Importe > 0 && !string.IsNullOrWhiteSpace(adjustment.Concepto)));
+
+    internal static DateOnly FirstPaymentDate(string frequency, DateOnly from) => frequency switch
+    {
+        "CTS" => from.AddMonths(6),
+        "GRATIF" when from.Month == 7 => from.AddMonths(5),
+        "GRATIF" => from.AddMonths(6),
+        _ => from
+    };
 
     private static DateOnly Start(string frequency, DateOnly date) => frequency switch
     {

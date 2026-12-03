@@ -1,0 +1,25 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Confirma la anulación de un abono a proveedor y registra el motivo. *@
+@model GestionServicios.Web.Controllers.SupplierPaymentCancellation
+@{ ViewData["Title"] = "Anular pago a proveedor"; }
+<header class="hyt-page-header">
+    <h1>Anular pago a proveedor</h1>
+    <a class="hyt-button-secondary" asp-action="Details" asp-route-id="@Model.CostId">Volver a los abonos</a>
+</header>
+<form asp-action="CancelPayment" asp-route-id="@Model.CostId" asp-route-paymentId="@Model.Payment.Id"
+      method="post" class="hyt-panel hyt-master-form">
+    <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
+    <dl class="hyt-payroll-summary">
+        <dt>Fecha del abono</dt><dd>@Model.Payment.Date.ToString("dd/MM/yyyy")</dd>
+        <dt>Referencia</dt><dd>@Model.Payment.Reference</dd>
+        <dt>Importe</dt><dd>@Model.Payment.Currency @Model.Payment.Amount.ToString("N2")</dd>
+    </dl>
+    <p>El saldo pendiente aumentará por el importe de este abono.</p>
+    <div class="hyt-field">
+        <label for="cancel-payment-reason">Motivo de anulación</label>
+        <textarea id="cancel-payment-reason" name="reason" maxlength="300" required>@Model.Reason</textarea>
+    </div>
+    <div class="hyt-form-actions">
+        <button type="submit" class="hyt-button-primary">Confirmar anulación</button>
+        <a class="hyt-button-secondary" asp-action="Details" asp-route-id="@Model.CostId">Cancelar</a>
+    </div>
+</form>

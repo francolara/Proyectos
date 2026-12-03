@@ -63,6 +63,7 @@ public sealed class InvoiceMarkController(IInvoiceMarkRepository repository):Con
             try
             {
                 await repository.SaveAsync(Actor,new(orderId,version,input.OperationId,input.Date,input.Type,input.Series,input.Number,input.ReferenceId,referenceVersion,input.Withdraw,input.Reason),ct);
+                TempData["SuccessMessage"] = "Referencia de facturación guardada.";
                 if(popup)return Json(new{redirect=input.ReturnUrl});return LocalRedirect(input.ReturnUrl);
             }
             catch(MaintenanceException error){ModelState.AddModelError("",error.Message);}

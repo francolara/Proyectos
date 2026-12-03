@@ -102,7 +102,11 @@ try {
     await capture('presupuesto-detalle-compacto-movil');
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await navigate('/Maestros/clientes');
-    if(!await evaluate("(()=>{const buttons=[...document.querySelectorAll('.hyt-record-action')];return buttons.length>=2 && buttons.every(b=>Math.abs(b.getBoundingClientRect().width-84)<1);})()"))throw new Error('Ver y Editar tienen distintos anchos.');
+    if(!await evaluate(`[...document.querySelectorAll('tbody .hyt-grid-actions')].every(actions => {
+        const links = [...actions.querySelectorAll('a')];
+        return links.length === 1 && links[0].textContent.trim() === 'Consultar' &&
+            !links[0].querySelector('svg') && getComputedStyle(links[0], '::before').content === 'none';
+    })`)) throw new Error('Cada cliente debe ofrecer solo Consultar, sin iconos.');
     await navigate('/Maestros/clientes/Nuevo');
     if(!await evaluate("getComputedStyle(document.querySelector('.hyt-internal-code')).borderTopWidth==='4px'"))throw new Error('Código del cliente sin tarjeta.');
     console.log('OK navegador: iconos compactos, tarifa sin cliente, botones uniformes, tarjetas y ancho completo, agregar ítem, material/unidad, tarifa neta, cantidad explícita, precio editable, necesidad/servicio, subtotal/IGV y moneda sin precio; móvil sin desborde.');

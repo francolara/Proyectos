@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Usa los mismos formatos de adjuntos en Guía y OC.
 // Firma: FRANCO LARA - 06/11/2026 | Rutas por tipo/número con segmentos seguros y lectura compatible de claves históricas.
 // Firma: FRANCO LARA - 14/11/2026 | Admite adjuntos por número interno de póliza SCTR.
 using System.Security.Cryptography;
@@ -21,9 +22,9 @@ public static class DocumentUploadRules
         if(bytes.LongLength!=upload.Length)throw new MaintenanceException("El tamaño recibido no coincide con el archivo seleccionado.");
         var extension=Path.GetExtension(name).ToLowerInvariant();string mime;
         if(extension==".pdf"&&bytes.AsSpan().StartsWith("%PDF-"u8))mime="application/pdf";
-        else if(kind.Code!="GUIA"&&extension==".png"&&bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}))mime="image/png";
-        else if(kind.Code!="GUIA"&&extension is ".jpg" or ".jpeg"&&bytes.AsSpan().StartsWith(new byte[]{255,216,255})){mime="image/jpeg";extension=".jpg";}
-        else throw new MaintenanceException(kind.Code=="GUIA"?"Adjunta la guía escaneada en PDF.":"Adjunta un archivo PDF, PNG o JPG válido.");
+        else if(extension==".png"&&bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}))mime="image/png";
+        else if(extension is (".jpg" or ".jpeg")&&bytes.AsSpan().StartsWith(new byte[]{255,216,255})){mime="image/jpeg";extension=".jpg";}
+        else throw new MaintenanceException("Adjunta un archivo PDF, PNG o JPG válido.");
         var hash=Convert.ToHexString(SHA256.HashData(bytes));var key=(folder is null?"":folder+"/")+operation.ToString("N")+extension;
         Reference(key);
         return new(new(name,key,mime,bytes.LongLength,hash),bytes);

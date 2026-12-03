@@ -68,8 +68,12 @@
     "sha256": "62a23efc4a583fc9c5eadecdb0e202a92a44751bde7afa995580a58a3ca80791"
   },
   {
+    "path": "Script/086_CorrelativosMaestrosHYT.sql",
+    "sha256": "0480cde2aae934746196dc9d20d235db84d7a029fe6507c7f55e9b04904f642a"
+  },
+  {
     "path": "StoreProcedure/spu_MantCliente_Guardar.sql",
-    "sha256": "d96713f7bb8dd2f30be636b42f2211aba1529a375e39099f256947a48d57df38"
+    "sha256": "c9961ad255b43c4048a9f9435fab7157a44d459d117c1cbde560fa94afdd5bb1"
   },
   {
     "path": "StoreProcedure/spu_MantTienda_Listar.sql",
@@ -81,7 +85,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantTienda_Guardar.sql",
-    "sha256": "224d7a475f849e6046963dbc2245259dad1eb8a2894d45cb21a2f1f28daa57d5"
+    "sha256": "9fad498ad96a980997661a02e453b6de43f8b19d5a54464850f5d79f35c44d05"
   },
   {
     "path": "StoreProcedure/spu_MantContactoCliente_Listar.sql",
@@ -133,7 +137,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantZona_Guardar.sql",
-    "sha256": "8ae546fe57fc7bf02a29547177145d9cecf9cf2ae4b272d2f487aaec4ae35109"
+    "sha256": "1a5b84f7097b5de91e81be8a2fadf19640dcf5034a1a2fbeafc1bf1d2dfd5c44"
   },
   {
     "path": "StoreProcedure/spu_MantEspecialidad_Listar.sql",
@@ -145,7 +149,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantEspecialidad_Guardar.sql",
-    "sha256": "bc6957df5cef47573b92ee767e5f955d49a3406ffa786c421f06cb1aba889e93"
+    "sha256": "36e9d8bde2ce5c8fb119d0be1c5a1125734f505a539c6ac45f21bc62f6ce2a66"
   },
   {
     "path": "StoreProcedure/spu_MantTipoServicio_Listar.sql",
@@ -157,7 +161,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantTipoServicio_Guardar.sql",
-    "sha256": "66783eb3209931670c2d1348b616a290f59588138fae8411b9bfc0b7898dc442"
+    "sha256": "2e6953f13bae79a577622587cc3fd37d71c9ce6b47ca59cafd9fac17d37bcf91"
   },
   {
     "path": "StoreProcedure/spu_MantServicioMaterial_Listar.sql",
@@ -181,6 +185,6 @@
   },
   {
     "path": "ETAPA_3_HYT.sql",
-    "sha256": "6213a36fd7046f3c1e1d5a3446c5a8e568aa74ad30e5429a7870b53dfa8ed8e2"
+    "sha256": "a124a7253e9a71a92f35085e58a58e37fff500dbb640927b16b0473a8c4f9d4f"
   }
 ]

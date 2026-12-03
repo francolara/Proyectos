@@ -5,9 +5,9 @@ if(region&&dialog){
     const frame=dialog.querySelector('iframe'),list=region.querySelector('[data-material-price-list]'),status=region.querySelector('[data-material-price-status]'),material=region.dataset.materialTariffs;
     let busy=false,endLoading,request=0;
     const page=()=>Number(list.querySelector('[data-price-page]')?.dataset.pricePage||1);
-    async function refresh(selected=page()){
-        const current=++request;status.textContent='Consultando precios…';
-        try{const response=await fetch(`/Maestros/materiales/${encodeURIComponent(material)}/Tarifas?page=${selected}`,{headers:{'X-Requested-With':'XMLHttpRequest'}});if(!response.ok||response.redirected)throw new Error();const html=await response.text();if(current!==request)return;list.innerHTML=html;status.textContent='Precios actualizados.';}
+    async function refresh(selected=page(), saved=false){
+        const current=++request;status.classList.remove('hyt-success-notice');status.textContent='Consultando precios…';
+        try{const response=await fetch(`/Maestros/materiales/${encodeURIComponent(material)}/Tarifas?page=${selected}`,{headers:{'X-Requested-With':'XMLHttpRequest'}});if(!response.ok||response.redirected)throw new Error();const html=await response.text();if(current!==request)return;list.innerHTML=html;status.textContent='Precios actualizados.';if(saved)status.classList.add('hyt-success-notice');}
         catch{if(current===request)status.textContent='No se pudieron actualizar los precios. Vuelve a consultar la ficha.';}
     }
     function close(){if(busy)return;endLoading?.();endLoading=null;setDialog(dialog,false);frame.src='about:blank';}
@@ -24,6 +24,6 @@ if(region&&dialog){
         if(event.origin!==location.origin||event.source!==frame.contentWindow||String(event.data?.materialId)!==material)return;
         if(event.data.type==='hyt-price-busy'){busy=!!event.data.busy;if(dialog.open)setDialog(dialog,true,busy,close);}
         if(event.data.type==='hyt-price-cancel'){if(!busy){close();refresh();}}
-        if(event.data.type==='hyt-price-saved'){busy=false;close();refresh(event.data.resetPage?1:page());}
+        if(event.data.type==='hyt-price-saved'){busy=false;close();refresh(event.data.resetPage?1:page(), true);}
     });
 }

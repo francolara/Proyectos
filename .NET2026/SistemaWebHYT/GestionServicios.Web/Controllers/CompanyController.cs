@@ -51,7 +51,7 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
             try
             {
                 await repository.SaveNextBudgetNumberAsync(Actor, attentionType, number, reason!, ct);
-                TempData["Notice"] = "Siguiente correlativo guardado.";
+                TempData["SuccessMessage"] = "Siguiente correlativo guardado.";
                 return RedirectToAction(nameof(BudgetNumber), new { attentionType });
             }
             catch (MaintenanceException error)
@@ -85,7 +85,7 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
             try
             {
                 await repository.AddSeriesAsync(Actor,tipo!,serie!,ct);
-                TempData["Notice"]="Serie guardada.";
+                TempData["SuccessMessage"]="Serie guardada.";
                 return RedirectToAction(nameof(ElectronicDocuments));
             }
             catch(MaintenanceException error){ModelState.AddModelError("",error.Message);}
@@ -106,7 +106,7 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
             await BudgetSignature.ValidateAsync(signature,ct);
             var metadata=await files.SaveAsync(signature,new("firma","FIRMA","Firma","CONFIGURACION"),Guid.NewGuid(),ct,DocumentUploadRules.Folder("FIRMA","Firma"));
             await repository.SaveBudgetSignatureAsync(Actor,signatureName,JsonSerializer.Serialize(metadata),defaultSignature,null,null,ct);
-            TempData["Notice"]="Firma agregada. Puedes elegirla al preparar un presupuesto.";
+            TempData["SuccessMessage"]="Firma agregada. Puedes elegirla al preparar un presupuesto.";
         }
         catch(MaintenanceException error){TempData["Notice"]=error.Message;}
         return RedirectToAction(nameof(Index));
@@ -118,7 +118,7 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
         try
         {
             await repository.SaveBudgetSignatureAsync(Actor,null,null,active is null,id,active,ct);
-            TempData["Notice"]=active is null?"Firma predeterminada actualizada.":"Estado de la firma actualizado.";
+            TempData["SuccessMessage"]=active is null?"Firma predeterminada actualizada.":"Estado de la firma actualizado.";
         }
         catch(MaintenanceException error){TempData["Notice"]=error.Message;}
         return RedirectToAction(nameof(Index));
@@ -147,7 +147,7 @@ public sealed class CompanyController(ICompanySettingsRepository repository,IMai
         if(input.Id.HasValue&&input.Id!=1)ModelState.AddModelError("","Configuración no válida.");
         if(ModelState.IsValid)
         {
-            try{await repository.SaveAsync(Actor,validation.Payload,validation.Version,ct);TempData["Notice"]="Datos de HYT guardados. Los documentos históricos conservan sus datos.";return RedirectToAction(nameof(Index));}
+            try{await repository.SaveAsync(Actor,validation.Payload,validation.Version,ct);TempData["SuccessMessage"]="Datos de HYT guardados. Los documentos históricos conservan sus datos.";return RedirectToAction(nameof(Index));}
             catch(MaintenanceException error){ModelState.AddModelError("",error.Message);}
         }
         return View("Index",new CompanyModel(input,await repository.GetAsync(Actor,1,ct),CanEdit,1){Catalogs=await maintenance.CatalogsAsync(Actor,ct),Signatures=await repository.ListBudgetSignaturesAsync(Actor,ct)});

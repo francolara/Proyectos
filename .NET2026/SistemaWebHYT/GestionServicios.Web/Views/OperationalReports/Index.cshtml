@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Ofrece Visualizar y Descargar para cada adjunto del pago. *@
 @model GestionServicios.Web.Controllers.OperationalReportPage
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Filtros, listados, evidencia e impresión de Planillas y Logística. *@
 @{
@@ -160,7 +161,12 @@ else
                                     {
                                         <details>
                                             <summary>Ver @files.Length @(files.Length == 1 ? "adjunto" : "adjuntos")</summary>
-                                            <ul>@foreach (var file in files) { <li><a href="@file.Url">@file.Name</a></li> }</ul>
+                                            <ul aria-label="Documentos del pago">
+                                                @foreach (var file in files)
+                                                {
+                                                    <partial name="_PaymentDocumentLinks" model="file" />
+                                                }
+                                            </ul>
                                         </details>
                                     }
                                 </td>

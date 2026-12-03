@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Separa los parámetros de impresión de la paginación y habilita la impresión de clientes, tiendas y contactos. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Filtros de estado y afectación a detracción en materiales e impresión. *@
 @{ViewData["Wide"]=true;}
 @using GestionServicios.Web.ViewModels.Maintenance
@@ -8,9 +9,9 @@
 @{ ViewData["Title"] = Model.Entity.Title; }
 <header class="hyt-page-header"><div><h1>@Model.Entity.Title</h1><p>Consulta y administra los registros de HYT.</p></div>
 <div class="hyt-master-related">
-@if (Model.Entity.Key == "materiales" && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+@if (Model.CanPrint)
 {
-    <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@Model.Grid.Query" asp-route-print="true" target="_blank" rel="noopener">Imprimir listado</a>
+    <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@Model.Grid.PrintQuery()" target="_blank" rel="noopener">Imprimir listado</a>
 }
 
 @if (Model.CanEdit) { <a class="hyt-button-primary" asp-action="New" asp-route-entity="@Model.Entity.Key" asp-route-parentId="@Model.ParentId" asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)">Nuevo registro</a> }

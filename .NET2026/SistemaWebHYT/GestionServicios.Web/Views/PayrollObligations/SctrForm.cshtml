@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Agrega el adjunto privado a la ficha SCTR. *@
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Pólizas SCTR por trabajador y estado visual de vigencia. *@
@@ -13,7 +14,7 @@
     <div><h1>@ViewData["Title"]</h1></div>
     <a asp-action="Sctr" class="hyt-button-secondary">Volver al listado</a>
 </header>
-@if (TempData["ObligationMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["ObligationMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
 @if (Model.CanEdit)
 {

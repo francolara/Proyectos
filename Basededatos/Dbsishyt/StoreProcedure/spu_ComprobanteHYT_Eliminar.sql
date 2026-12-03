@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Impide eliminar facturas con cobros aplicados.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Elimina comprobantes sin pagos ni factoring y sus vínculos, con auditoría y sincronización de OC.
 USE [SistemaWebHYT];
 GO
@@ -27,6 +28,8 @@ BEGIN
         END;
         IF @Actual<>@Version
             THROW 51601,N'[HYT_CONCURRENCIA] El comprobante cambió. Vuelve a abrirlo antes de eliminar.',1;
+        IF EXISTS(SELECT 1 FROM dbo.CobranzaAplicacionHYT AS aplicacion WHERE aplicacion.ComprobanteId=@Id)
+            THROW 51601,N'[HYT_VALIDACION] La factura tiene cobros registrados. No se puede eliminar.',1;
         IF EXISTS(SELECT 1 FROM dbo.ComprobanteHYTPago AS pago WITH(UPDLOCK,HOLDLOCK) WHERE pago.ComprobanteId=@Id)
             THROW 51601,N'[HYT_VALIDACION] El registro tiene pagos o cancelaciones de detracción. No se puede eliminar.',1;
         IF EXISTS(SELECT 1 FROM dbo.FactoringFacturaHYT AS factura WITH(UPDLOCK,HOLDLOCK) WHERE factura.ComprobanteId=@Id)

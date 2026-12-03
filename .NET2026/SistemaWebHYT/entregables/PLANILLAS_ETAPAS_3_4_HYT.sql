@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Agrega la anulación de pagos a proveedores.
 -- Firma: FRANCO LARA | Create date: 09/11/2026 | Pagos periódicos, cierre, ceses, obligaciones y reportes de Planillas.
 -- Paquete incremental. Ejecutar con sqlcmd -b -f 65001 después de PLANILLAS_HYT.sql.
 USE [SistemaWebHYT];
@@ -31,6 +32,21 @@ BEGIN
             AND PeriodoDesde IS NOT NULL AND PeriodoHasta IS NOT NULL AND PeriodoDesde <= PeriodoHasta));
 END;
 GO
+
+-- Fuente: Script/088_AnulacionPagoProveedorHYT.sql
+USE [SistemaWebHYT];
+GO
+IF COL_LENGTH(N'dbo.PagoProveedorHYT', N'FechaAnulacion') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT ADD FechaAnulacion DATETIME2(3) NULL;
+IF COL_LENGTH(N'dbo.PagoProveedorHYT', N'MotivoAnulacion') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT ADD MotivoAnulacion NVARCHAR(300) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_PagoProveedorHYT_Anulacion', N'C') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT WITH CHECK ADD CONSTRAINT CK_PagoProveedorHYT_Anulacion CHECK (
+        (FechaAnulacion IS NULL AND MotivoAnulacion IS NULL)
+        OR (FechaAnulacion IS NOT NULL AND MotivoAnulacion IS NOT NULL AND LEN(TRIM(MotivoAnulacion)) > 0));
+GO
+
 
 -- Fuente: StoreProcedure/spu_PagoProveedor_Registrar.sql
 -- =============================================
@@ -85,6 +101,9 @@ BEGIN
 
         IF @PagoId IS NOT NULL
         BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.PagoProveedorHYT AS pago
+                       WHERE pago.PagoProveedorId = @PagoId AND pago.FechaAnulacion IS NOT NULL)
+                THROW 51000, N'El abono de esta operacion ya fue anulado. Abre un registro nuevo.', 1;
             IF NOT EXISTS (
                 SELECT 1 FROM dbo.PagoProveedorHYT AS pago
                 WHERE pago.PagoProveedorId = @PagoId AND pago.UsuarioRegistro = @UsuarioId
@@ -100,7 +119,7 @@ BEGIN
             DECLARE @Pagado DECIMAL(18,2);
             SELECT @Pagado = COALESCE(SUM(pago.Importe), 0)
             FROM dbo.PagoProveedorHYT AS pago
-            WHERE pago.CostoProveedorId = @CostoProveedorId;
+            WHERE pago.CostoProveedorId = @CostoProveedorId AND pago.FechaAnulacion IS NULL;
 
             IF @Importe > @Costo - @Pagado
                 THROW 51000, N'El importe excede el saldo pendiente.', 1;
@@ -128,6 +147,63 @@ BEGIN
 END;
 GO
 
+-- Fuente: StoreProcedure/spu_PagoProveedor_Anular.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_PagoProveedor_Anular
+    @UsuarioId NVARCHAR(128),
+    @CostoProveedorId BIGINT,
+    @PagoProveedorId BIGINT,
+    @Motivo NVARCHAR(1000)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PROVEEDOR.CONSULTAR') = 0
+           OR dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PROVEEDOR.EDITAR') = 0
+            THROW 51000, N'No tiene permiso para anular pagos a proveedores.', 1;
+
+        SET @Motivo = NULLIF(TRIM(@Motivo), N'');
+        IF @Motivo IS NULL OR LEN(@Motivo) > 300
+            THROW 51000, N'Indique un motivo de anulación de hasta 300 caracteres.', 1;
+
+        BEGIN TRANSACTION;
+        DECLARE @Costo DECIMAL(18,2);
+        SELECT @Costo = costo.Importe
+        FROM dbo.CostoProveedorPresupuesto AS costo WITH (UPDLOCK, HOLDLOCK)
+        WHERE costo.CostoProveedorId = @CostoProveedorId;
+        IF @Costo IS NULL OR NOT EXISTS (
+            SELECT 1 FROM dbo.PagoProveedorHYT AS pago
+            WHERE pago.PagoProveedorId = @PagoProveedorId AND pago.CostoProveedorId = @CostoProveedorId)
+            THROW 51000, N'El abono no pertenece a este costo.', 1;
+
+        UPDATE dbo.PagoProveedorHYT
+        SET FechaAnulacion = SYSUTCDATETIME(), MotivoAnulacion = @Motivo
+        WHERE PagoProveedorId = @PagoProveedorId AND CostoProveedorId = @CostoProveedorId AND FechaAnulacion IS NULL;
+
+        IF @@ROWCOUNT = 1
+        BEGIN
+            DECLARE @RegistroId NVARCHAR(100) = CONVERT(NVARCHAR(100), @PagoProveedorId);
+            DECLARE @CorrelacionId UNIQUEIDENTIFIER = NEWID();
+            EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'PagoProveedorHYT', @RegistroId,
+                N'ANULAR', @EstadoAnterior = N'REGISTRADO', @EstadoNuevo = N'ANULADO', @Motivo = @Motivo;
+        END;
+        COMMIT TRANSACTION;
+        SELECT @PagoProveedorId AS PagoProveedorId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
+        SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
+        RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_PagoProveedor_Anular TO hyt_app_executor;
+GO
+
+
 -- Fuente: StoreProcedure/spu_PagoProveedor_Listar.sql
 -- =============================================
 -- Author:        FRANCO LARA
@@ -139,7 +215,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.spu_PagoProveedor_Listar
     @UsuarioId NVARCHAR(128),
     @CostoProveedorId BIGINT,
-    @Pagina INT = 1
+    @Pagina INT = 1,
+    @PagoProveedorId BIGINT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -153,10 +230,11 @@ BEGIN
         SELECT pago.PagoProveedorId, pago.Importe, pago.FechaPago, pago.Referencia,
                pago.Frecuencia, pago.PeriodoDesde, pago.PeriodoHasta,
                pago.FechaRegistro, pago.UsuarioRegistro, costo.MonedaCodigo,
-               COUNT_BIG(1) OVER () AS Total
+               COUNT_BIG(1) OVER () AS Total, pago.FechaAnulacion, pago.MotivoAnulacion
         FROM dbo.PagoProveedorHYT AS pago
         INNER JOIN dbo.CostoProveedorPresupuesto AS costo ON costo.CostoProveedorId = pago.CostoProveedorId
         WHERE pago.CostoProveedorId = @CostoProveedorId
+            AND (@PagoProveedorId IS NULL OR pago.PagoProveedorId = @PagoProveedorId)
         ORDER BY pago.FechaPago DESC, pago.PagoProveedorId DESC
         OFFSET (CONVERT(BIGINT, @Pagina) - 1) * 20 ROWS FETCH NEXT 20 ROWS ONLY;
     END TRY
@@ -722,6 +800,7 @@ BEGIN
                                   CONVERT(DECIMAL(18,2), SUM(pago.Importe)) AS PagadoAcumulado
                            FROM dbo.PagoProveedorHYT AS pago
                            WHERE pago.CostoProveedorId = costo.CostoProveedorId AND pago.FechaPago <= @Hasta
+                             AND pago.FechaAnulacion IS NULL
                        ) AS abonos
                        WHERE @VerProveedores = 1
                          AND (costo.FechaRegistro < @HastaUtc OR abonos.PagadoAcumulado IS NOT NULL)

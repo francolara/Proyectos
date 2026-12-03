@@ -1,6 +1,49 @@
 using System.Globalization;
+using GestionServicios.Application.Payroll;
 using GestionServicios.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 namespace GestionServicios.Web.ViewModels.Shared;
+
+public sealed record PaymentDocumentLinks(string Name, string PreviewUrl, string DownloadUrl)
+{
+    public static PaymentDocumentLinks Create(IUrlHelper url, string controller, string name, object routeValues)
+    {
+        var route = new RouteValueDictionary(routeValues) { ["download"] = false };
+        var previewUrl = url.Action("PaymentDocument", controller, route)!;
+        route["download"] = true;
+        return new(name, previewUrl, url.Action("PaymentDocument", controller, route)!);
+    }
+}
+
+public sealed record PayrollPaymentSummary(string? Entity, DateOnly Date, string? Reference,
+    string? Observation, IReadOnlyList<PaymentDocumentLinks> Documents);
+
+public sealed record PayrollPeriodSummary(string Id, string Title, DateOnly From, DateOnly To, long? Number,
+    string Status, IReadOnlyList<PayrollPaymentSummary> Payments)
+{
+    public static PayrollPeriodSummary ForPlan(IUrlHelper url, PayPlan plan)
+    {
+        var title = plan.Frecuencia switch
+        {
+            "QUINCENAL" when plan.Desde.Day <= 15 => "Primera quincena",
+            "QUINCENAL" => "Segunda quincena",
+            "SEMANAL" => "Período semanal",
+            "MENSUAL" => "Período mensual",
+            _ => "Período semestral"
+        };
+        var status = plan.FechaPago.HasValue ? "PAGADA" : plan.PlanId.HasValue ? "PENDIENTE" : "SIN GUARDAR";
+        PayrollPaymentSummary[] payments = [];
+        if (plan.FechaPago is DateOnly paid)
+        {
+            var from = plan.Desde.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var documents = (plan.AdjuntosPago ?? []).Select((document, index) => PaymentDocumentLinks.Create(
+                url, "PayPlanning", document.NombreOriginal, new { frequency = plan.Frecuencia, from, index })).ToArray();
+            payments = [new(null, paid, plan.ReferenciaPago, plan.ObservacionPago, documents)];
+        }
+        return new("pay-plan", title, plan.Desde, plan.Hasta, plan.NumeroPlan, status, payments);
+    }
+}
 
 public static class IntegerDisplay
 {
@@ -47,7 +90,9 @@ public sealed class GridModel
     public string Label { get; init; } = "Resultados";
     public string Controller { get; init; } = "Home";
     public string Action { get; init; } = "Index";
+    public string? ConsultEditAction { get; init; }
     public IReadOnlyList<string> Headers { get; init; } = [];
+    public IReadOnlyDictionary<int,string>? HeaderPartials { get; init; }
     public IReadOnlyList<GridRow> Rows { get; init; } = [];
     public long TotalRecords { get; init; }
     public int Page { get; init; } = 1;
@@ -56,6 +101,7 @@ public sealed class GridModel
     public Dictionary<string,string> Query { get; init; } = [];
     public Dictionary<string,string> RowQuery { get; init; } = [];
     public Dictionary<string,string> QueryFor(int page) => new(Query) { ["page"] = page.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+    public Dictionary<string,string> PrintQuery() => new(Query) { ["print"] = "true" };
     public void Validate()
     {
         if (Rows.Count > 20 || Page < 1 || TotalRecords < 0 || Rows.Any(row => row.Cells.Count != Headers.Count))

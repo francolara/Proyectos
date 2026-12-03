@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.PayrollConceptForm
 @* Firma: FRANCO LARA - 10/11/2026 | Ficha de alta, consulta y edición de conceptos de planilla. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
@@ -6,7 +7,7 @@
     <h1>@ViewData["Title"]</h1>
     <a asp-action="Index" class="hyt-button-secondary">Volver al listado</a>
 </header>
-@if (TempData["PayrollConceptSaved"] is string message) { <p role="status">@message</p> }
+@if (TempData["PayrollConceptSaved"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 <form asp-action="Save" method="post" class="hyt-panel hyt-master-form">
     <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
     <input asp-for="Id" type="hidden" />

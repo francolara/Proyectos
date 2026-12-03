@@ -202,16 +202,33 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     }
 
     public Task<IReadOnlyList<Supplier>> SuppliersAsync(string actor, long? supplierId, string? search, bool activeOnly, int page, CancellationToken ct)
-        => Task.FromResult<IReadOnlyList<Supplier>>(supplierId is null ? [supplier with { Account = null }] : [supplier]);
+    {
+        if (supplierId is null && search == "directorio-reportes")
+        {
+            return Task.FromResult<IReadOnlyList<Supplier>>(Enumerable.Range(1, 21).Skip((page - 1) * 20).Take(20)
+                .Select(number => supplier with { Id = number, TaxId = $"200000000{number:D2}", Total = 21,
+                    Account = null, Cci = null, WithholdingAccount = null }).ToArray());
+        }
+        if (supplierId is > 1)
+            return Task.FromResult<IReadOnlyList<Supplier>>([supplier with { Id = supplierId.Value, TaxId = $"200000000{supplierId.Value:D2}",
+                Cci = "00012345678901234567", WithholdingAccount = "00012345678" }]);
+        return Task.FromResult<IReadOnlyList<Supplier>>(supplierId is null
+            ? [supplier with { Account = null, Cci = null, WithholdingAccount = null }] : [supplier]);
+    }
 
     public Task<long> SaveSupplierAsync(string actor, SupplierInput input, CancellationToken ct)
     {
-        supplier = supplier with { Name = input.Name, Account = input.Account };
+        supplier = supplier with
+        {
+            Name = input.Name, Account = input.Account,
+            WithholdingAccount = input.UpdateWithholdingAccount ? input.WithholdingAccount : supplier.WithholdingAccount
+        };
         return Task.FromResult(1L);
     }
 
     public Task<IReadOnlyList<SupplierCost>> CostsAsync(string actor, long? budgetId, long? supplierId, long? costId, bool pendingOnly, int page, CancellationToken ct, SupplierCostFilters? filters = null)
-        => Task.FromResult<IReadOnlyList<SupplierCost>>(cost is null || (pendingOnly || filters?.Status == "PENDIENTES") && cost.Balance == 0 ? [] : [cost]);
+        => Task.FromResult<IReadOnlyList<SupplierCost>>(cost is null || (pendingOnly || filters?.Status == "PENDIENTES") && cost.Balance == 0
+            || filters?.Status == "PAGADOS" && cost.Balance > 0 ? [] : [cost]);
 
     public Task<long> SaveCostAsync(string actor, SupplierCostInput input, CancellationToken ct)
     {
@@ -220,8 +237,22 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
         return Task.FromResult(1L);
     }
 
-    public Task<IReadOnlyList<SupplierPayment>> PaymentsAsync(string actor, long costId, int page, CancellationToken ct)
-        => Task.FromResult<IReadOnlyList<SupplierPayment>>(payment is null ? [] : [payment]);
+    public Task<IReadOnlyList<SupplierPayment>> PaymentsAsync(string actor, long costId, int page, CancellationToken ct, long? paymentId = null)
+        => Task.FromResult<IReadOnlyList<SupplierPayment>>(cost?.Id != costId || payment is null || paymentId.HasValue && payment.Id != paymentId
+            ? [] : [payment]);
+
+    public Task<long> CancelPaymentAsync(string actor, long costId, long paymentId, string reason, CancellationToken ct)
+    {
+        if (cost?.Id != costId || payment is null || payment.Id != paymentId)
+            throw new InvalidOperationException("No existe el abono.");
+        if (!payment.CancelledAt.HasValue)
+        {
+            payment = payment with { CancelledAt = DateTime.UtcNow, CancellationReason = reason };
+            var paid = cost.Paid - payment.Amount;
+            cost = cost with { Paid = paid, Balance = cost.Amount - paid, Status = paid == 0 ? "PENDIENTE" : "PARCIAL" };
+        }
+        return Task.FromResult(paymentId);
+    }
 
     public Task<long> SavePaymentAsync(string actor, SupplierPaymentInput input, CancellationToken ct)
     {
@@ -241,8 +272,11 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     public Task<long> SavePositionAsync(string actor, WorkerPosition input, CancellationToken ct)
         => Task.FromResult(1L);
 
+    public WorkerInput? LastWorkerInput { get; private set; }
+
     public Task<long> SaveWorkerAsync(string actor, WorkerInput input, CancellationToken ct)
     {
+        LastWorkerInput = input;
         if (input.UpdateCtsAccount) worker = worker with { CuentaCts = input.CuentaCts, BancoCts = input.BancoCts, CciCts = input.CciCts };
         return Task.FromResult(1L);
     }

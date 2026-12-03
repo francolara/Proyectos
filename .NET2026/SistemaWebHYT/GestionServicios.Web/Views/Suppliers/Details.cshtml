@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y corrige la ruta del formulario para altas y ediciones. Agrega las pestañas Abonos y Detracciones. *@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @model GestionServicios.Web.Controllers.SupplierDetails
@@ -16,11 +17,16 @@
 </header>
 @if (TempData["SupplierSaved"] is string message)
 {
-    <p role="status">@message</p>
+    <p class="hyt-success-notice" role="status">@message</p>
 }
 @if (Model.Editing)
 {
-    <form asp-action="Save" asp-route-id="@input.Id" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="hyt-panel hyt-master-form hyt-payroll-form">
+    var saveRoute = new Dictionary<string, string>();
+    if (input.Id is long id)
+        saveRoute["id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    if (Model.ReturnUrl is string returnUrl)
+        saveRoute["returnUrl"] = returnUrl;
+    <form asp-route="GuardarProveedor" asp-all-route-data="@saveRoute" method="post" class="hyt-panel hyt-master-form hyt-payroll-form">
         <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
         <input type="hidden" name="Version" value="@input.Version" />
         <h2>Datos generales</h2>
@@ -44,7 +50,11 @@
         @if (Model.CanSeeAccount)
         {
             <h2 class="hyt-payroll-group-title">Datos bancarios</h2>
-            <div class="hyt-master-fields">
+            <div class="hyt-profile-tabs" role="tablist" aria-label="Datos bancarios" data-supplier-bank-tabs hidden>
+                <button type="button" id="supplier-payout-tab" role="tab" aria-selected="true" aria-controls="supplier-payout-panel">Abonos</button>
+                <button type="button" id="supplier-withholding-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="supplier-withholding-panel">Detracciones</button>
+            </div>
+            <div id="supplier-payout-panel" role="tabpanel" aria-labelledby="supplier-payout-tab" class="hyt-master-fields">
                 <div class="hyt-field">
                     <label for="suppliers-bank-1">Banco</label>
                     <div class="hyt-catalog-field">
@@ -61,6 +71,18 @@
                     <input id="suppliers-cci" name="Cci" value="@input.Cci" inputmode="numeric" pattern="[0-9]{20}" maxlength="20" autocomplete="off" />
                 </div>
             </div>
+            <div id="supplier-withholding-panel" role="tabpanel" aria-labelledby="supplier-withholding-tab" class="hyt-master-fields"
+                 data-bank-error="@(ViewData.ModelState[nameof(input.WithholdingAccount)]?.Errors.Count > 0 ? "true" : "false")">
+                <input type="hidden" name="EditWithholdingAccount" value="true" />
+                <div class="hyt-field">
+                    <label for="supplier-withholding-account">Número de cuenta de detracciones</label>
+                    <input id="supplier-withholding-account" name="WithholdingAccount" value="@input.WithholdingAccount"
+                           inputmode="numeric" pattern="[0-9]{11}" maxlength="11" autocomplete="off"
+                           aria-describedby="supplier-withholding-account-help" />
+                    <small id="supplier-withholding-account-help">Banco de la Nación · 11 dígitos</small>
+                </div>
+            </div>
+            <script src="~/hyt-worker-bank-tabs.js" asp-append-version="true" defer></script>
         }
         else if (input.Bank is not null)
         {
@@ -81,6 +103,7 @@ else
         @if (Model.CanSeeAccount)
         {
             <dt>CCI</dt><dd>@(input.Cci ?? "Sin registrar")</dd>
+            <dt>Cuenta de detracciones (Banco de la Nación)</dt><dd>@(input.WithholdingAccount ?? "Sin registrar")</dd>
         }
     </dl>
     @if (Model.CanEdit)

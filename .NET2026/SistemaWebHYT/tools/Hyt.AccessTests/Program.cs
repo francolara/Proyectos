@@ -66,7 +66,7 @@ if (args.Contains("--listing-reports"))
     var access = new TestAccessRepository();
     string[] sourcePermissions = ["PRESUPUESTOS.CONSULTAR", "OC_CLIENTE.CONSULTAR", "GUIAS.CONSULTAR",
         "FACTURADO.CONSULTAR", "CONFIRMACIONES.CONSULTAR", "MATERIALES.CONSULTAR", "TARIFARIOS.CONSULTAR",
-        "UNIDADES.CONSULTAR", "FACTORING.CONSULTAR", .. payrollPermissions];
+        "UNIDADES.CONSULTAR", "FACTORING.CONSULTAR", "COBRANZA.CONSULTAR", "CLIENTES.CONSULTAR", "TIENDAS.CONSULTAR", .. payrollPermissions];
     access.Account = access.Account with { Permissions = [.. sourcePermissions, "REPORTES.IMPRIMIR"] };
     using var reportFactory = new HytFactory(access);
     using var reportClient = reportFactory.CreateClient(new WebApplicationFactoryClientOptions
@@ -83,6 +83,29 @@ if (args.Contains("--listing-reports"))
         ValidateMaintenance(response.StatusCode == HttpStatusCode.Redirect, "Autenticación de reportes");
     }
     await SignIn();
+    var paginatedListings = new (string Url, string PageKey, string Filter)[]
+    {
+        ("/Maestros/materiales?search=acero&active=true&affectedByWithholding=false", "page", "affectedByWithholding=false"),
+        ("/Presupuestos?type=INVITACION", "page", "type=INVITACION"),
+        ("/Seguimiento/oc-cliente?state=CONFIRMADO", "page", "state=CONFIRMADO"),
+        ("/Seguimiento/guias?search=guia", "page", "search=guia"),
+        ("/Administracion/Cobranza?buscar=prueba-paginacion&estado=PENDIENTE", "pagina", "estado=PENDIENTE")
+    };
+    static string LinkFor(string html, string label) =>
+        WebUtility.HtmlDecode(Regex.Match(html, $"""<a[^>]*href="([^"]+)"[^>]*>{label}</a>""").Groups[1].Value);
+    foreach (var (url, pageKey, filter) in paginatedListings)
+    {
+        var firstPage = await reportClient.GetStringAsync(url);
+        var next = LinkFor(firstPage, "Siguiente");
+        ValidateMaintenance(next.Contains($"{pageKey}=2") && next.Contains(filter) && !next.Contains("print="),
+            "Siguiente conserva la página y el filtro del listado " + url);
+        var secondPage = await reportClient.GetStringAsync(next);
+        var previous = LinkFor(secondPage, "Anterior");
+        var print = LinkFor(secondPage, "Imprimir listado");
+        ValidateMaintenance(previous.Contains($"{pageKey}=1") && previous.Contains(filter) && !previous.Contains("print=") &&
+            print.Contains(filter) && print.Contains("print=true") && !print.Contains($"{pageKey}="),
+            "Anterior y la impresión son enlaces independientes " + url);
+    }
     reportFactory.Documents.RichList = true;
     var november = new DateOnly(2026, 11, 1);
     var payroll = reportFactory.Services.GetRequiredService<IPayrollObligationsRepository>();
@@ -93,7 +116,7 @@ if (args.Contains("--listing-reports"))
     var routes = new (string Url, string Data, string Preserved)[]
     {
         ("/Presupuestos?search=prueba-reporte&type=INVITACION&from=2026-11-01&to=2026-11-30&page=2", "REPORTE-21", "type=INVITACION"),
-        ("/Seguimiento/oc-cliente?search=prueba-reporte&pendingInvoice=true", "Totales por moneda", "pendingInvoice=true"),
+        ("/Seguimiento/oc-cliente?search=prueba-reporte&state=EJECUTADO", "Totales por moneda", "state=EJECUTADO"),
         ("/Seguimiento/guias?search=prueba-reporte", "OC-000A/01", "search=prueba-reporte"),
         ("/Planillas/SCTR?estado=POR_VENCER&trabajador=segundo", "Segundo trabajador", "trabajador=segundo"),
         ("/Maestros/materiales?search=prueba-reporte", "Tarifa PEN", "search=prueba-reporte"),
@@ -111,7 +134,7 @@ if (args.Contains("--listing-reports"))
     foreach (var route in routes)
     {
         var listing = await reportClient.GetStringAsync(route.Url);
-        var button = Regex.Match(listing, "<a[^>]*>Imprimir listado</a>").Value;
+        var button = Regex.Match(listing, "<a[^>]*>Imprimir (?:listado|planificación)</a>").Value;
         var href = WebUtility.HtmlDecode(Regex.Match(button, "href=\"([^\"]+)\"").Groups[1].Value);
         ValidateMaintenance(href.Contains(route.Preserved) && href.Contains("print=true") && !href.Contains("page=") && !href.Contains("pagina=") &&
             button.Contains("target=\"_blank\""), "Enlace con filtros " + route.Url);
@@ -142,7 +165,41 @@ if (args.Contains("--listing-reports"))
                 report.Contains("<td>PEN</td>") && report.Contains("<td>USD</td>"),
                 "Se incluyen ambas páginas de comprobantes y se distinguen las monedas");
     }
+    var directoryReports = new (string Url, string LastRecord, string[] RequiredData)[]
+    {
+        ("/Proveedores", "20000000021", ["Banco de abonos", "000012345", "00012345678901234567", "00012345678"]),
+        ("/Maestros/clientes", "DIR-021", ["000SAP-DIRECTORIO", "20000000021", "Enlaces para documentos", "https://example.com/documentos", "Registrado por"]),
+        ("/Maestros/tiendas", "DIR-021", ["FICO-0021", "Zona centro", "CLI-000099", "150101", "Actualizado por"]),
+        ("/Maestros/contactos", "DIR-021", ["000210021", "Supervisor", "contacto21@example.com", "Tienda de prueba", "Registrado por"])
+    };
+    foreach (var (url, lastRecord, requiredData) in directoryReports)
+    {
+        var parent = url.EndsWith("/tiendas", StringComparison.Ordinal) ? "&parentId=5" : "";
+        var list = await reportClient.GetStringAsync(url + "?search=directorio-reportes&page=2" + parent);
+        var href = LinkFor(list, "Imprimir listado");
+        ValidateMaintenance(href.Contains("search=directorio-reportes") && href.Contains("print=true") &&
+            !href.Contains("page=") && (parent.Length == 0 || href.Contains("parentId=5")),
+            "La impresión de maestro conserva el filtro y omite la página " + url);
+        var html = WebUtility.HtmlDecode(await reportClient.GetStringAsync(href));
+        ValidateMaintenance(html.Contains("21 registros") && html.Contains(lastRecord) &&
+            requiredData.All(value => html.Contains(value)) && html.Contains("data-report-print") && html.Contains("data-report-csv"),
+            "El reporte de maestro contiene la ficha completa y las 21 filas " + url);
+        if (parent.Length > 0)
+            ValidateMaintenance(reportFactory.Maintenance.LastParentId == 5, "La impresión respeta el cliente que filtra las tiendas");
+    }
+    access.Account = access.Account with { Permissions = [.. sourcePermissions.Where(permission => permission != "PROVEEDORES.CUENTA"), "REPORTES.IMPRIMIR"] };
+    var supplierPrintRestricted = WebUtility.HtmlDecode(await reportClient.GetStringAsync("/Proveedores?search=directorio-reportes&print=true"));
+    ValidateMaintenance(supplierPrintRestricted.Contains("****2345") && !supplierPrintRestricted.Contains("00012345678") &&
+        !supplierPrintRestricted.Contains("Número de cuenta"), "Imprimir proveedores sin permiso bancario conserva solo la cuenta enmascarada");
+
     access.Account = access.Account with { Permissions = sourcePermissions };
+    foreach (var (url, _, _) in directoryReports)
+    {
+        using var deniedDirectoryPrint = await reportClient.GetAsync(url + "?print=true");
+        ValidateMaintenance(!(await reportClient.GetStringAsync(url)).Contains("Imprimir listado") &&
+            deniedDirectoryPrint.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Redirect,
+            "El reporte de maestro exige permiso de impresión " + url);
+    }
     using var deniedPrint = await reportClient.GetAsync("/Presupuestos?print=true");
     var listingWithoutPermission = await reportClient.GetStringAsync("/Presupuestos");
     ValidateMaintenance(!listingWithoutPermission.Contains("Imprimir listado") &&
@@ -223,6 +280,8 @@ async Task<HttpResponseMessage> Login(string name, string password, string? retu
 }
 
 Check((await client.GetAsync("/")).StatusCode == HttpStatusCode.Redirect, "Inicio privado redirige al acceso");
+Check((await client.GetAsync("/Utilitario/UnirPdf")).StatusCode == HttpStatusCode.Redirect,
+    "Unir PDF requiere una sesión de HYT");
 var loginHtml = await client.GetStringAsync("/Acceso");
 Check(loginHtml.Contains("HYT") && loginHtml.Contains("autocomplete=\"current-password\""), "Acceso HYT y campos identificados");
 Check((await client.PostAsync("/Acceso", new FormUrlEncodedContent(new Dictionary<string, string> { ["UserName"] = "operador", ["Password"] = repository.Password }))).StatusCode == HttpStatusCode.BadRequest, "POST sin antifalsificación rechazado");
@@ -232,9 +291,21 @@ var bad = await Login("operador", "incorrecta");
 Check(WebUtility.HtmlDecode(await bad.Content.ReadAsStringAsync()).Contains("No se pudo iniciar sesión") && repository.Failures == 1, "Contraseña incorrecta registra intento fallido");
 repository.Account = repository.Account with { Active = false };
 Check(WebUtility.HtmlDecode(await (await Login("operador", repository.Password)).Content.ReadAsStringAsync()).Contains("No se pudo iniciar sesión"), "Cuenta desactivada no puede entrar");
-repository.Account = repository.Account with { Active = true, LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(15) };
-Check(WebUtility.HtmlDecode(await (await Login("operador", repository.Password)).Content.ReadAsStringAsync()).Contains("No se pudo iniciar sesión"), "Cuenta bloqueada no puede entrar");
-repository.Account = repository.Account with { LockoutEnd = null };
+var lockoutEnd = DateTimeOffset.UtcNow.AddMinutes(15);
+repository.Account = repository.Account with { Active = true, LockoutEnd = lockoutEnd };
+var locked = await Login("operador", repository.Password);
+var lockedHtml = WebUtility.HtmlDecode(await locked.Content.ReadAsStringAsync());
+var lockoutEndPeru = lockoutEnd.ToOffset(TimeSpan.FromHours(-5)).ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("es-PE"));
+Check(lockedHtml.Contains("Tu cuenta está bloqueada temporalmente") && lockedHtml.Contains(lockoutEndPeru) &&
+    (await client.GetAsync("/")).StatusCode == HttpStatusCode.Redirect, "Cuenta bloqueada recibe el aviso con hora de Perú y no inicia sesión");
+using (var scope = factory.Services.CreateScope())
+{
+    var accessService = scope.ServiceProvider.GetRequiredService<GestionServicios.Web.Security.AccessService>();
+    var lockedWithWrongPassword = await accessService.SignInAsync("operador", "incorrecta", CancellationToken.None);
+    Check(!lockedWithWrongPassword.Succeeded && lockedWithWrongPassword.LockedUntil is null,
+        "Contraseña incorrecta no revela el bloqueo de la cuenta");
+}
+repository.Account = repository.Account with { LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(-1) };
 var success = await Login("operador", repository.Password, "https://externo.example/");
 Check(success.StatusCode == HttpStatusCode.Redirect && success.Headers.Location?.OriginalString == "/", "Acceso válido y rechazo de retorno externo");
 Check(success.Headers.GetValues("Set-Cookie").Any(value => value.Contains("__Host-Hyt.Session") && value.Contains("secure", StringComparison.OrdinalIgnoreCase) && value.Contains("httponly", StringComparison.OrdinalIgnoreCase)), "Cookie segura, privada y con prefijo Host");
@@ -242,6 +313,13 @@ var home = await client.GetAsync("/");
 var homeHtml = await home.Content.ReadAsStringAsync();
 Check(home.StatusCode == HttpStatusCode.OK && homeHtml.Contains("/modulo/clientes"), "Sesión válida abre inicio y menú permitido");
 Check(!homeHtml.Contains("Usuarios y permisos"), "Menú omite opción sin permiso");
+var pdfUtility = await client.GetStringAsync("/Utilitario/UnirPdf");
+Check(homeHtml.Contains(">Utilitario</p>") && homeHtml.Contains("/Utilitario/UnirPdf") &&
+    pdfUtility.Contains("type=\"file\"") && pdfUtility.Contains("multiple") &&
+    pdfUtility.Contains("Unir y descargar"), "La sesión de HYT abre Unir PDF desde Utilitario");
+var pdfLibLicense = await client.GetStringAsync("/vendor/pdf-lib/pdf-lib.LICENSE.txt");
+Check(pdfLibLicense.Contains("MIT License") && pdfLibLicense.Contains("Andrew Dillon"),
+    "La licencia de pdf-lib se publica junto con la biblioteca");
 var deniedResponse = await client.GetAsync("/modulo/usuarios");
 var denied = await deniedResponse.Content.ReadAsStringAsync();
 Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden && denied.Contains("Acceso restringido") && !denied.Contains("Módulo en preparación"), "Ruta de módulo sin permiso no muestra contenido protegido");
@@ -357,6 +435,30 @@ Check(profileSections.SelectMany(section => section.Modules).Select(module => mo
         menuOptions.Select(option => option.Permission).Distinct().Count(),
     "Perfiles conserva las opciones y el orden del menú con una casilla por permiso compartido");
 var auditRepository = (TestSecurityAdministration)securityFactory.Services.GetRequiredService<ISecurityAdministrationRepository>();
+var priorSecurityPermissions = securityRepository.Account.Permissions;
+auditRepository.UserLockedUntil = DateTimeOffset.UtcNow.AddMinutes(10);
+foreach (var editable in new[] { true, false })
+{
+    securityRepository.Account = securityRepository.Account with
+    {
+        Permissions = editable
+            ? ["USUARIOS.CONSULTAR","USUARIOS.MODIFICAR","USUARIOS.DESBLOQUEAR"]
+            : ["USUARIOS.CONSULTAR","USUARIOS.DESBLOQUEAR"]
+    };
+    var list = await securityClient.GetStringAsync("/Administracion/Usuarios");
+    var url = ConsultLink(list);
+    Check(url == "/Administracion/Usuarios/test-account" + (editable ? "/Editar" : "") &&
+        Regex.Matches(list, ">Consultar</a>").Count == 1 && !Regex.IsMatch(list, ">(Ver|Editar)</a>"),
+        "Usuarios ofrece solo Consultar y abre la ficha según el permiso");
+    var user = WebUtility.HtmlDecode(await securityClient.GetStringAsync(url));
+    Check(user.Contains("Guardar usuario") == editable && user.Contains("Acceso a HYT") &&
+        user.Contains("Desbloquear acceso"), "Acceso a HYT muestra Desbloquear acceso en la ficha autorizada");
+}
+securityRepository.Account = securityRepository.Account with { Permissions = ["USUARIOS.CONSULTAR","USUARIOS.MODIFICAR"] };
+Check(!(await securityClient.GetStringAsync("/Administracion/Usuarios/test-account/Editar")).Contains("Desbloquear acceso"),
+    "La ficha oculta Desbloquear acceso si el perfil no tiene permiso");
+securityRepository.Account = securityRepository.Account with { Permissions = priorSecurityPermissions };
+auditRepository.UserLockedUntil = null;
 var auditFilters = await securityClient.GetStringAsync("/Administracion/Auditoria?entity=Presupuesto&eventAction=GENERAR_IMPRESION");
 Check(auditRepository.LastAuditFilter == ("Presupuesto", "GENERAR_IMPRESION") &&
     Regex.IsMatch(auditFilters, "<option value=\"GENERAR_IMPRESION\"[^>]* selected") &&
@@ -387,13 +489,26 @@ Check(contactGrid.Contains("<th scope=\"col\">Cliente</th>") && contactGrid.Cont
     contactGrid.Contains("Tienda de prueba"), "Contactos muestra Cliente y Tienda en columnas separadas");
 var masterList = await maintenanceClient.GetStringAsync("/Maestros/clientes?search=abc&page=2");
 Check(masterList.Contains("0001-A") && !masterList.Contains("<script>prueba</script>") && masterList.Contains("returnUrl=") && maintenanceFactory.Maintenance.LastPage == 2 && maintenanceFactory.Maintenance.LastSearch == "abc", "Listado real envía búsqueda/página al repositorio y conserva retorno seguro");
-Check(Regex.IsMatch(masterList, "<a[^>]*data-hyt-record-action=\"view\"[^>]*>Ver</a>") &&
-    Regex.IsMatch(masterList, "<a[^>]*data-hyt-record-action=\"edit\"[^>]*>Editar</a>"),
-    "La grilla compartida marca Ver y Editar para el estilo compacto y conserva sus etiquetas");
+string ConsultLink(string html) => WebUtility.HtmlDecode(Regex.Match(html,
+    """<a(?=[^>]*data-hyt-record-action="consult")[^>]*href="([^"]+)"[^>]*>Consultar</a>""").Groups[1].Value);
+var clientConsult = ConsultLink(masterList);
+Check(clientConsult.StartsWith("/Maestros/clientes/1/Editar?", StringComparison.Ordinal) &&
+    Regex.Matches(masterList, """>Consultar</a>""").Count == 1 && !Regex.IsMatch(masterList, ">(Ver|Editar)</a>"),
+    "Clientes tiene una sola acción Consultar que abre el modo editable");
+var editableClient = await maintenanceClient.GetStringAsync(clientConsult);
+Check(editableClient.Contains("Guardar registro") && editableClient.Contains("page=2") && editableClient.Contains("search=abc"),
+    "Consultar cliente conserva los filtros al volver y abre la ficha lista para guardar");
+var editableMasterAccount = repository.Account;
+repository.Account = editableMasterAccount with { Permissions = ["CLIENTES.CONSULTAR"] };
+var readOnlyClientLink = ConsultLink(await maintenanceClient.GetStringAsync("/Maestros/clientes"));
+Check(readOnlyClientLink.StartsWith("/Maestros/clientes/1?", StringComparison.Ordinal) &&
+    !(await maintenanceClient.GetStringAsync(readOnlyClientLink)).Contains("Guardar registro"),
+    "Consultar un maestro sin permiso de edición abre la ficha de solo lectura");
+repository.Account = editableMasterAccount;
 var previousMasterAccount = repository.Account;
 repository.Account = previousMasterAccount with { Permissions = [.. previousMasterAccount.Permissions, "MATERIALES.CONSULTAR"] };
 var beforeMaterialLookup=repository.Account;
-repository.Account=repository.Account with {Permissions=[..repository.Account.Permissions,"MATERIALES.CREAR","REPORTES.IMPRIMIR","TARIFARIOS.CONSULTAR"]};
+repository.Account=repository.Account with {Permissions=[..repository.Account.Permissions,"MATERIALES.CREAR","REPORTES.IMPRIMIR","TARIFARIOS.CONSULTAR","UNIDADES.CONSULTAR"]};
 var withholdingForm=await maintenanceClient.GetStringAsync("/Maestros/materiales/Nuevo");
 Check(withholdingForm.Contains("material-withholding-lookup")&&withholdingForm.Contains("Buscar detracción")&&
     !withholdingForm.Contains("<select id=\"field-CodigoDetraccion\""),"Materiales reutiliza el diálogo de detracciones de comprobantes");
@@ -408,6 +523,8 @@ Check(materialPositionList.Contains("Posición") && materialPositionList.Contain
     "Materiales muestra la posicion con miles en el listado y en la impresion");
 var auditColumns = new[] { "Registro", "Registrado por", "Actualización", "Actualizado por" };
 var materialReportHtml = WebUtility.HtmlDecode(filteredMaterialPrint);
+Check(materialReportHtml.Contains(">Unidad</th>") && !materialReportHtml.Contains(">Código SUNAT</th>"),
+    "La impresión de materiales muestra la unidad y omite el código SUNAT incluso con permiso de unidades");
 Check(auditColumns.All(column => !materialPositionList.Contains($">{column}</th>") &&
     materialReportHtml.Contains($">{column}</th>")) &&
     materialPositionList.Contains(">Tarifa USD</th>") && materialPositionList.Contains(">25.00</td>") &&
@@ -421,16 +538,24 @@ Check(maintenanceFactory.Maintenance.LastActive==false&&maintenanceFactory.Maint
 repository.Account=beforeMaterialLookup;
 var materialTariffHtml = await maintenanceClient.GetStringAsync("/Maestros/materiales/1");
 repository.Account = previousMasterAccount;
-Check(Regex.IsMatch(materialTariffHtml, "<a(?=[^>]*data-material-price-open)(?=[^>]*data-hyt-record-action=\"view\")[^>]*>Ver</a>") &&
-    Regex.IsMatch(materialTariffHtml, "<a(?=[^>]*data-material-price-open)(?=[^>]*data-hyt-record-action=\"edit\")[^>]*>Editar</a>"),
-    "Los tarifarios del material mantienen sus pop-ups con acciones compactas");
+Check(Regex.IsMatch(materialTariffHtml,
+    """<a(?=[^>]*data-material-price-open)(?=[^>]*data-hyt-record-action="consult")(?=[^>]*href="[^"]+/Editar")[^>]*>Consultar</a>""") &&
+    !Regex.IsMatch(materialTariffHtml, """<a[^>]*data-material-price-open[^>]*>(Ver|Editar)</a>"""),
+    "Consultar el tarifario del material conserva el pop-up y abre en edición si corresponde");
 var clientForm = await maintenanceClient.GetStringAsync("/Maestros/clientes/Nuevo");
 Check(clientForm.Contains("internal-record-code") && clientForm.Contains("__RequestVerificationToken") && clientForm.Contains("master-lookup"), "Ficha nueva MVC contiene campos, antifalsificación y popup");
 var invalidMaster = await maintenanceClient.PostAsync("/Maestros/clientes/Guardar", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = await MaintenanceToken("/Maestros/clientes/Nuevo") }));
-Check(invalidMaster.StatusCode == HttpStatusCode.OK && maintenanceFactory.Maintenance.SaveCount == 0, "Formulario inválido conserva vista y no guarda");
+Check(invalidMaster.StatusCode == HttpStatusCode.OK && maintenanceFactory.Maintenance.SaveCount == 0 &&
+    !(await invalidMaster.Content.ReadAsStringAsync()).Contains("hyt-success-notice"),
+    "Formulario inválido conserva la vista sin mostrar una confirmación de guardado");
 var savedMaster = await maintenanceClient.PostAsync("/Maestros/clientes/Guardar", new FormUrlEncodedContent(new Dictionary<string, string>
 { ["__RequestVerificationToken"] = await MaintenanceToken("/Maestros/clientes/Nuevo"), ["Fields[Codigo]"] = "0002-X", ["Fields[TipoEntidad]"] = "JURIDICA", ["Fields[RazonSocial]"] = "Cliente", ["Fields[TipoIdentificacion]"] = "RUC", ["Fields[NumeroIdentificacion]"] = "20123456789", ["Fields[Activo]"] = "true", ["ReturnUrl"] = "https://externo.example" }));
 Check(savedMaster.StatusCode == HttpStatusCode.Redirect && maintenanceFactory.Maintenance.SaveCount == 1 && !savedMaster.Headers.Location!.OriginalString.Contains("externo.example"), "Guardado MVC usa repositorio y rechaza retorno externo");
+var savedMasterHtml = await maintenanceClient.GetStringAsync(savedMaster.Headers.Location!);
+Check(savedMasterHtml.Contains("""<p class="hyt-success-notice" role="status">Registro guardado.</p>"""),
+    "Guardar un maestro muestra la confirmación verde al volver a la ficha");
+Check(!(await maintenanceClient.GetStringAsync(savedMaster.Headers.Location!)).Contains("hyt-success-notice"),
+    "La confirmación verde aparece una sola vez después de guardar");
 Check((await maintenanceClient.GetAsync("/Maestros/clientes/999")).StatusCode == HttpStatusCode.NotFound, "Ficha inexistente responde 404");
 Check((await maintenanceClient.GetAsync("/Maestros/clientes/Ayuda?page=0")).StatusCode == HttpStatusCode.BadRequest, "Ayuda rechaza página inválida");
 var lookupJson = await maintenanceClient.GetStringAsync("/Maestros/clientes/Ayuda?page=2&search=tienda");
@@ -475,13 +600,32 @@ maintenanceFactory.Maintenance.ConcurrentSave = false;
 repository.Account = repository.Account with { Permissions = ["PRESUPUESTOS.CONSULTAR","PRESUPUESTOS.EDITAR"] };
 var budgetListHtml=await maintenanceClient.GetStringAsync("/Presupuestos?search=cliente&from=2026-10-03&to=2026-11-03&page=2");
 Check(budgetListHtml.Contains("PPTO-1")&&!budgetListHtml.Contains("Cliente <prueba>")&&maintenanceFactory.Budgets.RequestedPage==2&&maintenanceFactory.Budgets.From==new DateTimeOffset(2026,10,3,5,0,0,TimeSpan.Zero)&&maintenanceFactory.Budgets.Until==new DateTimeOffset(2026,11,4,5,0,0,TimeSpan.Zero),"Presupuestos filtra límites UTC de Perú y codifica la grilla");
+var budgetConsult = ConsultLink(budgetListHtml);
+Check(budgetConsult.StartsWith("/Presupuestos/1/Editar?", StringComparison.Ordinal) &&
+    Regex.Matches(budgetListHtml, ">Consultar</a>").Count == 1 &&
+    !Regex.IsMatch(budgetListHtml, ">(Ver|Editar)</a>") && budgetListHtml.Contains("Marcar como Enviada") &&
+    (await maintenanceClient.GetStringAsync(budgetConsult)).Contains("Guardar presupuesto"),
+    "Consultar abre un presupuesto editable y conserva las otras acciones del listado");
+var approvedBudget = await maintenanceClient.GetStringAsync("/Presupuestos?search=prueba-reporte&page=2");
+Check(ConsultLink(approvedBudget).StartsWith("/Presupuestos/21?", StringComparison.Ordinal),
+    "Consultar abre en lectura un presupuesto aprobado incluso con permiso de edición");
 var newBudgetHtml=await maintenanceClient.GetStringAsync("/Presupuestos/Nuevo");
 Check(newBudgetHtml.Contains("Draft.Revision[ContratoMarco]")&&!newBudgetHtml.Contains("Draft.Revision[NumeroCotizacionCliente]")&&!newBudgetHtml.Contains("data-replace-tariff")&&newBudgetHtml.Contains("budget-line-template")&&newBudgetHtml.Contains("budget-lookup"),"Ficha conserva las ayudas y asigna automáticamente cotización y tarifa");
+Check(Regex.IsMatch(newBudgetHtml, @"<input id=""budget-Firmante""[^>]*value=""Firmante de prueba""") &&
+    Regex.IsMatch(newBudgetHtml, @"<input id=""budget-CargoFirmante""[^>]*value=""Comercial""") &&
+    newBudgetHtml.IndexOf("id=\"budget-Consideraciones\"", StringComparison.Ordinal) <
+        newBudgetHtml.IndexOf("id=\"budget-Firmante\"", StringComparison.Ordinal),
+    "El presupuesto nuevo precarga los campos de firma debajo de Consideraciones");
 var budgetToken=await MaintenanceToken("/Presupuestos/Nuevo");
 var invalidBudget=await maintenanceClient.PostAsync("/Presupuestos/Guardar",new FormUrlEncodedContent(new Dictionary<string,string>{["__RequestVerificationToken"]=budgetToken}));
 Check(invalidBudget.StatusCode==HttpStatusCode.OK&&maintenanceFactory.Budgets.Saved==0,"Presupuesto inválido conserva formulario y no guarda");
 var draftBudgetFields=new Dictionary<string,string>{["__RequestVerificationToken"]=budgetToken,["Draft.ClienteId"]="1",["Draft.TiendaId"]="1",["Draft.DetalleNeto"]="true",["Draft.TipoAtencion"]="EMERGENCIA",["Draft.Descripcion"]="Servicio",["Draft.Revision[FechaEmision]"]="2026-11-03",["Draft.Revision[CodigoMoneda]"]="PEN",["Draft.Revision[CodigoTipoIGV]"]="SIN_IGV",["ReturnUrl"]="https://externo.example"};
+draftBudgetFields["Draft.Revision[Firmante]"] = "Firma personalizada";
+draftBudgetFields["Draft.Revision[CargoFirmante]"] = "Jefatura de operaciones";
 var savedBudget=await maintenanceClient.PostAsync("/Presupuestos/Guardar",new FormUrlEncodedContent(draftBudgetFields));
+Check(maintenanceFactory.Budgets.LastPayload!.Contains("\"Firmante\":\"Firma personalizada\"") &&
+    maintenanceFactory.Budgets.LastPayload.Contains("\"CargoFirmante\":\"Jefatura de operaciones\""),
+    "Guardar envia el nombre y cargo modificados con la revision");
 Check(savedBudget.StatusCode==HttpStatusCode.Redirect&&maintenanceFactory.Budgets.Saved==1&&!savedBudget.Headers.Location!.OriginalString.Contains("externo.example")&&maintenanceFactory.Budgets.LastPayload!.Contains("EMERGENCIA")&&maintenanceFactory.Budgets.LastPayload.Contains("\"RevalorizarMoneda\":true"),"Borrador de emergencia se guarda por repositorio y rechaza retorno externo");
 var readBudget=await maintenanceClient.GetStringAsync("/Presupuestos/1");
 Check(readBudget.Contains("<fieldset disabled")&&!readBudget.Contains("Guardar borrador")&&readBudget.Contains("budget-record-number"),"Consulta de presupuesto no permite editar campos");
@@ -494,26 +638,45 @@ var previewFields=new Dictionary<string,string>(draftBudgetFields){["Draft.Parti
 var previewBudget=await maintenanceClient.PostAsync("/Presupuestos/Calcular",new FormUrlEncodedContent(previewFields));
 var previewData=System.Text.Json.JsonDocument.Parse(await previewBudget.Content.ReadAsStringAsync());
 Check(previewBudget.StatusCode==HttpStatusCode.OK&&previewData.RootElement.GetProperty("totals").GetProperty("total").GetDecimal()==23.60m,"Previsualización calcula en servidor con dos decimales");
-var stateBudget=await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(new Dictionary<string,string>{["__RequestVerificationToken"]=budgetToken,["Id"]="1",["RevisionId"]="1",["HeaderVersion"]=Convert.ToBase64String(new byte[8]),["RevisionVersion"]=Convert.ToBase64String(new byte[8]),["NewState"]="ENVIADO",["EventDate"]="2026-11-03",["Responsible"]="Responsable"}));
-Check(stateBudget.StatusCode==HttpStatusCode.Redirect&&maintenanceFactory.Budgets.StateChanges==1,"Acción de presupuesto envía responsable, fecha y versiones al repositorio");
-var budgetEditor=await maintenanceClient.GetStringAsync("/Presupuestos/1/Editar");
-Check(new[]{readBudget,budgetEditor}.All(html=>!html.Contains("Revisiones del presupuesto")&&!html.Contains("Registrar cambio de estado")&&!html.Contains("data-budget-state-form")&&!html.Contains("Crear nueva revisión")),"Consulta y edición sin apartados de revisiones ni cambio de estado");
-var statesList=await maintenanceClient.GetStringAsync("/Presupuestos");
-Check(statesList.Contains("Registrado")&&statesList.Contains("Aceptada")&&statesList.Contains("Rechazada")&&!statesList.Contains("Vencido")&&statesList.Contains("Cambiar estado")&&!statesList.Contains(">Registrado por<")&&!statesList.Contains(">Actualizado por<")&&!statesList.Contains(">Registro<")&&!statesList.Contains(">Actualización<"),"Listado usa estados comerciales, acción de estado y retira columnas de auditoría");
-var statePopup=await maintenanceClient.GetStringAsync("/Presupuestos/2/Estado");
-Check(statePopup.Contains("data-document-form")&&statePopup.Contains("Aceptada")&&!statePopup.Contains("EventDate")&&!statePopup.Contains("Responsible")&&!statePopup.Contains("VENCIDO")&&statePopup.Contains("__RequestVerificationToken"),"Popup de estado conserva CSRF y versiones sin pedir fecha ni representante");
-Check((await maintenanceClient.GetAsync("/Presupuestos/88/Editar")).StatusCode==HttpStatusCode.OK,"Presupuesto observado admite edición directa");
-var automaticStateFields=new Dictionary<string,string>{["__RequestVerificationToken"]=budgetToken,["Id"]="1",["RevisionId"]="1",["HeaderVersion"]=Convert.ToBase64String(new byte[8]),["RevisionVersion"]=Convert.ToBase64String(new byte[8]),["NewState"]="ENVIADO"};
-var autoState=await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(automaticStateFields));
-Check(autoState.StatusCode==HttpStatusCode.Redirect&&maintenanceFactory.Budgets.StateChanges==2&&maintenanceFactory.Budgets.LastStateDate!=default&&!string.IsNullOrWhiteSpace(maintenanceFactory.Budgets.LastResponsible),"Fecha y responsable se asignan desde servidor y sesión sin campos del cliente");
-foreach(var reasonState in new[]{"OBSERVADO","RECHAZADO","CANCELADO"})
+var manualStateFields=new Dictionary<string,string>
 {
-    automaticStateFields["NewState"]=reasonState;
-    Check((await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(automaticStateFields))).StatusCode==HttpStatusCode.BadRequest,"Estado "+reasonState+" exige motivo en servidor");
+    ["__RequestVerificationToken"]=budgetToken,["Id"]="1",["RevisionId"]="1",
+    ["HeaderVersion"]=Convert.ToBase64String(new byte[8]),["RevisionVersion"]=Convert.ToBase64String(new byte[8]),
+    ["NewState"]="ENVIADO",["EventDate"]="2026-11-03",["SendTime"]="14:35",["Reason"]="Envío por correo"
+};
+var stateBudget=await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(manualStateFields));
+Check(stateBudget.StatusCode==HttpStatusCode.Redirect&&maintenanceFactory.Budgets.StateChanges==1&&
+    maintenanceFactory.Budgets.LastStateDate==new DateOnly(2026,11,3)&&maintenanceFactory.Budgets.LastSentTime==new TimeOnly(14,35)&&!string.IsNullOrWhiteSpace(maintenanceFactory.Budgets.LastResponsible),
+    "Enviada guarda fecha indicada, observación y responsable de sesión");
+var budgetEditor=await maintenanceClient.GetStringAsync("/Presupuestos/1/Editar");
+Check(new[]{readBudget,budgetEditor}.All(html=>!html.Contains("Revisiones del presupuesto")&&!html.Contains("Registrar cambio de estado")&&!html.Contains("Crear nueva revisión")),"Consulta y edición sin apartados de revisiones ni cambio de estado");
+var statesList=await maintenanceClient.GetStringAsync("/Presupuestos");
+Check(new[]{"Registrado","Enviada","Aceptada","Lista para Facturar","Facturada","No Ganada"}.All(statesList.Contains)&&
+    statesList.Contains("popovertarget=\"budget-status-legend\"")&&statesList.Contains("Marcar como Enviada")&&
+    !statesList.Contains("Rechazada")&&!statesList.Contains(">Observado<"),"Listado usa seis estados comerciales y muestra su leyenda en Estado");
+var statePopup=await maintenanceClient.GetStringAsync("/Presupuestos/2/Estado");
+Check(statePopup.Contains("value=\"CANCELADO\"")&&statePopup.Contains("No Ganada")&&statePopup.Contains("EventDate")&&
+    statePopup.Contains("name=\"Reason\"")&&statePopup.Contains("__RequestVerificationToken")&&!statePopup.Contains("value=\"APROBADO\""),
+    "Desde Enviada el formulario pide fecha y observación para No Ganada");
+Check((await maintenanceClient.GetAsync("/Presupuestos/88/Editar")).StatusCode==HttpStatusCode.OK,"Revisión histórica observada admite edición directa");
+foreach(var target in new[]{"ENVIADO","CANCELADO"})
+{
+    manualStateFields["NewState"]=target;
+    foreach(var requiredField in target=="ENVIADO" ? new[]{"EventDate","SendTime","Reason"} : new[]{"EventDate","Reason"})
+    {
+        var incomplete=manualStateFields.Where(entry=>entry.Key!=requiredField);
+        Check((await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(incomplete))).StatusCode==HttpStatusCode.BadRequest,
+            target+" exige "+requiredField);
+    }
 }
-automaticStateFields["NewState"]="VENCIDO";
-Check((await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(automaticStateFields))).StatusCode==HttpStatusCode.BadRequest,"Vencido no se puede asignar por petición manual");
+manualStateFields["NewState"]="APROBADO";
+Check((await maintenanceClient.PostAsync("/Presupuestos/Estado",new FormUrlEncodedContent(manualStateFields))).StatusCode==HttpStatusCode.BadRequest,
+    "Aceptada no se asigna manualmente");
 repository.Account = repository.Account with { Permissions = ["PRESUPUESTOS.CONSULTAR"] };
+var readOnlyBudgetLink = ConsultLink(await maintenanceClient.GetStringAsync("/Presupuestos"));
+Check(readOnlyBudgetLink.StartsWith("/Presupuestos/1?", StringComparison.Ordinal) &&
+    !(await maintenanceClient.GetStringAsync(readOnlyBudgetLink)).Contains("Guardar presupuesto"),
+    "Consultar abre en lectura cuando el usuario no puede editar presupuestos");
 Check((await maintenanceClient.GetAsync("/Presupuestos/Nuevo")).StatusCode==HttpStatusCode.Redirect,"Consulta de presupuestos no concede permiso de crear");
 repository.Account=repository.Account with {Permissions=["CONFIGURACION.CONSULTAR","CONFIGURACION.EDITAR","PRESUPUESTOS.CONSULTAR","REPORTES.CONSULTAR"]};
 var companyHtml=await maintenanceClient.GetStringAsync("/Configuracion/HYT");
@@ -584,6 +747,9 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
     Check(subtitle.Contains("GASFITERÍA, EBANISTERÍA, ELECTRICIDAD") && subtitle.Contains("991346699") &&
         subtitle.Contains("hytserviciosg@gmail.com - rene_torres35@hotmail.com"), "Excel conserva el encabezado comercial de la plantilla");
     var rowOfTotal = 19 + rows + groups + 3;
+    Check(CellText($"A{rowOfTotal + 4}") == "Firmante del presupuesto" &&
+        CellText($"A{rowOfTotal + 5}") == "Cargo del presupuesto",
+        "Excel usa el firmante y cargo guardados en la revision");
     var notes = CellText($"A{rowOfTotal + 2}");
     Check(notes.StartsWith("Consideraciones de prueba.", StringComparison.Ordinal) &&
         cells.Values.Count(cell => cell.InnerText.Contains("Muy atentamente,", StringComparison.Ordinal)) == (id == 50 ? 1 : 0) &&
@@ -663,16 +829,42 @@ var ownValidation=GestionServicios.Application.Followup.DocumentFields.Validate(
 Check(ownValidation.Issues.Any(issue=>issue.Field=="Importe"),"Captura OC rechaza más de dos decimales sin redondear silenciosamente");
 var popupList=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente");
 Check(!popupList.Contains("hyt-action-registered"),"OC sin confirmación ni marcado conserva botones sin borde de registro");
-Check(popupList.Contains("data-document-open")&&WebUtility.HtmlDecode(popupList).Contains("/Seguimiento/confirmaciones/Registro?"),"Listado OC ofrece confirmación del cliente mediante popup");
+Check(!popupList.Contains("/Seguimiento/confirmaciones/Registro?")&&!popupList.Contains("/OCCliente/1/Facturado"),"OC registrada oculta confirmación y facturación");
+var workflowPermissions=repository.Account.Permissions;
+repository.Account=repository.Account with{Permissions=workflowPermissions.Concat(["EJECUCION.CONSULTAR","EJECUCION.CREAR"]).Distinct().ToArray()};
+var registeredOrder=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente"));
+Check(registeredOrder.Contains(">Ejecutar</a>")&&registeredOrder.Contains("/Seguimiento/ejecucion/Registro?parentId=1"),"OC registrada abre la ejecución del mismo presupuesto");
+var executedOrderHtml=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?state=EJECUTADO");
+Check(executedOrderHtml.Contains("/Seguimiento/confirmaciones/Registro?")&&!executedOrderHtml.Contains("/OCCliente/1/Facturado"),
+    "OC ejecutada habilita confirmación y oculta facturación");
+repository.Account=repository.Account with{Permissions=workflowPermissions};
+var originalDocumentPermissions = repository.Account.Permissions;
+repository.Account=repository.Account with{Permissions=originalDocumentPermissions.Concat(["EJECUCION.CONSULTAR","EJECUCION.CREAR"]).Distinct().ToArray()};
+var budgetBeforeSending=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Presupuestos"));
+Check(!budgetBeforeSending.Contains("/Seguimiento/guias/Registro?")&&!budgetBeforeSending.Contains("/Seguimiento/oc-cliente/Registro?"),
+    "Registrado oculta el alta de OC y guía hasta indicar el envío");
+maintenanceFactory.Budgets.ListState="ENVIADO";
 var budgetWithGuide=await maintenanceClient.GetStringAsync("/Presupuestos");
+Check(WebUtility.HtmlDecode(budgetWithGuide).Contains(">Fecha de envío</th>")&&budgetWithGuide.Contains("03/11/2026 14:35"),
+    "Listado muestra fecha y hora de envío en la columna correspondiente");
 Check(budgetWithGuide.Contains("data-document-open")&&WebUtility.HtmlDecode(budgetWithGuide).Contains("/Seguimiento/guias/Registro?"),"Listado presupuesto ofrece guía mediante popup");
-var registeredDocumentPermissions=repository.Account.Permissions;
+Check(!budgetBeforeSending.Contains("/Seguimiento/ejecucion/Registro?")&&!budgetWithGuide.Contains("/Seguimiento/ejecucion/Registro?"),
+    "Ejecución no ofrece alta con presupuesto Registrado ni Enviada");
+Check((await maintenanceClient.GetAsync("/Seguimiento/ejecucion/Registro?parentId=78&popup=true")).StatusCode==HttpStatusCode.Conflict,
+    "El acceso directo al alta de Ejecución también exige la aceptación");
+maintenanceFactory.Budgets.ListState="APROBADO";
+Check(WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Presupuestos")).Contains("/Seguimiento/ejecucion/Registro?") &&
+    (await maintenanceClient.GetAsync("/Seguimiento/ejecucion/Registro?parentId=77&popup=true")).StatusCode==HttpStatusCode.OK,
+    "Aceptada habilita Ejecución en el listado y el formulario");
+var registeredDocumentPermissions=originalDocumentPermissions;
 repository.Account=repository.Account with{Permissions=registeredDocumentPermissions.Concat(["EJECUCION.CONSULTAR"]).ToArray()};
 maintenanceFactory.Budgets.RegisteredDocuments=true;
 var registeredDocuments=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Presupuestos"));
+Check(registeredDocuments.Contains(">Ejecución</th>")&&registeredDocuments.Contains("<td>Ejecutado</td>"),"Presupuestos muestra la marca Ejecutado en su columna de ejecución");
 Check(Regex.Matches(registeredDocuments,"hyt-action-registered").Count==3&&registeredDocuments.Contains("/Seguimiento/guias/1")&&registeredDocuments.Contains("/Seguimiento/oc-cliente/1")&&registeredDocuments.Contains("/Seguimiento/ejecucion/1"),"Presupuesto resalta tres documentos registrados y enlaza fichas con detalle y adjuntos");
-Check(registeredDocuments.Contains("/Seguimiento/oc-cliente/1/Editar?")&&registeredDocuments.Contains("popup=True",StringComparison.OrdinalIgnoreCase),"OC registrada desde presupuesto reutiliza edición popup y conserva señal de registro");
+Check(registeredDocuments.Contains("/Seguimiento/guias/1/Editar?")&&registeredDocuments.Contains("/Seguimiento/oc-cliente/1/Editar?")&&registeredDocuments.Contains("popup=True",StringComparison.OrdinalIgnoreCase),"OC registrada desde presupuesto reutiliza edición popup y conserva señal de registro");
 maintenanceFactory.Budgets.RegisteredDocuments=false;
+maintenanceFactory.Budgets.ListState="BORRADOR";
 repository.Account=repository.Account with{Permissions=registeredDocumentPermissions};
 repository.Account=repository.Account with {Permissions=["GUIAS.CONSULTAR"]};
 Check((await maintenanceClient.GetAsync("/Seguimiento/guias/Registro?parentId=77")).StatusCode==HttpStatusCode.Redirect,"Consulta de guías no concede permiso para registrar");
@@ -695,7 +887,10 @@ try
         try{await action();}catch(MaintenanceException){Check(true,label);return;}throw new InvalidOperationException(label);
     }
     await RejectedFile(()=>privateFiles.SaveAsync(Upload(System.Text.Encoding.ASCII.GetBytes("archivo ejecutable"),"falso.pdf"),kindGuide,Guid.NewGuid(),CancellationToken.None),"Extensión PDF no permite contenido de otro formato");
-    await RejectedFile(()=>privateFiles.SaveAsync(Upload(new byte[]{137,80,78,71,13,10,26,10},"guia.png"),kindGuide,Guid.NewGuid(),CancellationToken.None),"Guía exige escaneado PDF aunque la imagen sea válida");
+    var imageBytes=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6mGsAAAAASUVORK5CYII=");
+    var guideImage=await privateFiles.SaveAsync(Upload(imageBytes,"guia.png"),kindGuide,Guid.NewGuid(),CancellationToken.None);
+    Check(guideImage.TipoContenido=="image/png" && (await privateFiles.ReadAsync(guideImage,default))!.SequenceEqual(imageBytes),"Guía acepta y recupera un PNG válido");
+    await RejectedFile(()=>privateFiles.SaveAsync(Upload(pdfBytes,"guia.png"),kindGuide,Guid.NewGuid(),CancellationToken.None),"Guía valida el contenido de una imagen antes de cargarla");
     await RejectedFile(()=>privateFiles.SaveAsync(Upload(System.Text.Encoding.ASCII.GetBytes("%PDF-2.0 diferente"),"Guía.pdf"),kindGuide,fileOperation,CancellationToken.None),"Misma operación no puede reemplazar contenido privado previo");
     await File.WriteAllTextAsync(Path.Combine(storageRoot,metadata.ClaveAlmacenamiento),new string('x',pdfBytes.Length));
     await RejectedFile(()=>privateFiles.ReadAsync(metadata,CancellationToken.None),"Archivo físico alterado se rechaza por integridad");
@@ -733,14 +928,35 @@ Check((await maintenanceClient.PostAsync("/Seguimiento/guias/1/Estado",new FormU
 repository.Account=repository.Account with {Permissions=["PRESUPUESTOS.CONSULTAR","PRESUPUESTOS.EDITAR","OC_CLIENTE.CONSULTAR"]};
 var emergencyDetails=await maintenanceClient.GetStringAsync("/Presupuestos/55");
 Check(!emergencyDetails.Contains("name=\"NewState\"")&&!emergencyDetails.Contains("Revisiones del presupuesto")&&!emergencyDetails.Contains("Registrar cambio de estado"),"Consulta presupuesto oculta revisiones y reserva estado al listado");
-var emergencyWithOrder=await maintenanceClient.GetStringAsync("/Presupuestos/55/Estado");
-Check(emergencyWithOrder.Contains("name=\"NewState\"")&&emergencyWithOrder.Contains("value=\"ENVIADO\"")&&!emergencyWithOrder.Contains("value=\"CANCELADO\"")&&!emergencyWithOrder.Contains("Editar borrador"),"Popup del listado permite regularizar emergencia sin editar ni cancelar presupuesto");
-var emergencySent=await maintenanceClient.GetStringAsync("/Presupuestos/56/Estado");
-Check(emergencySent.Contains("value=\"APROBADO\"")&&!emergencySent.Contains("value=\"RECHAZADO\""),"Regularización enviada con OC ofrece solo aprobación");
-Check(!(await maintenanceClient.GetStringAsync("/Presupuestos/57")).Contains("name=\"NewState\""),"Invitación con OC no ofrece regularización de emergencia");
-var confirmedList=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?confirmed=true");
-Check(confirmedList.Contains("CONF-0001A")&&confirmedList.Contains("236.00")&&confirmedList.Contains("name=\"confirmed\"")&&maintenanceFactory.Documents.LastConfirmed==true,"OC muestra confirmación, importe y filtro de confirmadas");
-Check((await maintenanceClient.GetAsync("/Seguimiento/oc-cliente?confirmed=incorrecto")).StatusCode==HttpStatusCode.BadRequest,"Filtro de confirmación rechaza valores inválidos");
+Check((await maintenanceClient.GetAsync("/Presupuestos/55/Estado")).StatusCode==HttpStatusCode.Conflict&&
+    (await maintenanceClient.GetAsync("/Presupuestos/56/Estado")).StatusCode==HttpStatusCode.Conflict,
+    "Presupuestos de emergencia aceptados por OC no tienen cambio de estado manual");
+Check(!(await maintenanceClient.GetStringAsync("/Presupuestos/57")).Contains("name=\"NewState\""),"Invitación con OC usa el estado automático");
+var documentListPermissions=repository.Account.Permissions;
+foreach(var (kind, permission) in new[]{("guias","GUIAS"),("oc-cliente","OC_CLIENTE")})
+{
+    foreach(var editable in new[]{false,true})
+    {
+        repository.Account=repository.Account with{Permissions=editable?[permission+".CONSULTAR",permission+".MODIFICAR"]:[permission+".CONSULTAR"]};
+        var list=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Seguimiento/"+kind+"?search=prueba"));
+        var rows=Regex.Match(list,@"<tbody>.*?</tbody>",RegexOptions.Singleline).Value;
+        var consult=Regex.Match(rows,"<a[^>]+href=\"([^\"]+)\"[^>]*>Consultar</a>");
+        var expectedPath="/Seguimiento/"+kind+"/1"+(editable?"/Editar":"");
+        Check(consult.Success&&consult.Groups[1].Value.StartsWith(expectedPath+"?",StringComparison.Ordinal)&&
+            consult.Groups[1].Value.Contains("popup=True",StringComparison.OrdinalIgnoreCase)&&
+            Regex.Matches(rows,">Consultar</a>").Count==1&&!Regex.IsMatch(rows,">(Ver|Editar)</a>"),
+            kind+" tiene un acceso Consultar según el permiso de edición");
+        var record=await maintenanceClient.GetStringAsync(consult.Groups[1].Value);
+        Check(record.Contains("Guardar registro")==editable&&!record.Contains("<!DOCTYPE html>")&&record.Contains("data-document-form"),
+            kind+" abre su ficha en popup con el modo autorizado");
+    }
+}
+repository.Account=repository.Account with{Permissions=documentListPermissions};
+var confirmedList=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?state=CONFIRMADO");
+Check(confirmedList.Contains("CONF-0001A")&&confirmedList.Contains("236.00")&&confirmedList.Contains("Confirmado")&&
+    !confirmedList.Contains("name=\"confirmed\"")&&!confirmedList.Contains("name=\"pendingConfirmation\"")&&!confirmedList.Contains("name=\"pendingInvoice\""),
+    "OC filtra por Confirmado y retira los filtros documentales duplicados");
+Check((await maintenanceClient.GetAsync("/Seguimiento/oc-cliente?state=OTRO")).StatusCode==HttpStatusCode.BadRequest,"OC rechaza estados de filtro inválidos");
 var turnstileHandler=new StubCloudflareHandler();using var turnstileHttp=new HttpClient(turnstileHandler);
 var turnstileSettings=new GestionServicios.Web.Security.CloudflareTurnstileSettings{Enabled=true,SiteKey="sitekey-prueba",SecretKey="secret-prueba",AllowedHostnames=["hyt.test"]};
 var testHost=new TestHostEnvironment();
@@ -818,6 +1034,8 @@ var executionPopupRead=await maintenanceClient.GetStringAsync("/Seguimiento/ejec
 Check(executionPopupRead.Contains("data-document-kind=\"EJECUCION\"")&&!executionPopupRead.Contains("Cambiar estado")&&!executionPopupRead.Contains("name=\"state\""),"Consulta ejecución reutiliza ficha de registro sin cambio de estado");
 var guideEditNavigation=await maintenanceClient.GetStringAsync("/Seguimiento/guias/1/Editar?popup=true");
 Check(!guideEditNavigation.Contains("Ver registro y estados")&&guideEditNavigation.Contains("Guardar registro")&&guideEditNavigation.Contains("Cancelar"),"Edición documental conserva guardar/cancelar sin enlace a registro y estados");
+Check(guideEditNavigation.Contains("name=\"Attachment\"") && guideEditNavigation.Contains("accept=\".pdf,.png,.jpg,.jpeg\""),
+    "Guía editable ofrece carga de PDF y fotos igual que OC");
 repository.Account=repository.Account with {Permissions=["OC_CLIENTE.CONSULTAR","FACTURADO.CONSULTAR","FACTURADO.EDITAR"]};
 var markForm=await maintenanceClient.GetStringAsync("/OCCliente/1/Facturado?popup=true");
 Check(markForm.Contains("name=\"Series\"")&&markForm.Contains("Boleta (03)")&&!markForm.Contains("<!DOCTYPE html>"),"Facturado abre captura popup con tipos 01/03");
@@ -826,7 +1044,7 @@ var marked=await maintenanceClient.PostAsync("/OCCliente/1/Facturado?popup=true"
 Check(marked.StatusCode==HttpStatusCode.OK&&maintenanceFactory.InvoiceMarks.Saves==1&&maintenanceFactory.InvoiceMarks.Last?.Number=="000012A"&&!(await marked.Content.ReadAsStringAsync()).Contains("ajeno.example"),"Facturado MVC conserva número externo y retorno seguro");
 markFields["Number"]="";
 Check((int)(await maintenanceClient.PostAsync("/OCCliente/1/Facturado?popup=true",new FormUrlEncodedContent(markFields))).StatusCode==422&&maintenanceFactory.InvoiceMarks.Saves==1,"Facturado incompleto no llega al repositorio");
-Check((await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente")).Contains("/OCCliente/1/Facturado"),"OC ofrece botón Facturado según permiso");
+Check((await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?state=CONFIRMADO")).Contains("/OCCliente/1/Facturado"),"OC confirmada y con guía habilita el botón de facturación según permiso");
 maintenanceFactory.Documents.RichList=true;
 var compactOc=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente"));
 Check(!compactOc.Contains("<th scope=\"col\">Facturado</th>")&&compactOc.Contains("hyt-action-registered")&&!compactOc.Contains("<th scope=\"col\">Adjuntos de guía</th>")&&compactOc.Contains("<th scope=\"col\">Guía</th>"),"OC sin columna Facturado resalta el botón cuando existe comprobante vigente");
@@ -869,26 +1087,30 @@ Check(dashboardHtml.Contains("Seguimiento de presupuestos") && dashboardHtml.Con
 Check((await maintenanceClient.GetAsync("/?from=2026-11-10&to=2026-11-01")).StatusCode==HttpStatusCode.BadRequest,"Dashboard rechaza rango de fechas invertido");
 Check(dashboardHtml.Contains("data-chart-group")&&dashboardHtml.Contains("data-chart-series=\"Confirmaciones\"")&&dashboardHtml.Contains("data-chart-series=\"Marcados\"")&&!dashboardHtml.Contains("Primera confirmación")&&!dashboardHtml.Contains("Primer marcado")&&dashboardHtml.Contains("Expedientes por completar"),"Panel muestra Confirmación del cliente y Facturado sin denominaciones de primeros eventos");
 Check((await maintenanceClient.GetAsync("/?queuePage=0")).StatusCode==HttpStatusCode.BadRequest&&(await maintenanceClient.GetAsync("/?client="+new string('x',201))).StatusCode==HttpStatusCode.BadRequest,"Dashboard valida página y longitud de filtros comerciales");
-var observedBudgetHtml=await maintenanceClient.GetStringAsync("/Presupuestos?state=OBSERVADO");
-Check(observedBudgetHtml.Contains("value=\"OBSERVADO\" selected")&&observedBudgetHtml.Contains("Rechazada")&&!observedBudgetHtml.Contains("Vencido"),"Filtro presupuesto conserva todos los estados válidos del dashboard");
+var readyBudgetHtml=await maintenanceClient.GetStringAsync("/Presupuestos?state=LISTA_FACTURAR");
+Check(readyBudgetHtml.Contains("value=\"LISTA_FACTURAR\" selected")&&readyBudgetHtml.Contains("No Ganada")&&!readyBudgetHtml.Contains("Vencido"),"Filtro presupuesto admite Lista para Facturar desde el dashboard");
 Check((await maintenanceClient.GetAsync("/Presupuestos?state=NO_EXISTE")).StatusCode==HttpStatusCode.BadRequest&&(await maintenanceClient.GetAsync("/Presupuestos?from=no-fecha")).StatusCode==HttpStatusCode.BadRequest,"Listado presupuesto rechaza estado inexistente y fecha inválida");
 repository.Account=repository.Account with {Permissions=["PRESUPUESTOS.CONSULTAR","OC_CLIENTE.CONSULTAR","GUIAS.CONSULTAR","FACTURADO.CONSULTAR"]};
 var kpiBudget=await maintenanceClient.GetStringAsync("/Presupuestos?page=2&type=EMERGENCIA&pendingGuide=true&pendingOrder=true");
 Check(Regex.Matches(kpiBudget,"data-kpi-state=").Count==6&&kpiBudget.Contains(">41</strong>")&&!kpiBudget.Contains("Cliente (nombre)")&&!kpiBudget.Contains("Tienda (nombre)"),"KPI presupuesto incluye seis estados y total completo sin filtros comerciales separados");
 Check(maintenanceFactory.Budgets.LastType=="EMERGENCIA"&&maintenanceFactory.Budgets.PendingGuide&&maintenanceFactory.Budgets.PendingOrder&&kpiBudget.Contains("pendingGuide=true")&&kpiBudget.Contains("pendingOrder=true"),"Filtros presupuesto llegan al repositorio y persisten al paginar");
 Check((await maintenanceClient.GetAsync("/Presupuestos?type=OTRO")).StatusCode==HttpStatusCode.BadRequest&&(await maintenanceClient.GetAsync("/Presupuestos?pendingGuide=incorrecto")).StatusCode==HttpStatusCode.BadRequest,"Presupuesto rechaza tipo y check inválidos");
-var kpiOrder=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?page=2&pendingConfirmation=true&pendingInvoice=true");
-Check(Regex.Matches(kpiOrder,"data-kpi-state=").Count==4&&kpiOrder.Contains(">41</strong>")&&maintenanceFactory.Documents.PendingConfirmation&&maintenanceFactory.Documents.PendingInvoice&&!kpiOrder.Contains("Cliente (nombre)")&&!kpiOrder.Contains("Tienda (nombre)"),"OC muestra cuatro KPI y aplica checks de confirmación y facturación");
+var kpiOrder=await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente?page=2&state=FACTURADO");
+Check(Regex.Matches(kpiOrder,"data-kpi-state=").Count==4&&kpiOrder.Contains(">41</strong>")&&kpiOrder.Contains("state=FACTURADO")&&!kpiOrder.Contains("Cliente (nombre)")&&!kpiOrder.Contains("Tienda (nombre)"),"OC muestra cuatro KPI y conserva Estado en la paginación");
+Check(kpiOrder.Contains("popovertarget=\"order-status-legend\"") &&
+    kpiOrder.Contains("class=\"hyt-status-legend-title\">Estados de la OC del cliente") &&
+    new[]{"Registrado","Ejecutado","Confirmado","Facturado"}.All(value=>kpiOrder.Contains($"<dt>{value}</dt>")),
+    "Encabezado Estado de la OC incluye la leyenda de los cuatro pasos");
 var kpiGuide=await maintenanceClient.GetStringAsync("/Seguimiento/guias");
 Check(!kpiGuide.Contains("Cliente (nombre)")&&!kpiGuide.Contains("Tienda (nombre)")&&kpiGuide.Contains("/Seguimiento/guias/1/Adjuntos"),"Guía simplifica filtros y permite abrir adjuntos desde listado");
 repository.Account=repository.Account with {Permissions=["OC_CLIENTE.CONSULTAR"]};
-Check(!(await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente")).Contains("name=\"pendingInvoice\"")&&(await maintenanceClient.GetAsync("/Seguimiento/oc-cliente?pendingInvoice=true")).StatusCode==HttpStatusCode.Redirect,"Pendientes de facturar respeta permisos de consulta");
+Check(!(await maintenanceClient.GetStringAsync("/Seguimiento/oc-cliente")).Contains("/OCCliente/1/Facturado"),"OC reserva la acción de facturación al permiso correspondiente");
 repository.Account=repository.Account with {Permissions=["REPORTES.CONSULTAR","PRESUPUESTOS.CONSULTAR","OC_CLIENTE.CONSULTAR","GUIAS.CONSULTAR","CONFIRMACIONES.CONSULTAR","FACTURADO.CONSULTAR"]};
 var integralReport=await maintenanceClient.GetStringAsync("/Reportes?kind=PRESUPUESTO&state=APROBADO&type=EMERGENCIA&pendingGuide=true&pendingOrder=true&search=Cliente&page=2");
 Check(!integralReport.Contains("Cliente (nombre)")&&!integralReport.Contains("Tienda (nombre)")&&!integralReport.Contains("Seguimiento de OC")&&integralReport.Contains("name=\"state\"")&&integralReport.Contains("CONF-001")&&integralReport.Contains("F001-000012A")&&integralReport.Contains("Registro:"),"Reporte integral elimina filtros antiguos e incluye referencias y registro de relaciones");
 Check(maintenanceFactory.Reporting.Filters is {State:"APROBADO",Type:"EMERGENCIA",PendingGuide:true,PendingOrder:true,Search:"Cliente"}&&integralReport.Contains("page=3")&&integralReport.Contains("pendingOrder=true"),"Filtros y pendientes de reporte se conservan en repositorio y paginación");
-var integralPrint=await maintenanceClient.GetStringAsync("/Reportes/Imprimir?kind=OC_CLIENTE&state=TRABAJO_COMPLETADO&pendingInvoice=true");
-Check(maintenanceFactory.Reporting.Filters?.Export==true&&Regex.Matches(integralPrint,"<tr>").Count==42&&integralPrint.Contains("/images/logo-hyt.png")&&!integralPrint.Contains("hyt-sidebar")&&integralPrint.Contains("Pendiente de facturar")&&integralPrint.Contains("Completado"),"HTML completo imprime más de 20 filas con logo, estado y filtros aplicados");
+var integralPrint=await maintenanceClient.GetStringAsync("/Reportes/Imprimir?kind=OC_CLIENTE&state=EJECUTADO&pendingInvoice=true");
+Check(maintenanceFactory.Reporting.Filters?.Export==true&&Regex.Matches(integralPrint,"<tr>").Count==42&&integralPrint.Contains("/images/logo-hyt.png")&&!integralPrint.Contains("hyt-sidebar")&&integralPrint.Contains("Pendiente de facturar")&&integralPrint.Contains("Ejecutado"),"HTML completo imprime más de 20 filas con logo, estado y filtros aplicados");
 Check((await maintenanceClient.GetAsync("/Reportes?kind=OC_CLIENTE&state=APROBADO")).StatusCode==HttpStatusCode.BadRequest&&(await maintenanceClient.GetAsync("/Reportes?kind=PRESUPUESTO&type=OTRO")).StatusCode==HttpStatusCode.BadRequest,"Reporte valida estados de cada fuente y tipo de atención");
 repository.Account=repository.Account with {Permissions=["REPORTES.CONSULTAR","OC_CLIENTE.CONSULTAR"]};
 Check((await maintenanceClient.GetAsync("/Reportes/Imprimir?kind=OC_CLIENTE&pendingInvoice=true")).StatusCode==HttpStatusCode.Redirect,"Impresión respeta permisos de facturación pendiente");
@@ -933,28 +1155,67 @@ Check((await PayrollPost("/Acceso", new() { ["UserName"] = "operador", ["Passwor
     == HttpStatusCode.Redirect, "Inicio de sesión para Planillas");
 Check((await payrollClient.GetAsync("/modulo/pagos-proveedores")).Headers.Location?.OriginalString == "/Planillas/PagosProveedores",
     "El menú Planillas enlaza al listado de pagos");
-Check((await PayrollPost("/Proveedores/Ficha", new()
+const string supplierListUrl = "/Proveedores?search=prueba";
+const string supplierCreateUrl = "/Proveedores/Ficha?returnUrl=%2FProveedores%3Fsearch%3Dprueba";
+string SupplierFormAction(string html) => WebUtility.HtmlDecode(Regex.Match(html,
+    """<form(?=[^>]*class="[^"]*hyt-payroll-form)[^>]*action="([^"]+)"[^>]*>""").Groups[1].Value);
+var supplierCreateHtml = await payrollClient.GetStringAsync(supplierCreateUrl);
+Check(supplierCreateHtml.Contains(">Abonos</button>") && supplierCreateHtml.Contains(">Detracciones</button>") &&
+    supplierCreateHtml.Contains("name=\"WithholdingAccount\"") && supplierCreateHtml.Contains("Banco de la Nación"),
+    "La ficha de proveedor separa Abonos y Detracciones");
+var supplierCreateAction = SupplierFormAction(supplierCreateHtml);
+Check(supplierCreateAction.StartsWith("/Proveedores/Ficha?returnUrl=", StringComparison.Ordinal),
+    "El formulario de alta genera la ruta de guardado en Proveedores. Ruta recibida: " + supplierCreateAction);
+var supplierFields = new Dictionary<string, string>
 {
     ["TaxId"] = "20000000001", ["Name"] = "Proveedor de prueba", ["Active"] = "true",
-    ["Bank"] = "Banco", ["Account"] = "000012345"
-})).StatusCode == HttpStatusCode.Redirect, "Alta de proveedor por formulario MVC");
-const string supplierListUrl = "/Proveedores?search=prueba";
+    ["Bank"] = "Banco", ["Account"] = "000012345",
+    ["EditWithholdingAccount"] = "true", ["WithholdingAccount"] = "00012345678"
+};
+using var incompleteSupplier = await PayrollPost(supplierCreateAction, new(supplierFields) { ["Account"] = "" }, supplierCreateUrl);
+Check(incompleteSupplier.StatusCode == HttpStatusCode.OK &&
+    WebUtility.HtmlDecode(await incompleteSupplier.Content.ReadAsStringAsync()).Contains("Completa el banco y el número de cuenta juntos."),
+    "El formulario muestra la validación de cuenta bancaria sin error de ruta");
+using var invalidWithholdingAccount = await PayrollPost(supplierCreateAction,
+    new(supplierFields) { ["WithholdingAccount"] = "001X" }, supplierCreateUrl);
+var invalidWithholdingHtml = WebUtility.HtmlDecode(await invalidWithholdingAccount.Content.ReadAsStringAsync());
+Check(invalidWithholdingAccount.StatusCode == HttpStatusCode.OK && invalidWithholdingHtml.Contains("debe tener 11 dígitos") &&
+    invalidWithholdingHtml.Contains("data-bank-error=\"true\""),
+    "Un número inválido activa la pestaña Detracciones y muestra el error");
+using var createdSupplier = await PayrollPost(supplierCreateAction, supplierFields, supplierCreateUrl);
+Check(createdSupplier.StatusCode == HttpStatusCode.Redirect && createdSupplier.Headers.Location?.OriginalString.StartsWith("/Proveedores/Ficha/1?", StringComparison.Ordinal) == true &&
+    (await payrollClient.GetStringAsync(createdSupplier.Headers.Location)).Contains("Proveedor guardado."),
+    "Alta de proveedor desde la ruta del formulario MVC");
 const string supplierDetailsUrl = "/Proveedores/Ficha/1";
 const string supplierEditUrl = supplierDetailsUrl + "/Editar";
 var supplierList = await payrollClient.GetStringAsync(supplierListUrl);
-Check(supplierList.Contains(supplierDetailsUrl) && supplierList.Contains(supplierEditUrl),
-    "El listado de proveedores ofrece Ver y Editar con los botones estándar");
+var supplierConsult = ConsultLink(supplierList);
+Check(supplierConsult.StartsWith(supplierEditUrl + "?", StringComparison.Ordinal) &&
+    !Regex.IsMatch(supplierList, ">(Ver|Editar)</a>"),
+    "El listado de proveedores ofrece solamente Consultar y abre en edición");
 var supplierDetails = await payrollClient.GetStringAsync(supplierDetailsUrl + "?returnUrl=%2FProveedores%3Fsearch%3Dprueba");
 Check(supplierDetails.Contains("Editar registro") && !supplierDetails.Contains("Guardar proveedor") &&
+    supplierDetails.Contains("00012345678") && !supplierList.Contains("00012345678") &&
     supplierDetails.Contains("href=\"/Proveedores?search=prueba\""),
     "Ver proveedor abre la ficha de consulta con Editar registro y conserva los filtros");
-var supplierEdit = await payrollClient.GetStringAsync(supplierEditUrl);
-Check(supplierEdit.Contains("Guardar proveedor") && supplierEdit.Contains("name=\"Version\""),
-    "Editar proveedor abre el formulario con la versión del registro");
+var supplierEdit = await payrollClient.GetStringAsync(supplierConsult);
+Check(supplierEdit.Contains("Guardar proveedor") && supplierEdit.Contains("name=\"Version\"") &&
+    supplierEdit.Contains("href=\"/Proveedores?search=prueba\""),
+    "Consultar proveedor abre el formulario con versión y conserva el retorno filtrado");
+var supplierEditAction = SupplierFormAction(supplierEdit);
+Check(supplierEditAction.StartsWith(supplierDetailsUrl + "?returnUrl=", StringComparison.Ordinal),
+    "El formulario de edición genera la ruta del proveedor existente");
+using var updatedSupplier = await PayrollPost(supplierEditAction, new(supplierFields) { ["Version"] = Convert.ToBase64String(new byte[8]) }, supplierConsult);
+Check(updatedSupplier.StatusCode == HttpStatusCode.Redirect &&
+    (await payrollClient.GetStringAsync(updatedSupplier.Headers.Location!)).Contains("Proveedor guardado."),
+    "Edición de proveedor desde la ruta del formulario MVC");
 var supplierPermissions = payrollAccess.Account.Permissions;
 payrollAccess.Account = payrollAccess.Account with { Permissions = ["PROVEEDORES.CONSULTAR"] };
-var readOnlySupplier = await payrollClient.GetStringAsync(supplierDetailsUrl);
-Check(!readOnlySupplier.Contains("Editar registro") && !readOnlySupplier.Contains("000012345") &&
+var readOnlySupplierLink = ConsultLink(await payrollClient.GetStringAsync(supplierListUrl));
+var readOnlySupplier = await payrollClient.GetStringAsync(readOnlySupplierLink);
+Check(readOnlySupplierLink.StartsWith(supplierDetailsUrl + "?", StringComparison.Ordinal) &&
+    !readOnlySupplier.Contains("Guardar proveedor") && !readOnlySupplier.Contains("Editar registro") &&
+    !readOnlySupplier.Contains("000012345") && !readOnlySupplier.Contains("00012345678") &&
     (await payrollClient.GetAsync(supplierEditUrl)).StatusCode == HttpStatusCode.Redirect,
     "La consulta de proveedores respeta los permisos de edición y de datos bancarios");
 payrollAccess.Account = payrollAccess.Account with { Permissions = supplierPermissions };
@@ -980,20 +1241,94 @@ Check((await PayrollPost(paymentUrl, new()
 {
     ["OperationId"] = Guid.NewGuid().ToString(), ["Amount"] = "500", ["Date"] = "2026-11-09", ["Reference"] = "ABONO-HTTP"
 })).StatusCode == HttpStatusCode.Redirect, "Abono por formulario MVC");
-var paymentHtml = await payrollClient.GetStringAsync(paymentUrl);
+var supplierWorkList = await payrollClient.GetStringAsync("/Planillas/PagosProveedores?status=TODOS");
+var supplierWorkLink = ConsultLink(supplierWorkList);
+Check(supplierWorkLink == paymentUrl && !supplierWorkList.Contains(">Ver</a>"),
+    "Trabajos de Proveedores ofrece Consultar para abrir el detalle del costo");
+var paymentHtml = await payrollClient.GetStringAsync(supplierWorkLink);
 Check(paymentHtml.Contains("ABONO-HTTP") && paymentHtml.Contains("700") && paymentHtml.Contains("000012345"),
     "El detalle muestra el abono, el saldo y la cuenta autorizada");
+const string providerQueue = "/Planillas/PagosPendientesProveedores";
+const string pendingProviderQueue = providerQueue + "?status=PENDIENTES";
+Check((await payrollClient.GetStringAsync(pendingProviderQueue)).Contains("Registrar pago"),
+    "La bandeja permite abonar un trabajo con saldo");
+using var settledProviderPayment = await PayrollPost(paymentUrl, new()
+{
+    ["OperationId"] = Guid.NewGuid().ToString(), ["Amount"] = "700", ["Date"] = "2026-11-09",
+    ["Reference"] = "PAGO-TOTAL-HTTP", ["queue"] = "true", ["popup"] = "true",
+    ["returnUrl"] = pendingProviderQueue
+}, paymentUrl + "/RegistrarPago?popup=true");
+Check(settledProviderPayment.StatusCode == HttpStatusCode.OK &&
+    (await settledProviderPayment.Content.ReadAsStringAsync()).Contains(pendingProviderQueue),
+    "El pago total desde la bandeja conserva el filtro de retorno");
+var pendingAfterPayment = await payrollClient.GetStringAsync(pendingProviderQueue);
+Check(pendingAfterPayment.Contains("Consultar abonos") && !pendingAfterPayment.Contains("Instalación temporal") &&
+    (await payrollClient.GetStringAsync(paymentUrl)).Contains("PAGO-TOTAL-HTTP"),
+    "El aviso enlaza al abono confirmado aunque el trabajo salga de los pendientes");
+foreach (var paymentsUrl in new[] { providerQueue, providerQueue + "?status=PAGADOS" })
+{
+    var queueAfterPayment = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(paymentsUrl));
+    Check(queueAfterPayment.Contains("Instalación temporal") && queueAfterPayment.Contains("PAGADO") &&
+        ConsultLink(queueAfterPayment) == paymentUrl && !queueAfterPayment.Contains("Registrar pago"),
+        "Pagos a Proveedores muestra el trabajo pagado con la acción Consultar");
+}
+var paidQueueHtml = await payrollClient.GetStringAsync(providerQueue + "?status=PAGADOS");
+var paidQueueReportLink = WebUtility.HtmlDecode(Regex.Match(paidQueueHtml,
+    """<a(?=[^>]*target="_blank")[^>]*href="([^"]*print=true[^"]*)"[^>]*>Imprimir listado</a>""").Groups[1].Value);
+Check(paidQueueReportLink.StartsWith(providerQueue + "?", StringComparison.Ordinal) && paidQueueReportLink.Contains("status=PAGADOS"),
+    "Imprimir Pagos a Proveedores conserva el estado filtrado");
+var paidQueueReport = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(paidQueueReportLink));
+Check(WebUtility.HtmlDecode(paidQueueHtml).Contains("Número de cuenta") && paidQueueHtml.Contains("000012345") &&
+    paidQueueReport.Contains("Número de cuenta") && paidQueueReport.Contains("000012345") && paidQueueReport.Contains("Banco"),
+    "Pagos a Proveedores muestra banco y cuenta al listar e imprimir");
+var queueBankPermissions = payrollAccess.Account.Permissions;
+payrollAccess.Account = payrollAccess.Account with { Permissions = queueBankPermissions.Where(permission => permission != "PROVEEDORES.CUENTA").ToArray() };
+Check(!(await payrollClient.GetStringAsync(providerQueue)).Contains("000012345") &&
+    !(await payrollClient.GetStringAsync(paidQueueReportLink)).Contains("000012345"),
+    "Los datos bancarios de pagos se ocultan sin permiso al listar e imprimir");
+payrollAccess.Account = payrollAccess.Account with { Permissions = queueBankPermissions };
+const string paymentCancellationPath = paymentUrl + "/Abonos/1/Anular";
+var payableDetails = await payrollClient.GetStringAsync(paymentUrl);
+Check(payableDetails.Contains("Anular pago") && payableDetails.Contains(paymentCancellationPath),
+    "El historial permite abrir la anulación de un abono registrado");
+var cancellationForm = await payrollClient.GetStringAsync(paymentCancellationPath);
+Check(cancellationForm.Contains("PAGO-TOTAL-HTTP") && cancellationForm.Contains("Confirmar anulación"),
+    "La confirmación identifica el abono y requiere motivo");
+using var missingCancellationReason = await PayrollPost(paymentCancellationPath, new() { ["reason"] = " " });
+Check(missingCancellationReason.StatusCode == HttpStatusCode.OK &&
+    (await missingCancellationReason.Content.ReadAsStringAsync()).Contains("300 caracteres"),
+    "Anular un abono sin motivo vuelve al formulario");
+using var cancelledSupplierPayment = await PayrollPost(paymentCancellationPath, new() { ["reason"] = "Importe ingresado por error" });
+var cancelledPaymentDetails = await payrollClient.GetStringAsync(paymentUrl);
+Check(cancelledSupplierPayment.StatusCode == HttpStatusCode.Redirect &&
+    cancelledPaymentDetails.Contains("Importe ingresado por error") && cancelledPaymentDetails.Contains("Anulado") &&
+    cancelledPaymentDetails.Contains("Registrar abono") && !cancelledPaymentDetails.Contains(">Anular pago</a>") &&
+    (await payrollClient.GetStringAsync(pendingProviderQueue)).Contains("Registrar pago"),
+    "Anular devuelve el saldo a pendientes y mantiene el abono en el historial");
+var paymentEditor = payrollAccess.Account;
+payrollAccess.Account = paymentEditor with { Permissions = ["PAGOS_PROVEEDOR.CONSULTAR"] };
+using var deniedPaymentCancellation = await payrollClient.GetAsync(paymentCancellationPath);
+Check(deniedPaymentCancellation.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Redirect,
+    "La anulación de pagos exige permiso de edición");
+payrollAccess.Account = paymentEditor;
 const string workerUrl = "/Planillas/Trabajadores/Ficha/1";
-var workerHtml = await payrollClient.GetStringAsync(workerUrl);
+var workersListing = await payrollClient.GetStringAsync("/Planillas/Trabajadores");
+var workerConsult = ConsultLink(workersListing);
+var workerHtml = await payrollClient.GetStringAsync(workerConsult);
+Check(workerConsult == workerUrl && workerHtml.Contains("Guardar trabajador") &&
+    workersListing.Contains("Estado de cuenta") && !Regex.IsMatch(workersListing, ">(Ver|Editar)</a>"),
+    "Consultar trabajador abre el formulario editable y conserva Estado de cuenta");
 Check(workerHtml.Contains("name=\"CargoId\"") && workerHtml.Contains("Supervisor") &&
     workerHtml.Contains("name=\"MonthlySalary\""), "La ficha ofrece selección de cargo y sueldo base");
 var positionsHtml = await payrollClient.GetStringAsync("/Planillas/Cargos");
-Check(!positionsHtml.Contains("Guardar cargo") && positionsHtml.Contains("/Planillas/Cargos/Ficha"),
-    "El listado de cargos enlaza a la ficha y no muestra el formulario");
+var positionConsult = ConsultLink(positionsHtml);
+Check(positionConsult == "/Planillas/Cargos/Ficha/1" && !Regex.IsMatch(positionsHtml, ">(Ver|Editar)</a>"),
+    "El listado de cargos ofrece Consultar para la ficha existente");
 Check((await payrollClient.GetStringAsync("/Planillas/Cargos/Ficha")).Contains("Guardar cargo"),
     "La ficha de alta contiene el formulario");
-Check((await payrollClient.GetStringAsync("/Planillas/Cargos/Ficha/1")).Contains("Supervisor"),
-    "La ficha de edición carga el cargo seleccionado");
+var editablePosition = await payrollClient.GetStringAsync(positionConsult);
+Check(editablePosition.Contains("Supervisor") && editablePosition.Contains("Guardar cargo"),
+    "Consultar cargo abre la ficha lista para guardar");
 Check((await payrollClient.GetStringAsync("/Planillas/Obligaciones")).Contains("No hay obligaciones registradas"),
     "Pensiones muestra el estado vacío sin error");
 Check((await payrollClient.GetAsync("/modulo/reportes-logisticos")).Headers.Location?.OriginalString == "/Logistica/Reportes",
@@ -1029,6 +1364,17 @@ Check(pensionPending.Contains("id=\"pension-plan-number\">000001</output>") &&
     pensionPending.Contains("class=\"hyt-table hyt-pay-plan-table\"") &&
     Regex.IsMatch(pensionPending, "<header[^>]*>[\\s\\S]*?Confirmar pago[\\s\\S]*?</header>"),
     "Pensiones muestra correlativo mensual, grilla estándar y confirmación en el encabezado");
+using var rejectedPension = await PayrollPost(pensionsUrl + "/1/ConfirmarPago", new()
+{
+    ["month"] = "2026-11", ["regime"] = "ONP", ["Version"] = Convert.ToBase64String(new byte[8]),
+    ["Date"] = "2099-11-18", ["Reference"] = "PENSION REINTENTO", ["Observation"] = "Revisar depósito"
+}, filteredPensionsUrl);
+var rejectedPensionHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(filteredPensionsUrl));
+Check(rejectedPension.StatusCode == HttpStatusCode.Redirect &&
+    rejectedPensionHtml.Contains("id=\"obligation-payment-1\" data-hyt-reopen=\"true\"") &&
+    rejectedPensionHtml.Contains("La fecha de pago no puede ser posterior") &&
+    rejectedPensionHtml.Contains("PENSION REINTENTO") && rejectedPensionHtml.Contains("Revisar depósito"),
+    "Pensiones reabre la confirmación de la entidad y conserva los datos ante una fecha futura");
 using (var pensionPayment = new MultipartFormDataContent())
 {
     var token = Regex.Match(pensionPending, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
@@ -1045,6 +1391,7 @@ using (var pensionPayment = new MultipartFormDataContent())
     var pensionPaidHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(filteredPensionsUrl));
     Check(pensionPaid.StatusCode == HttpStatusCode.Redirect &&
         pensionPaid.Headers.Location?.OriginalString.Contains("regime=ONP") == true &&
+        pensionPaidHtml.Contains("Pagos por entidad</h2>") && pensionPaidHtml.Contains("<h3>ONP</h3>") &&
         pensionPaidHtml.Contains("Pago previsional de prueba") &&
         pensionPaidHtml.Contains("pension-cargo.pdf") && pensionPaidHtml.Contains("pension-constancia.pdf") &&
         !pensionPaidHtml.Contains("obligation-payment-1"),
@@ -1059,8 +1406,28 @@ Check(pensionReport.Contains("Pensiones AFP y ONP") && pensionReport.Contains("T
     pensionReport.Contains("PENSION QA") && pensionReport.Contains("Pago previsional de prueba") &&
     !pensionReport.Contains("Prima AFP"),
     "La impresión de Pensiones respeta el régimen e incluye la evidencia textual del pago");
+async Task VerifyPaymentAttachmentActions(string page, string label)
+{
+    var html = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(page));
+    var preview = Regex.Match(html, "<a href=\"([^\"]*DocumentoPago[^\"]*)\"[^>]*target=\"_blank\"[^>]*>Visualizar</a>");
+    var download = Regex.Match(html, "<a href=\"([^\"]*DocumentoPago[^\"]*)\"[^>]*>Descargar</a>");
+    Check(preview.Success && download.Success, label + " ofrece visualizar y descargar por separado");
+    using var viewed = await payrollClient.GetAsync(preview.Groups[1].Value);
+    using var downloaded = await payrollClient.GetAsync(download.Groups[1].Value);
+    var previewBytes = await viewed.Content.ReadAsByteArrayAsync();
+    var downloadBytes = await downloaded.Content.ReadAsByteArrayAsync();
+    Check(viewed.StatusCode == HttpStatusCode.OK && downloaded.StatusCode == HttpStatusCode.OK &&
+        viewed.Content.Headers.ContentDisposition?.DispositionType == "inline" &&
+        downloaded.Content.Headers.ContentDisposition?.DispositionType == "attachment" &&
+        viewed.Content.Headers.ContentType?.MediaType == "application/pdf" &&
+        viewed.Headers.CacheControl?.NoStore == true &&
+        previewBytes.SequenceEqual(downloadBytes),
+        label + " conserva el adjunto privado y cambia su modo de entrega");
+}
+await VerifyPaymentAttachmentActions(filteredPensionsUrl, "Pensiones");
 const string pensionReportUrl = "/Planillas/Reportes?kind=PENSIONES&month=2026-11&regime=ONP&status=PAGADA";
 var pensionReporting = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(pensionReportUrl));
+await VerifyPaymentAttachmentActions(pensionReportUrl, "Reporte de Pensiones");
 Check(pensionReporting.Contains("PENSION QA") && pensionReporting.Contains("Ver 2 adjuntos") &&
     pensionReporting.Contains("pension-constancia.pdf") && pensionReporting.Contains("Imprimir reporte"),
     "Reportes de Planillas lista la pensión pagada con sus archivos descargables");
@@ -1080,6 +1447,16 @@ Check((await PayrollPost(sctrUrl, new()
     (await payrollClient.GetStringAsync(sctrUrl)).Contains("data-status=\"POR_VENCER\""),
     "SCTR guarda una selección múltiple y muestra su estado de vencimiento");
 var sctrFiltered = await payrollClient.GetStringAsync(sctrUrl + "?estado=POR_VENCER&trabajador=SEGUNDO");
+var policyConsultLink = ConsultLink(sctrFiltered);
+Check(policyConsultLink == sctrUrl + "/Ficha/1" && !sctrFiltered.Contains(">Editar póliza</a>") &&
+    (await payrollClient.GetStringAsync(policyConsultLink)).Contains("Guardar póliza"),
+    "Consultar póliza enlaza a la ficha SCTR con el formulario de guardado");
+Check(sctrFiltered.Contains("popovertarget=\"sctr-status-legend\"") &&
+    sctrFiltered.Contains("popover=\"auto\"") &&
+    new[] { "PROGRAMADA", "VIGENTE", "POR_VENCER", "VENCIDA" }.All(status =>
+        sctrFiltered.Contains($"class=\"hyt-sctr-status\" data-status=\"{status}\"")) &&
+    sctrFiltered.Contains("Quedan 31 días o más") && sctrFiltered.Contains("Quedan de 0 a 30 días"),
+    "SCTR muestra la ayuda con los cuatro estados y sus plazos de vigencia");
 Check(sctrFiltered.Contains("WEB-SCTR") && Regex.IsMatch(sctrFiltered, "aria-expanded=\"true\" aria-controls=\"sctr-workers-[0-9]+\"") && sctrFiltered.Contains("Segundo trabajador"),
     "SCTR combina filtros y despliega a los trabajadores cubiertos");
 Check(!(await payrollClient.GetStringAsync(sctrUrl + "?estado=VENCIDA&trabajador=segundo")).Contains("WEB-SCTR"),
@@ -1121,10 +1498,10 @@ Check(policyDownload.StatusCode == HttpStatusCode.OK && policyDownload.Content.H
 payrollAccess.Account = payrollAccess.Account with { Permissions = originalPermissions };
 const string planningUrl = "/Planillas/PlanificacionPagos";
 var ctsPlanning = await payrollClient.GetStringAsync(planningUrl + "?frequency=CTS&year=2026&semester=1");
-Check(ctsPlanning.Contains("01/11/2025 al 30/04/2026") && ctsPlanning.Contains("Guardar planificación"),
+Check(ctsPlanning.Contains("datetime=\"2025-11-01\"") && ctsPlanning.Contains("datetime=\"2026-04-30\"") && ctsPlanning.Contains("Guardar planificación"),
     "CTS de mayo cruza el año y permite guardar el importe");
 var gratuityPlanning = await payrollClient.GetStringAsync(planningUrl + "?frequency=GRATIF&year=2026&semester=2");
-Check(gratuityPlanning.Contains("01/07/2026 al 31/12/2026") && gratuityPlanning.Contains("Importe para"),
+Check(gratuityPlanning.Contains("datetime=\"2026-07-01\"") && gratuityPlanning.Contains("datetime=\"2026-12-31\"") && gratuityPlanning.Contains("Importe para"),
     "Gratificaciones de diciembre muestra el semestre y el importe por trabajador");
 var initialPlanningHtml = await payrollClient.GetStringAsync(planningUrl);
 var planningToday = TimeZoneInfo.ConvertTime(payrollFactory.Clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
@@ -1135,7 +1512,8 @@ Check(initialPlanningHtml.Contains("data-loaded-frequency=\"QUINCENAL\"") &&
 var firstHalfHtml = await payrollClient.GetStringAsync(planningUrl + "?frequency=QUINCENAL&month=2026-11&half=1");
 var secondHalfHtml = await payrollClient.GetStringAsync(planningUrl + "?frequency=QUINCENAL&month=2026-11&half=2");
 Check(firstHalfHtml.Contains("name=\"month\"") && firstHalfHtml.Contains("name=\"half\"") &&
-    firstHalfHtml.Contains("01/11/2026 al 15/11/2026") && secondHalfHtml.Contains("16/11/2026 al 30/11/2026")
+    firstHalfHtml.Contains("datetime=\"2026-11-01\">1</time>") && firstHalfHtml.Contains("datetime=\"2026-11-15\">15 de noviembre de 2026</time>")
+    && secondHalfHtml.Contains("datetime=\"2026-11-16\">16</time>") && secondHalfHtml.Contains("datetime=\"2026-11-30\">30 de noviembre de 2026</time>")
     && firstHalfHtml.Contains("min=\"2026-11-01\" max=\"2026-11-15\"")
     && secondHalfHtml.Contains("min=\"2026-11-16\" max=\"2026-11-30\""),
     "El selector de mes y quincena abre el período solicitado");
@@ -1153,6 +1531,25 @@ const string conceptsUrl = "/Planillas/Conceptos";
 var conceptList = await payrollClient.GetStringAsync(conceptsUrl + "?nature=ABONO&active=true&search=bono");
 Check(conceptList.Contains("Bono") && !conceptList.Contains("Sistema de pensiones (AFP)"),
     "El maestro de conceptos combina búsqueda, naturaleza y estado");
+var conceptConsult = ConsultLink(conceptList);
+Check(conceptConsult.StartsWith(conceptsUrl + "/Ficha/", StringComparison.Ordinal) &&
+    !Regex.IsMatch(conceptList, ">(Ver|Editar)</a>") &&
+    (await payrollClient.GetStringAsync(conceptConsult)).Contains("Guardar concepto"),
+    "Consultar concepto abre la ficha lista para guardar");
+var payrollEditor = payrollAccess.Account;
+payrollAccess.Account = payrollEditor with { Permissions = ["TRABAJADORES.CONSULTAR"] };
+foreach (var (list, saveButton) in new[]
+{
+    ("/Planillas/Cargos", "Guardar cargo"),
+    ("/Planillas/Trabajadores", "Guardar trabajador"),
+    (conceptsUrl, "Guardar concepto")
+})
+{
+    var readOnlyLink = ConsultLink(await payrollClient.GetStringAsync(list));
+    Check(readOnlyLink.Length > 0 && !(await payrollClient.GetStringAsync(readOnlyLink)).Contains(saveButton),
+        "Consultar abre solo lectura sin permiso de edición en " + list);
+}
+payrollAccess.Account = payrollEditor;
 Check((await PayrollPost(conceptsUrl + "/Ficha", new()
 {
     ["Name"] = "Reintegro", ["Nature"] = "ABONO", ["Calculation"] = "PORCENTAJE", ["Active"] = "true"
@@ -1178,11 +1575,24 @@ Check((await PayrollPost("/Planillas/Trabajadores/Ficha", new()
 {
     ["Document"] = "00001000", ["GivenNames"] = "Ana María", ["Surnames"] = "Pérez Ñahui",
     ["Kind"] = "PLANILLA", ["StartDate"] = "2026-11-10", ["Active"] = "true",
+    ["EditTelecredit"] = "true", ["Bank"] = "BCP", ["Account"] = "19100000000034",
     ["EditCtsAccount"] = "true", ["BancoCts"] = "BCP", ["CuentaCts"] = "191-00000000-0-34",
     ["CciCts"] = "00219100000000000034"
 })).StatusCode == HttpStatusCode.Redirect, "La ficha registra un trabajador con nombres y apellidos separados");
+var workerRepository = (TestPayrollRepository)payrollFactory.Services.GetRequiredService<IWorkersRepository>();
+Check(workerRepository.LastWorkerInput is { UpdateTelecreditAccount: true, Telecredit: { AccountType: "A", Currency: "PEN" } },
+    "La ficha asigna ahorros en soles para BCP sin seleccionar tipo ni moneda");
+Check((await PayrollPost("/Planillas/Trabajadores/Ficha", new()
+{
+    ["Document"] = "00001001", ["GivenNames"] = "Ana", ["Surnames"] = "Pérez",
+    ["Kind"] = "PLANILLA", ["StartDate"] = "2026-11-10", ["Active"] = "true",
+    ["EditTelecredit"] = "true", ["Bank"] = "Interbank", ["Cci"] = "00300000000000000001"
+})).StatusCode == HttpStatusCode.Redirect &&
+    workerRepository.LastWorkerInput is { Cci: "00300000000000000001", Telecredit: { AccountType: null, Currency: "PEN" } },
+    "La ficha guarda el CCI para otro banco y asigna soles");
 Check(Regex.IsMatch(workerHtml, "name=\"Document\"[\\s\\S]*?name=\"BcpDocumentType\"[\\s\\S]*?name=\"GivenNames\"") &&
-    !workerHtml.Contains("name=\"BcpDocument\"") && workerHtml.Contains("BcpAccountType") &&
+    !workerHtml.Contains("name=\"BcpDocument\"") && !workerHtml.Contains("name=\"BcpAccountType\"") &&
+    !workerHtml.Contains("name=\"BcpCurrency\"") &&
     WebUtility.HtmlDecode(workerHtml).Contains("N.º Documento") && !workerHtml.Contains("Identidad para Telecr"),
     "La ficha muestra el tipo junto al único número de documento");
 Check((await payrollClient.GetStringAsync("/Configuracion/HYT")).Contains(telecreditSettingsUrl),
@@ -1222,9 +1632,9 @@ Check(Regex.IsMatch(savedPlanningHtml, "data-plan-inline-list=\"abonos\"[\\s\\S]
     "El listado muestra ambos detalles en sus desplegables");
 Check(Regex.IsMatch(savedPlanningHtml, "N.º Ítem</th><th scope=\"col\" class=\"hyt-numeric\">Incluir</th><th scope=\"col\">Trabajador</th><th scope=\"col\">Cargo</th>") &&
     savedPlanningHtml.Contains("<td>Supervisor</td>") &&
-    savedPlanningHtml.Contains("class=\"hyt-internal-code hyt-plan-period-card\"") &&
+    savedPlanningHtml.Contains("class=\"hyt-payroll-summary-card hyt-payroll-period\"") &&
     savedPlanningHtml.Contains("id=\"pay-plan-number\">000001</output>") &&
-    savedPlanningHtml.Contains(">PENDIENTE</span>") &&
+    savedPlanningHtml.Contains(">Pendiente de pago</span>") && !savedPlanningHtml.Contains("pay-plan-payment-heading") &&
     Regex.IsMatch(savedPlanningHtml, "name=\"Lines\\[0\\]\\.Incluido\" value=\"true\" checked") &&
     Regex.IsMatch(savedPlanningHtml, "</tr>\\s*<tr class=\"hyt-row-detail\" id=\"plan-abonos-0\" hidden") &&
     Regex.IsMatch(savedPlanningHtml, "data-plan-footer=\"base\">350.00[\\s\\S]*?data-plan-footer=\"abonos\">50.00[\\s\\S]*?data-plan-footer=\"cargos\">25.00[\\s\\S]*?data-plan-footer=\"neto\">375.00"),
@@ -1278,6 +1688,23 @@ Check(savingsExport.File is { } savingsFile &&
     Encoding.ASCII.GetString(savingsFile.Bytes).Split("\r\n")[1] is { Length: 195 } savingsLine &&
     savingsLine[1] == 'A' && savingsLine[^1] == 'N',
     "Telecrédito exporta una cuenta de ahorros en soles y escribe N con el IDC desmarcado");
+var defaultAccountBatch = savingsBatch with
+{
+    Abonos =
+    [
+        savingsPayment with { Cuenta = "19100000000034", TipoCuenta = null, Moneda = null },
+        savingsPayment with { TrabajadorId = 2, Banco = "Interbank", Cuenta = null, Cci = "00300000000000000001", TipoCuenta = null, Moneda = null }
+    ]
+};
+var defaultAccountExport = Telecredit.Generate(defaultAccountBatch, "PLANILLA", processDay, processDay, "HABERES", false);
+Check(defaultAccountExport.File is { } defaultAccountFile &&
+    Encoding.ASCII.GetString(defaultAccountFile.Bytes).Split("\r\n") is { Length: 4 } accountLines &&
+    accountLines[1].StartsWith("2A19100000000034", StringComparison.Ordinal) &&
+    accountLines[2].StartsWith("2B00300000000000000001", StringComparison.Ordinal),
+    "Telecrédito aplica ahorros en soles y CCI a cuentas previas sin clasificación");
+var legacyDollarBatch = savingsBatch with { Abonos = [savingsPayment with { Cuenta = "19100000000034", Moneda = "USD" }] };
+Check(Telecredit.Generate(legacyDollarBatch, "PLANILLA", processDay, processDay, "HABERES", false).File is null,
+    "Telecrédito rechaza una cuenta anterior registrada en dólares");
 var wrongReference = ExportFields("PLANILLA");
 wrongReference["Reference"] = "NOVIEMBRE 2026";
 using var failedExport = await PayrollPost(planningUrl + "/Telecredito", wrongReference, savedPlanningUrl);
@@ -1337,6 +1764,24 @@ Check(ctsBankPrint.Contains(">BCP</td>") && ctsBankPrint.Contains(">191000000000
 Check(savedBenefitHtml.Contains("242.25") && savedBenefitHtml.Contains("enctype=\"multipart/form-data\"") &&
     savedBenefitHtml.Contains("name=\"Attachments\"") && savedBenefitHtml.Contains("name=\"Observation\""),
     "CTS presenta los campos de confirmación y el importe guardado");
+foreach (var (frequency, start, minimum, url) in new[]
+{
+    ("CTS", "2026-05-01", "01/11/2026", savedBenefitUrl),
+    ("GRATIF", "2026-07-01", "01/12/2026", savedGratuityUrl)
+})
+{
+    using var rejectedBenefit = await PayrollPost(planningUrl + "/ConfirmarPago", new()
+    {
+        ["frequency"] = frequency, ["from"] = start, ["Version"] = Convert.ToBase64String(new byte[8]),
+        ["Date"] = start, ["Reference"] = "BENEFICIO REINTENTO"
+    }, url);
+    var rejectedBenefitHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(url));
+    Check(rejectedBenefit.StatusCode == HttpStatusCode.Redirect &&
+        rejectedBenefitHtml.Contains("id=\"benefit-confirm\" data-hyt-reopen=\"true\"") &&
+        rejectedBenefitHtml.Contains($"fecha de pago debe ser a partir del {minimum}") &&
+        rejectedBenefitHtml.Contains("BENEFICIO REINTENTO") && rejectedBenefitHtml.Contains(">Pendiente de pago</span>"),
+        $"{frequency} conserva el estado pendiente y reabre el formulario con la fecha mínima");
+}
 var ctsFields = ExportFields("CTS");
 ctsFields["Frequency"] = "CTS";
 ctsFields["From"] = "2026-05-01";
@@ -1376,7 +1821,8 @@ using (var paymentContent = new MultipartFormDataContent())
     paymentContent.Add(new ByteArrayContent("%PDF-1 recibo"u8.ToArray()), "Attachments", "recibo.pdf");
     using var confirmation = await payrollClient.PostAsync(planningUrl + "/ConfirmarPago", paymentContent);
     var confirmedHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(savedBenefitUrl));
-    Check(confirmation.StatusCode == HttpStatusCode.Redirect && confirmedHtml.Contains("Depósito de prueba") &&
+    Check(confirmation.StatusCode == HttpStatusCode.Redirect && confirmedHtml.Contains("Detalle del pago</h2>") && confirmedHtml.Contains(">Pagada</span>") &&
+        confirmedHtml.Contains("Depósito de prueba") &&
         confirmedHtml.Contains("cargo.pdf") && confirmedHtml.Contains("recibo.pdf"),
         "Confirmar CTS conserva la observación y ambos adjuntos");
     Check(payrollR2.Files.Keys.Count(key => Regex.IsMatch(key, "^PagoCTS/1/[a-f0-9]{32}[.]pdf$")) == 2,
@@ -1386,6 +1832,20 @@ using (var paymentContent = new MultipartFormDataContent())
     var benefitsReport = WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Reportes?kind=CTS&year=2026&period=2&status=PAGADA"));
     Check(benefitsReport.Contains("Ver 2 adjuntos") && benefitsReport.Contains("CTS QA") && benefitsReport.Contains("242.25"),
         "El reporte CTS recupera el correlativo, el importe y los adjuntos del período pagado");
+}
+await VerifyPaymentAttachmentActions(savedBenefitUrl, "CTS");
+await VerifyPaymentAttachmentActions("/Planillas/Reportes?kind=CTS&year=2026&period=2&status=PAGADA", "Reporte de CTS");
+var storedAttachments = (await workerRepository.PlanAsync("prueba","CTS",new DateOnly(2026,5,1),default)).AdjuntosPago;
+foreach (var (frequency, from, report, name) in new[]
+{
+    ("GRATIF",new DateOnly(2026,7,1),"/Planillas/Reportes?kind=GRATIF&year=2026&period=2&status=PAGADA","Gratificaciones"),
+    ("SEMANAL",new DateOnly(2026,11,9),"/Planillas/Reportes?kind=PLANILLA&month=2026-11&status=PAGADA","Planificación")
+})
+{
+    await workerRepository.SavePlanAsync("prueba",frequency,from,null,[new() { TrabajadorId=1, Base=350m, Incluido=true }],default);
+    await workerRepository.ConfirmPlanAsync("prueba",frequency,from,new byte[8],from,"Prueba",default,new(null,storedAttachments!));
+    await VerifyPaymentAttachmentActions(planningUrl+$"?frequency={frequency}&from={from:yyyy-MM-dd}",name);
+    await VerifyPaymentAttachmentActions(report,"Reporte de "+name);
 }
 Check(workerHtml.Contains("/Planillas/Trabajadores/1/Vacaciones") && !workerHtml.Contains("Registro horario"),
     "La ficha del trabajador enlaza a vacaciones y retira el acceso de registro horario");
@@ -1457,7 +1917,16 @@ foreach(var blockedScope in new[]{"compras","ventas"})
         "El listado y la confirmación bloquean eliminar con pagos en "+blockedScope);
 }
 payrollFactory.Commercial.DeletionBlocked=false;
-var purchaseEditHtml = await payrollClient.GetStringAsync("/Comprobantes/compras/1/Editar");
+var purchasesForConsult = await payrollClient.GetStringAsync("/Comprobantes/compras");
+var purchaseConsult = ConsultLink(purchasesForConsult);
+Check(purchaseConsult == "/Comprobantes/compras/1/Editar" && !Regex.IsMatch(purchasesForConsult, ">(Ver|Editar)</a>"),
+    "Registro de compras ofrece un solo Consultar que abre en edición");
+var purchaseEditor = payrollAccess.Account;
+payrollAccess.Account = purchaseEditor with { Permissions = ["PAGOS_PROVEEDOR.CONSULTAR"] };
+Check(ConsultLink(await payrollClient.GetStringAsync("/Comprobantes/compras")) == "/Comprobantes/compras/1",
+    "Registro de compras dirige Consultar a solo lectura sin permiso de edición");
+payrollAccess.Account = purchaseEditor;
+var purchaseEditHtml = await payrollClient.GetStringAsync(purchaseConsult);
 Check(purchaseEditHtml.Contains("Guardar cambios") && purchaseEditHtml.Contains("Producto de prueba") &&
     purchaseEditHtml.Contains("name=\"Input.Serie\"") && !purchaseEditHtml.Contains("data-commercial-series"),
     "Editar compras conserva serie libre y carga datos y partidas");
@@ -1485,8 +1954,15 @@ Check(seriesSaved.StatusCode==HttpStatusCode.Redirect &&
     "Configuración permite agregar y consultar una serie de factura");
 payrollAccess.Account=payrollAccess.Account with {Permissions=preSeriesPermissions};
 var salesListingForEdit = await payrollClient.GetStringAsync("/Comprobantes/ventas");
-Check(salesListingForEdit.Contains("/Comprobantes/ventas/1/Editar"),"Emisión ofrece Editar desde el listado de ventas");
-var editSale = await payrollClient.GetStringAsync("/Comprobantes/ventas/1/Editar");
+var saleConsult = ConsultLink(salesListingForEdit);
+Check(saleConsult == "/Comprobantes/ventas/1/Editar" && !Regex.IsMatch(salesListingForEdit, ">(Ver|Editar)</a>"),
+    "Emisión de comprobantes usa Consultar para abrir en edición");
+var saleEditor = payrollAccess.Account;
+payrollAccess.Account = saleEditor with { Permissions = ["FACTURADO.CONSULTAR"] };
+Check(ConsultLink(await payrollClient.GetStringAsync("/Comprobantes/ventas")) == "/Comprobantes/ventas/1",
+    "Emisión de comprobantes dirige Consultar a solo lectura sin permiso de edición");
+payrollAccess.Account = saleEditor;
+var editSale = await payrollClient.GetStringAsync(saleConsult);
 Check(editSale.Contains("Editar comprobante") && editSale.Contains("Producto de prueba") &&
     editSale.Contains("0x0000000000000001") && editSale.Contains("Guardar cambios"),"Editar carga datos, partidas y versión del comprobante");
 var editSaleToken=Regex.Match(editSale, "name=\"__RequestVerificationToken\"[^>]+value=\"([^\"]+)\"").Groups[1].Value;
@@ -1545,8 +2021,21 @@ var linkOrderResponse = await PayrollPost("/Comprobantes/ventas/1/OrdenCompra", 
 Check(linkOrderResponse.StatusCode == HttpStatusCode.Redirect && payrollFactory.Commercial.LinkedOrderId == 1,
     "Una venta registrada puede asociar su orden desde la ficha");
 const string withholdingUrl="/Administracion/Detracciones";
+var originalWithholdingPermissions = payrollAccess.Account.Permissions;
+payrollAccess.Account = payrollAccess.Account with { Permissions = [.. originalWithholdingPermissions, "PROVEEDORES.CUENTA", "REPORTES.IMPRIMIR"] };
 var withholdingList=await payrollClient.GetStringAsync(withholdingUrl);
-Check(withholdingList.Contains("Registrar pago")&&withholdingList.Contains("name=\"estado\""),"El listado de detracciones ofrece filtros y pago en diálogo");
+Check(withholdingList.Contains("Registrar pago") && withholdingList.Contains("name=\"estado\"") &&
+    ConsultLink(withholdingList) == "/Comprobantes/compras/1",
+    "Pago de detracciones permite consultar el comprobante y conserva el pago en diálogo");
+Check(withholdingList.Contains("00012345678") &&
+    (await payrollClient.GetStringAsync(withholdingUrl + "?print=true")).Contains("00012345678"),
+    "Pago de detracciones muestra la cuenta del Banco de la Nación al listar e imprimir");
+var withholdingBankPermissions = payrollAccess.Account.Permissions;
+payrollAccess.Account = payrollAccess.Account with { Permissions = withholdingBankPermissions.Where(permission => permission != "PROVEEDORES.CUENTA").ToArray() };
+Check(!(await payrollClient.GetStringAsync(withholdingUrl)).Contains("00012345678") &&
+    !(await payrollClient.GetStringAsync(withholdingUrl + "?print=true")).Contains("00012345678"),
+    "Pago de detracciones protege la cuenta en listado e impresión sin permiso");
+payrollAccess.Account = payrollAccess.Account with { Permissions = originalWithholdingPermissions };
 var withholdingPaymentUrl=withholdingUrl+"/1/Pagar?popup=true";
 var withholdingPaid=await PayrollPost(withholdingUrl+"/1/Pagar",new()
 {["fecha"]="2026-11-10",["importe"]="12",["operacion"]="CONST-009",["retorno"]=withholdingUrl+"?estado=PENDIENTE"},withholdingPaymentUrl);
@@ -1631,6 +2120,10 @@ Check(payrollFactory.Commercial.HasFactoring is null && !purchasesFactoring.Cont
 payrollAccess.Account=payrollAccess.Account with {Permissions=["FACTORING.CONSULTAR","FACTORING.EDITAR","FACTURADO.CONSULTAR"]};
 const string factoringUrl="/Administracion/Factoring";
 Check((await payrollClient.GetStringAsync(factoringUrl)).Contains("Nuevo lote"),"Administración muestra el listado de Factoring");
+var factoringListing = await payrollClient.GetStringAsync(factoringUrl + "?buscar=prueba-reporte&estado=ACEPTADO");
+Check(ConsultLink(factoringListing) == factoringUrl + "/8" && !factoringListing.Contains(">Ver</a>") &&
+    factoringListing.Contains(factoringUrl + "/8?print=true"),
+    "Factoring usa Consultar y conserva la impresión por lote");
 var factoringForm=await payrollClient.GetStringAsync(factoringUrl+"/Nuevo");
 Check(factoringForm.Contains("Input.Facturas") && factoringForm.Contains("data-hyt-open=\"factoring-bank-lookup\"") &&
     factoringForm.Contains("data-catalog-select=\"Financiera de prueba\""),"La ficha de factoring ofrece la ayuda de financieras en un diálogo");
@@ -1645,12 +2138,58 @@ var factoringPrint=await payrollClient.GetStringAsync(factoringUrl+"/1?print=tru
 Check(factoringPrint.Contains("Financiera de prueba")&&factoringPrint.Contains("F001-123")&&factoringPrint.Contains("data-report-csv"),
     "El lote tiene reporte HTML con sus facturas e impresión y CSV");
 var reportWithoutChanges = await payrollClient.GetStringAsync(factoringUrl + "/1");
+Check(reportWithoutChanges.Contains("""<p class="hyt-success-notice" role="status">Lote de factoring guardado.</p>"""),
+    "Guardar el factoring muestra la confirmación verde en la ficha");
 Check(reportWithoutChanges.Contains("Aceptar lote") && !reportWithoutChanges.Contains("Cerrar lote"),
     "Un lote registrado ofrece aceptar");
 Check((await PayrollPost(factoringUrl + "/1/Estado", new() { ["estado"] = "ACEPTADO" }, factoringUrl + "/1")).StatusCode == HttpStatusCode.Redirect &&
     (await payrollClient.GetStringAsync(factoringUrl + "/1")).Contains("Cerrar lote"), "El lote aceptado ofrece cerrar");
 Check((await PayrollPost(factoringUrl + "/1/Estado", new() { ["estado"] = "CERRADO" }, factoringUrl + "/1")).StatusCode == HttpStatusCode.Redirect &&
     (await payrollClient.GetStringAsync(factoringUrl + "/1?print=true")).Contains("Cerrado"), "La impresión muestra el lote cerrado");
+const string collectionsUrl = "/Administracion/Cobranza";
+Check((await payrollClient.GetAsync(collectionsUrl)).StatusCode == HttpStatusCode.Redirect,
+    "Cobranza exige permiso propio");
+payrollAccess.Account = payrollAccess.Account with { Permissions = [.. payrollAccess.Account.Permissions,
+    "COBRANZA.CONSULTAR", "COBRANZA.EDITAR", "REPORTES.IMPRIMIR"] };
+var collectionMap = await payrollClient.GetStringAsync("/MapaOperativo");
+var operationDiagram = await payrollClient.GetStringAsync("/MapaOperativo/Diagrama/operacion");
+Check(collectionMap.Contains("data-module=\"cobranza\"") &&
+    operationDiagram.Contains("data-node-id=\"cobranza\"") &&
+    operationDiagram.Contains("data-edge-from=\"factoring\" data-edge-to=\"cobranza\""),
+    "El mapa operativo enlaza Cobranza y muestra su relacion con Factoring");
+Check(operationDiagram.Contains("data-node-id=\"utilitario\"") &&
+    Regex.IsMatch(collectionMap, "data-module=\"unir-pdf\"[^>]*href=\"/Utilitario/UnirPdf\"[^>]*>Unir PDF</a>"),
+    "El nodo Utilitario del mapa de Operación enlaza a Unir PDF");
+Check((await payrollClient.GetAsync("/modulo/cobranza")).Headers.Location?.OriginalString == collectionsUrl,
+    "El acceso Cobranza del mapa dirige al modulo autorizado");
+var collectionList = await payrollClient.GetStringAsync(collectionsUrl);
+Check(collectionList.Contains("Cobrar seleccionadas") && collectionList.Contains("Medio de pago") &&
+    collectionList.Contains("F001-1") && ConsultLink(collectionList) == collectionsUrl + "/1" &&
+    !collectionList.Contains(">Ver</a>") && collectionList.Contains("Registrar cobro"),
+    "Cobranza usa Consultar y conserva el cobro individual y masivo");
+var collectionPrint = await payrollClient.GetStringAsync(collectionsUrl + "?estado=CANCELADA&medio=FACTORING&print=true");
+Check(collectionPrint.Contains("F001-3") && !collectionPrint.Contains("F001-1") && collectionPrint.Contains("data-report-csv"),
+    "Impresion de Cobranza conserva filtros de estado y medio");
+var collectionDetail = await payrollClient.GetStringAsync(collectionsUrl + "/3");
+Check(collectionDetail.Contains("OP-FACTOR") && collectionDetail.Contains("90.00") && collectionDetail.Contains("100.00"),
+    "El historial distingue el importe aplicado y el desembolso del lote");
+var collectionFormUrl = collectionsUrl + "/Registrar?facturas=1&facturas=2";
+var collectionForm = await payrollClient.GetStringAsync(collectionFormUrl);
+Check(collectionForm.Contains("Registrar cobro masivo") && collectionForm.Contains("Rows[1].InvoiceId") &&
+    collectionForm.Contains("data-collection-total"), "Cobranza presenta ambas facturas antes de confirmar");
+var collectionSave = await PayrollPost(collectionsUrl + "/Guardar", new()
+{
+    ["OperationId"] = Guid.NewGuid().ToString(), ["Date"] = "2026-11-10", ["Method"] = "TRANSFERENCIA",
+    ["Reference"] = "OP-DIRECTA", ["Rows[0].InvoiceId"] = "1", ["Rows[0].Amount"] = "20.50",
+    ["Rows[1].InvoiceId"] = "2", ["Rows[1].Amount"] = "40.00"
+}, collectionFormUrl);
+Check(collectionSave.StatusCode == HttpStatusCode.Redirect &&
+    payrollFactory.Commercial.SavedCollection is { Reference: "OP-DIRECTA", Method: "TRANSFERENCIA" } savedCollection &&
+    savedCollection.Invoices.Sum(row => row.Importe) == 60.50m, "Cobranza envia una operacion con el importe de cada factura");
+var collectionReceipt = await payrollClient.GetStringAsync(collectionSave.Headers.Location);
+Check(collectionReceipt.Contains("OP-DIRECTA") && collectionReceipt.Contains("F001-1") &&
+    collectionReceipt.Contains("F001-2") && collectionReceipt.Contains("60.50"),
+    "Cobranza muestra el total y todas las facturas de la operacion");
 var noFactoring=await payrollClient.GetStringAsync("/Comprobantes/ventas?sinFactoring=true");
 Check(noFactoring.Contains("Sin factoring")&&payrollFactory.Commercial.WithoutFactoring,"El filtro anterior Sin factoring conserva su comportamiento");
 var salesWithFactoring = await payrollClient.GetStringAsync("/Comprobantes/ventas?factoring=true");
@@ -1745,6 +2284,8 @@ sealed class HytFactory(TestAccessRepository repository,bool turnstileEnabled=fa
             }
             services.RemoveAll<GestionServicios.Application.Followup.IDocumentFileRepository>();services.AddSingleton<GestionServicios.Application.Followup.IDocumentFileRepository>(new TestDocumentFileRepository(Documents));
             services.RemoveAll<GestionServicios.Application.Followup.IDocumentRepository>(); services.AddSingleton<GestionServicios.Application.Followup.IDocumentRepository>(Documents);
+            services.RemoveAll<GestionServicios.Application.Billing.ICollectionRepository>();
+            services.AddSingleton<GestionServicios.Application.Billing.ICollectionRepository>(Commercial);
             services.RemoveAll<GestionServicios.Application.Billing.IFactoringRepository>();
             services.AddSingleton<GestionServicios.Application.Billing.IFactoringRepository>(Commercial);
             services.RemoveAll<GestionServicios.Application.Billing.ICommercialDocumentRepository>();

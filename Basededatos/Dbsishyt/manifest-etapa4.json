@@ -5,6 +5,7 @@
     "Script/023_TarifarioMaterialDirecto.sql",
     "StoreProcedure/spu_MantTarifario_Listar.sql",
     "StoreProcedure/spu_MantTarifario_Obtener.sql",
+    "Script/086_CorrelativosMaestrosHYT.sql",
     "StoreProcedure/spu_MantTarifario_Guardar.sql",
     "StoreProcedure/spu_MantTarifarioVersion_Listar.sql",
     "StoreProcedure/spu_MantTarifarioVersion_Obtener.sql",

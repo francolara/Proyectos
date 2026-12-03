@@ -20,6 +20,7 @@
     "StoreProcedure/spu_SeguimientoOC_CambiarEstado.sql",
     "StoreProcedure/spu_SeguimientoOC_Guardar.sql",
     "StoreProcedure/spu_SeguimientoOC_Listar.sql",
+    "Funciones/fn_OrdenCompraCliente_Estado.sql",
     "StoreProcedure/spu_SeguimientoOC_Obtener.sql",
     "StoreProcedure/spu_Seguimiento_ObtenerArchivo.sql",
     "Script/017_PermisosEtapa6.sql"

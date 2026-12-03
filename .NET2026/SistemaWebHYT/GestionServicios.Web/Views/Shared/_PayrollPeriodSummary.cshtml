@@ -1,0 +1,80 @@
+@* Firma: FRANCO LARA - 03/12/2026 | Unifica las tarjetas de período y detalle de pago de Planillas y agrupa los documentos en la subtarjeta Adjuntos. *@
+@model PayrollPeriodSummary
+@using System.Globalization
+@{
+    var culture = CultureInfo.GetCultureInfo("es-PE");
+    var sameMonth = Model.From.Year == Model.To.Year && Model.From.Month == Model.To.Month;
+    var fromText = Model.From.ToString(sameMonth ? "%d" : "d MMM yyyy", culture);
+    var toText = Model.To.ToString(sameMonth ? "d 'de' MMMM 'de' yyyy" : "d MMM yyyy", culture);
+    var periodId = Model.Id + "-period-heading";
+    var paymentId = Model.Id + "-payment-heading";
+}
+<div class="hyt-payroll-summary">
+    <section class="hyt-payroll-summary-card hyt-payroll-period" aria-labelledby="@periodId">
+        <header class="hyt-payroll-summary-heading">
+            <h2 id="@periodId">@Model.Title</h2>
+            <span class="hyt-payroll-period-status" data-status="@Model.Status">@(Model.Status switch
+            {
+                "PAGADA" => "Pagada",
+                "PAGO PARCIAL" => "Pago parcial",
+                "PENDIENTE" => "Pendiente de pago",
+                _ => "Sin guardar"
+            })</span>
+        </header>
+        <p class="hyt-payroll-range">
+            <time datetime="@Model.From.ToString("yyyy-MM-dd")">@fromText</time>
+            <span>@(sameMonth ? "al" : "–")</span>
+            <time datetime="@Model.To.ToString("yyyy-MM-dd")">@toText</time>
+        </p>
+        @if (Model.Number is long number)
+        {
+            <dl class="hyt-payroll-summary-fields">
+                <div>
+                    <dt>N.º de planificación</dt>
+                    <dd><output id="@(Model.Id + "-number")">@number.ToString("D6")</output></dd>
+                </div>
+            </dl>
+        }
+    </section>
+    @if (Model.Payments.Count > 0)
+    {
+        <section class="hyt-payroll-summary-card hyt-payroll-payment" aria-labelledby="@paymentId">
+            <h2 id="@paymentId">@(Model.Payments[0].Entity is null ? "Detalle del pago" : "Pagos por entidad")</h2>
+            @foreach (var payment in Model.Payments)
+            {
+                <div class="hyt-payroll-payment-entry">
+                    @if (payment.Entity is not null) { <h3>@payment.Entity</h3> }
+                    <dl class="hyt-payroll-summary-fields">
+                        <div>
+                            <dt>Fecha de pago</dt>
+                            <dd><time datetime="@payment.Date.ToString("yyyy-MM-dd")">@payment.Date.ToString("dd/MM/yyyy")</time></dd>
+                        </div>
+                        <div>
+                            <dt>N.º de operación</dt>
+                            <dd>@(string.IsNullOrWhiteSpace(payment.Reference) ? "—" : payment.Reference)</dd>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(payment.Observation))
+                        {
+                            <div class="hyt-payroll-payment-observation">
+                                <dt>Observación</dt>
+                                <dd>@payment.Observation</dd>
+                            </div>
+                        }
+                    </dl>
+                    @if (payment.Documents.Count > 0)
+                    {
+                        <div class="hyt-payroll-payment-attachments">
+                            <strong>Adjuntos</strong>
+                            <ul class="hyt-payroll-payment-documents" aria-label="Adjuntos del pago">
+                                @foreach (var document in payment.Documents)
+                                {
+                                    <partial name="_PaymentDocumentLinks" model="document" />
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>

@@ -61,6 +61,7 @@ function initialize() {
 if(runtime.initialized)return;
 runtime.initialized=true;
 initializeNavigation();
+setDialog(document.querySelector('dialog[data-hyt-reopen="true"]'), true);
 document.addEventListener('click',event=>{
     const toggle = event.target.closest('[data-hyt-row-toggle]');
     if (toggle) {

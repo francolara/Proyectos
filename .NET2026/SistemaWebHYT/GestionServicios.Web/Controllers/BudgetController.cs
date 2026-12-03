@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Unifica los accesos de la grilla en Consultar, con edición según el permiso y estado del presupuesto. Coordina el flujo comercial, las fechas y observaciones de los cambios manuales y las acciones documentales. Muestra el alta de Ejecución a partir de la aceptación y antes de facturar. Muestra la fecha y hora de envío en el listado y su impresión. Muestra Ejecutado en el presupuesto y en la impresión del listado. Abre la Guía editable a quien puede modificarla desde Presupuestos.
 // Firma: FRANCO LARA - 17/11/2026 | Precarga y recupera la firma elegida del presupuesto.
 // Firma: FRANCO LARA - 06/11/2026 | Consulta de tarifas genéricas con cliente pendiente; cambio de moneda automático en detalle neto. Estados desde listado, nombres comerciales y edición de observados. Botón y columna documental identificados como Guía. Botones documentales con borde rojo cuando existen y acceso directo al detalle/adjuntos. Columna Revisión retirada del listado de presupuestos. OC registrada abre el mismo pop-up de edición que su listado, con retorno a presupuestos. KPI SQL por estado, tipo y pendientes; sin filtros visibles separados de cliente/tienda. Guía abre consulta compartida en popup; Ejecución abre ficha de registro/edición sin pantalla antigua de estados.
 using System.Globalization;
@@ -35,7 +36,7 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
     {
         var first=from??Today.AddMonths(-1);var last=to??Today;
         if(type is not (null or "INVITACION" or "EMERGENCIA"))return BadRequest("Tipo de atención no válido.");
-        if(!ModelState.IsValid||(state is not (null or "BORRADOR" or "ENVIADO" or "OBSERVADO" or "APROBADO" or "RECHAZADO" or "CANCELADO"))||client?.Length>200||store?.Length>200||state?.Length>40||page is <1 or >100000000||search?.Length>200||first>last||last==DateOnly.MaxValue)return BadRequest("Revisa los filtros.");
+        if(!ModelState.IsValid||(state is not null && !BudgetStates.Labels.ContainsKey(state))||client?.Length>200||store?.Length>200||state?.Length>40||page is <1 or >100000000||search?.Length>200||first>last||last==DateOnly.MaxValue)return BadRequest("Revisa los filtros.");
         var start=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(first.ToDateTime(TimeOnly.MinValue),Lima));
         var end=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(last.AddDays(1).ToDateTime(TimeOnly.MinValue),Lima));
         Task<BudgetPage> Load(int number) => repository.ListAsync(Actor,start,end,search,number,state,ct,client,store,type,pendingGuide,pendingOrder);
@@ -63,7 +64,8 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
                             string.Join("\n", new[] {
                                 row.CustomerOrderNumber is null ? null : "OC " + row.CustomerOrderNumber,
                                 row.GuideNumber is null ? null : "Guía " + row.GuideNumber,
-                                row.ApprovedOn is null ? null : "Aceptación " + ListingReport.Date(row.ApprovedOn),
+                                row.ExecutionCompleted ? "Ejecutado" : null,
+                                row.SentOn is null ? null : "Envío " + BudgetStates.FormatSendDate(row.SentOn.Value,row.SentTime),
                                 Has("FACTURADO.CONSULTAR") && row.Invoiced ? (row.InvoiceReferences is null ? "Facturado" : "Comprobante " + row.InvoiceReferences) : null
                             }.Where(item => item is not null)) })),
                     new("Totales por moneda", ["Moneda", "Presupuestos", "Total", "Precios pendientes"],
@@ -76,12 +78,14 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         var returnUrl=Url.Action(nameof(Index),new {search,client,store,state,type,pendingGuide,pendingOrder,from=first.ToString("yyyy-MM-dd"),to=last.ToString("yyyy-MM-dd"),page})!;
         return View(new BudgetListModel(new GridModel
         {
-            Label="Presupuestos",Controller="Budget",Page=page,TotalRecords=data.Total,
-            Headers=["Presupuesto","Cliente / tienda","Tipo","Estado","Moneda","Total","OC cliente","Guía","Aceptación","Facturado"],
+            Label="Presupuestos",Controller="Budget",ConsultEditAction=nameof(Edit),Page=page,TotalRecords=data.Total,
+            Headers=["Presupuesto","Cliente / tienda","Tipo","Estado","Moneda","Total","OC cliente","Guía","Ejecución","Fecha de envío","Facturado"],
+            HeaderPartials=new Dictionary<int,string> { [3]="_StatusLegend" },
             Rows=data.Rows.Select(row=>new GridRow(row.BudgetId.ToString(),[row.Number,row.ClientName+" / "+row.StoreName,row.Type,BudgetStates.Label(row.State),row.Currency,Money(row.Total),row.CustomerOrderNumber??"Sin OC",row.GuideNumber??"Sin guía",
-                row.ApprovedOn?.ToString("dd/MM/yyyy")??"—",Has("FACTURADO.CONSULTAR")?(row.Invoiced?"Sí":"Pendiente"):"—"],true,CanEdit&&(row.State is "BORRADOR" or "OBSERVADO")&&!row.PurchaseOrderId.HasValue,DocumentActions(row,returnUrl))).ToArray(),
+                row.ExecutionCompleted?"Ejecutado":row.ExecutionId.HasValue?"Pendiente":"—",
+                row.SentOn is { } sentOn ? BudgetStates.FormatSendDate(sentOn,row.SentTime) : "—",Has("FACTURADO.CONSULTAR")?(row.Invoiced?"Sí":"Pendiente"):"—"],true,CanEdit&&(row.State is "BORRADOR" or "OBSERVADO")&&!row.PurchaseOrderId.HasValue,DocumentActions(row,returnUrl))).ToArray(),
             Query=new() { ["type"]=type??"",["pendingGuide"]=pendingGuide.ToString().ToLowerInvariant(),["pendingOrder"]=pendingOrder.ToString().ToLowerInvariant(),["client"]=client??"",["store"]=store??"",["state"]=state??"",["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd") },RowQuery=new() { ["returnUrl"]=returnUrl }
-        },new FilterModel { Checks=[new("pendingGuide","Pendiente de guía",pendingGuide),new("pendingOrder","Pendiente de OC del cliente",pendingOrder)],Selects=[new("type","Tipo",type??"",[new("","Todos"),new("INVITACION","Invitación"),new("EMERGENCIA","Emergencia")]),new("state","Estado",state??"",new[]{new FilterChoice("","Todos"),new("BORRADOR","Registrado"),new("ENVIADO","Enviado"),new("OBSERVADO","Observado"),new("APROBADO","Aceptada"),new("RECHAZADO","Rechazada"),new("CANCELADO","Cancelado")})],Controller="Budget",Search=search??"",WithDates=true,From=first,To=last,Placeholder="Número, descripción, partida, cliente o tienda" },Has("PRESUPUESTOS.CREAR"),new[]{"BORRADOR","ENVIADO","OBSERVADO","APROBADO","RECHAZADO","CANCELADO"}.Select(code=>new StateKpi(code,BudgetStates.Label(code),data.StateCounts?.GetValueOrDefault(code)??0)).ToArray()));
+        },new FilterModel { Checks=[new("pendingGuide","Pendiente de guía",pendingGuide),new("pendingOrder","Pendiente de OC del cliente",pendingOrder)],Selects=[new("type","Tipo",type??"",[new("","Todos"),new("INVITACION","Invitación"),new("EMERGENCIA","Emergencia")]),new("state","Estado",state??"",new[] { new FilterChoice("", "Todos") }.Concat(BudgetStates.Labels.Select(pair => new FilterChoice(pair.Key, pair.Value))).ToArray())],Controller="Budget",Search=search??"",WithDates=true,From=first,To=last,Placeholder="Número, descripción, partida, cliente o tienda" },Has("PRESUPUESTOS.CREAR"),BudgetStates.Labels.Select(pair=>new StateKpi(pair.Key,pair.Value,data.StateCounts?.GetValueOrDefault(pair.Key)??0)).ToArray()));
     }
 
     [HttpGet("Nuevo")]
@@ -93,7 +97,11 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         input.Draft.Revision["FechaEmision"]=Today.ToString("yyyy-MM-dd");input.Draft.Revision["CodigoMoneda"]="PEN";input.Draft.Revision["CodigoTipoIGV"]="SIN_IGV";
         var defaults=await repository.DefaultsAsync(Actor,Today,null,null,ct);
         if(defaults.TryGetProperty("Empresa",out var company)&&company.ValueKind==JsonValueKind.Object)
-        { input.Draft.Revision["Consideraciones"]=BudgetRecord.Text(company,"ConsideracionesPresupuesto"); }
+        {
+            input.Draft.Revision["Consideraciones"] = BudgetRecord.Text(company, "ConsideracionesPresupuesto");
+            input.Draft.Revision["Firmante"] = BudgetRecord.Text(company, "NombreFirmante");
+            input.Draft.Revision["CargoFirmante"] = BudgetRecord.Text(company, "CargoFirmante");
+        }
         if(defaults.TryGetProperty("Firmas",out var signatures))
             input.Draft.Revision["FirmaId"]=signatures.EnumerateArray().FirstOrDefault(item=>item.GetProperty("Predeterminada").GetBoolean()).ValueKind==JsonValueKind.Object
                 ? signatures.EnumerateArray().First(item=>item.GetProperty("Predeterminada").GetBoolean()).GetProperty("FirmaId").ToString() : null;
@@ -131,10 +139,9 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         var latest=record.Data.GetProperty("Revisiones").EnumerateArray().First().GetProperty("RevisionId").GetInt64()==revision.GetProperty("RevisionId").GetInt64();
         var hasOrder=record.Data.GetProperty("OrdenCompraId").ValueKind!=JsonValueKind.Null;
         if(!readOnly&&(!latest||hasOrder||newRevision&&(state is "BORRADOR" or "CANCELADO")||!newRevision&&state is not ("BORRADOR" or "OBSERVADO")))return BadRequest("Abre la última revisión disponible para esta acción.");
-        var regularize=hasOrder&&record.Text("TipoAtencion")=="EMERGENCIA"&&record.Text("EstadoOC")!="CANCELADA"&&record.Text("RevisionOC")==BudgetRecord.Text(revision,"RevisionId")&&state is "BORRADOR" or "ENVIADO";
         var input=FromRecord(record);input.ReturnUrl=Back(returnUrl);input.NewRevision=newRevision;
         var defaults=await repository.DefaultsAsync(Actor,Date(input.Draft.Revision["FechaEmision"],out var date)?date:Today,input.Draft.ClienteId,input.Draft.TiendaId,ct);
-        return View("Form",new BudgetFormModel(input,record,defaults,readOnly,CanEdit&&latest&&!hasOrder,BudgetRecord.Text(revision,"ClienteNombre"),BudgetRecord.Text(revision,"TiendaNombre"),auditPage,CanEdit&&latest&&(!hasOrder||regularize)));
+        return View("Form",new BudgetFormModel(input,record,defaults,readOnly,CanEdit&&latest&&!hasOrder,BudgetRecord.Text(revision,"ClienteNombre"),BudgetRecord.Text(revision,"TiendaNombre"),auditPage));
     }
     [NonAction]
     public static BudgetInputModel FromRecord(BudgetRecord record)
@@ -185,7 +192,7 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
             try
             {
                 var saved=await repository.SaveAsync(Actor,BudgetDraftRules.Payload(input.Draft),original,input.NewRevision,ct);
-                TempData["Notice"]="Presupuesto guardado. Los importes se calcularon en el servidor.";
+                TempData["SuccessMessage"]="Presupuesto guardado. Los importes se calcularon en el servidor.";
                 return RedirectToAction(nameof(Details),new {id=saved.BudgetId,revisionId=saved.RevisionId,returnUrl=input.ReturnUrl});
             }
             catch(MaintenanceException error){ModelState.AddModelError("",error.Message);}
@@ -242,24 +249,39 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
     {
         if(id<=0)return BadRequest();
         var record=await repository.GetAsync(Actor,id,null,1,ct);if(record is null)return NotFound();
-        var options=BudgetStates.Next(record);if(options.Length==0)return BadRequest("El presupuesto no admite cambios de estado.");
-        var input=FromRecord(record);
-        return PartialView("_State",new BudgetStateModel(new BudgetStateInput {Id=id,RevisionId=input.RevisionId!.Value,HeaderVersion=input.HeaderVersion,RevisionVersion=input.RevisionVersion,ReturnUrl=Back(returnUrl)},record.Text("NumeroInterno"),BudgetRecord.Text(record.Revision,"Estado"),options));
+        var current = BudgetStates.Current(record);
+        var next = BudgetStates.Next(current);
+        if (next is null) return Conflict("El estado del presupuesto se actualiza con sus documentos.");
+        var input = FromRecord(record);
+        return PartialView("_State", new BudgetStateModel(new BudgetStateInput
+        {
+            Id = id, RevisionId = input.RevisionId!.Value, HeaderVersion = input.HeaderVersion,
+            RevisionVersion = input.RevisionVersion, ReturnUrl = Back(returnUrl), NewState = next
+        }, record.Text("NumeroInterno"), current));
     }
     [HttpPost("Estado")]
     [Authorize(Policy="perm:PRESUPUESTOS.CAMBIAR_ESTADO")]
     public async Task<IActionResult> State(BudgetStateInput input,CancellationToken ct)
     {
-        if(input.NewState is not ("ENVIADO" or "OBSERVADO" or "APROBADO" or "RECHAZADO" or "CANCELADO"))return BadRequest("Acción no válida.");
-        var eventDate=Today;
-        var responsible=User.Identity?.Name??Actor;
-        input.Reason=BudgetStates.NeedsReason(input.NewState)?input.Reason?.Trim():null;
-        if(input.Reason?.Length>2000||BudgetStates.NeedsReason(input.NewState)&&string.IsNullOrWhiteSpace(input.Reason))return BadRequest("Indica el motivo del cambio de estado (hasta 2000 caracteres).");
+        if (input.NewState is not ("ENVIADO" or "CANCELADO")) return BadRequest("Acción no válida.");
+        if (!Date(input.EventDate, out var eventDate))
+            return BadRequest(input.NewState == "ENVIADO" ? "Indica la fecha de envío." : "Indica la fecha en que se declaró No Ganada.");
+        TimeOnly? sentTime = null;
+        if (input.NewState == "ENVIADO")
+        {
+            if (!TimeOnly.TryParseExact(input.SendTime,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var time))
+                return BadRequest("Indica la hora de envío.");
+            sentTime = time;
+        }
+        var responsible = User.Identity?.Name ?? Actor;
+        input.Reason = input.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 2000)
+            return BadRequest("Indica la observación del cambio de estado (hasta 2000 caracteres).");
         BudgetVersion? original;
         try {original=new BudgetInputModel {Id=input.Id,RevisionId=input.RevisionId,HeaderVersion=input.HeaderVersion,RevisionVersion=input.RevisionVersion}.Original();}
         catch(FormatException){return BadRequest("Vuelve a abrir la revisión.");}
         if(original is null)return BadRequest();
-        try {await repository.ChangeStateAsync(Actor,original,input.NewState,eventDate,responsible,input.Reason,ct);TempData["Notice"]="Cambio de estado registrado.";}
+        try {await repository.ChangeStateAsync(Actor,original,input.NewState,eventDate,responsible,input.Reason,ct,sentTime);TempData["SuccessMessage"]="Cambio de estado registrado.";}
         catch(MaintenanceException error){if(Request.Headers["X-Requested-With"]=="XMLHttpRequest")return Conflict(error.Message);TempData["Notice"]=error.Message;}
         if(Request.Headers["X-Requested-With"]=="XMLHttpRequest")return Json(new {redirect=Back(input.ReturnUrl)});
         return RedirectToAction(nameof(Details),new {id=input.Id,revisionId=input.RevisionId,returnUrl=Back(input.ReturnUrl)});
@@ -267,17 +289,18 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
     private IReadOnlyList<GridAction> DocumentActions(BudgetListItem row,string returnUrl)
     {
         var actions=new List<GridAction>();
-        if(Has("PRESUPUESTOS.CAMBIAR_ESTADO")&&row.State!="CANCELADO"&&(!row.PurchaseOrderId.HasValue||row.Type=="EMERGENCIA"&&(row.State is "BORRADOR" or "ENVIADO")))
-            actions.Add(new("Cambiar estado",Url.Action(nameof(StateForm),new {id=row.BudgetId,returnUrl})!,true));
+        if(Has("PRESUPUESTOS.CAMBIAR_ESTADO")&&BudgetStates.Next(row.State) is string next)
+            actions.Add(new("Marcar como "+BudgetStates.Label(next),Url.Action(nameof(StateForm),new {id=row.BudgetId,returnUrl})!,true));
         foreach(var (kind,permission,label) in new[]{("guias","GUIAS","Guía"),("oc-cliente","OC_CLIENTE","OC del cliente"),("ejecucion","EJECUCION","Ejecución")})
         {
             if(!User.HasClaim(AccessService.PermissionClaim,permission+".CONSULTAR"))continue;
             var documentId=kind switch{"guias"=>row.GuideId,"oc-cliente"=>row.PurchaseOrderId,"ejecucion"=>row.ExecutionId,_=>null};
-            if(documentId.HasValue&&(kind is "oc-cliente" or "ejecucion")&&User.HasClaim(AccessService.PermissionClaim,permission+".MODIFICAR"))
+            if(documentId.HasValue&&User.HasClaim(AccessService.PermissionClaim,permission+".MODIFICAR"))
                 actions.Add(new(label,Url.Action("Edit","Followup",new{kind,id=documentId.Value,returnUrl,popup=true})!,true,true));
             else if(documentId.HasValue)
                 actions.Add(new(label,Url.Action("Details","Followup",new{kind,id=documentId.Value,returnUrl,popup=true})!,true,true));
-            else if(!documentId.HasValue && Has(permission+".CREAR"))
+            else if(Has(permission+".CREAR") && row.State!="CANCELADO" &&
+                (kind=="ejecucion" ? BudgetStates.CanRegisterExecution(row.State) : row.State is "ENVIADO" or "APROBADO" or "LISTA_FACTURAR"))
                 actions.Add(new(label,Url.Action("Register","Followup",new{kind,parentId=row.BudgetId,returnUrl,popup=true})!,true));
         }
         return actions;

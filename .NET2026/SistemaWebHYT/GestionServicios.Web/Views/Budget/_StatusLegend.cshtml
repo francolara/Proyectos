@@ -1,0 +1,14 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Explica las transiciones de los seis estados del presupuesto. Indica cuándo se habilita Ejecución. Aclara que el envío incluye hora. Usa el encabezado uniforme y explica el marcado manual de facturación. *@
+<button type="button" class="hyt-status-legend-trigger" popovertarget="budget-status-legend"
+        aria-label="Cómo cambia el estado del presupuesto">?</button>
+<section id="budget-status-legend" class="hyt-status-legend" popover="auto" aria-labelledby="budget-status-legend-title">
+    <h2 id="budget-status-legend-title" class="hyt-status-legend-title">Estados del presupuesto</h2>
+    <dl>
+        <dt>Registrado</dt><dd>Se asigna al guardar un presupuesto nuevo.</dd>
+        <dt>Enviada</dt><dd>Desde Registrado, indica la fecha y hora de envío y una observación. Hazlo antes de agregar una OC o una guía.</dd>
+        <dt>Aceptada</dt><dd>Al registrar la primera OC del cliente o guía. Desde aquí puedes registrar la ejecución.</dd>
+        <dt>Lista para Facturar</dt><dd>Al tener OC, guía y confirmación vigente del cliente.</dd>
+        <dt>Facturada</dt><dd>Al asociar un comprobante de venta vigente o registrar el marcado manual de la OC.</dd>
+        <dt>No Ganada</dt><dd>Desde Enviada, indica la fecha y una observación.</dd>
+    </dl>
+</section>

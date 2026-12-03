@@ -298,7 +298,9 @@ ManualCaptchaService y AccessController permiten verificar un captcha de un inte
 
 ## Códigos internos y tarifarios desde materiales — 05/11/2026
 
-Script/020_CodigosInternosAutomaticos.sql crea de forma idempotente dbo.SecuenciaCodigoInterno (BIGINT, sin ciclo) y el índice único UX_ServicioMaterial_CodigoInterno. No renumera registros existentes. Los Guardar de Cliente, Tienda, Zona, Especialidad, TipoServicio, ServicioMaterial y Tarifario asignan prefijos CLI, TIE, ZON, ESP, TS, MAT y TAR; secuencia compartida, relleno mínimo de seis dígitos y comprobación de colisiones con códigos históricos. El bloqueo transaccional por entidad evita duplicados en altas simultáneas. Los saltos de numeración son normales. Al editar, recuperan el código original y descartan intentos de cambiarlo desde JSON.
+Script/020_CodigosInternosAutomaticos.sql creó el índice único UX_ServicioMaterial_CodigoInterno y la secuencia compartida original. Desde el 02/12/2026, Script/086_CorrelativosMaestrosHYT.sql crea secuencias independientes para Clientes (CLI), Tiendas (TIE), Zonas (ZON), Especialidades (ESP), Tipos de servicio (TS), Tarifarios (TAR) y el tarifario automático de materiales (TAR-MAT). Materiales y servicios (MAT) usa su propia secuencia definida en Script/080_SecuenciaCodigoMaterialHYT.sql.
+
+Las nuevas secuencias parten de 1 y omiten los códigos ocupados en su maestro. Se conservan los códigos ya asignados al instalar y al editar. El alta manual de clientes y el alta desde comprobantes comparten la secuencia CLI y el bloqueo transaccional de Cliente. Los códigos usan al menos seis dígitos, salvo el tarifario automático de materiales, que conserva su formato TAR-MAT. Los saltos de numeración son posibles. Para aplicar solo este cambio en una base existente se usa manifest-correlativos-maestros.json.
 
 Para clientes jurídicos, `spu_MantCliente_Guardar` y el formulario exigen un RUC de 11 dígitos. El RUC y el código SAP se conservan como identificadores de texto.
 
@@ -684,6 +686,20 @@ El incremento `entregables/PLANILLAS_PLANIFICACION_PAGOS_HYT.sql` se aplica desp
 `PolizaSctrTrabajadorHYT` vincula una póliza SCTR a uno o más trabajadores. La ficha independiente en Planillas → SCTR guarda la póliza, las asignaciones y la auditoría en la misma transacción con control de versión. El listado muestra los trabajadores cubiertos y la vigencia. Verde indica vigente con más de 30 días, amarillo indica vencimiento dentro de 30 días y rojo indica vencida. Las pólizas futuras figuran como programadas.
 
 `entregables/PLANILLAS_CATALOGOS_SCTR_HYT.sql` aplica el incremento después de Planillas 3 y 4. Se ejecutó en la base local tras verificar el respaldo. SQL Server Express aprobó 311 comprobaciones en una base temporal.
+### Cuenta de detracciones de proveedores · 02/12/2026
+
+`087_CuentaDetraccionesProveedorHYT.sql` agrega `ProveedorHYT.CuentaDetracciones` como texto opcional de 11 dígitos, con ceros iniciales. La ficha separa Abonos y Detracciones e identifica al Banco de la Nación. `spu_ProveedorHYT_Listar` devuelve el número solo al consultar una ficha con `PROVEEDORES.CUENTA`. `spu_ProveedorHYT_Guardar` actualiza la cuenta con el mismo permiso y un indicador separado para preservar llamadas existentes. La auditoría guarda el indicador de actualización, sin incluir el número. Para actualizar una base existente, usar `manifest-cuenta-detracciones-proveedor.json`.
+
+### Impresión de maestros y cuentas en pagos · 02/12/2026
+
+Proveedores, Clientes, Tiendas y Contactos imprimen todas las filas de la búsqueda con la plantilla HTML y CSV de HYT. Clientes incluye los enlaces vigentes para documentos. Proveedores incluye las cuentas completas, CCI y cuenta de detracciones solo con permiso bancario.
+
+Pagos a Proveedores imprime la consulta filtrada e incluye banco y número de cuenta en el listado y la impresión. Pago de detracciones incluye la cuenta del Banco de la Nación asociada al proveedor del comprobante. Los procedimientos `spu_CostoProveedor_Listar` y `spu_ComprobanteHYT_DetraccionesConsultar` devuelven esos campos para listados que los solicitan, con permiso `PROVEEDORES.CUENTA`. En una base existente, aplicar `manifest-cuentas-pagos-proveedor.json`.
+
+### Anulación de pagos a proveedores · 02/12/2026
+
+En Costo y abonos, Anular pago solicita un motivo de hasta 300 caracteres. El procedimiento `spu_PagoProveedor_Anular` aplica los permisos de consulta y edición de pagos, verifica el costo y serializa la operación con el registro de nuevos abonos. Conserva fecha y motivo de anulación en `PagoProveedorHYT` y audita al responsable. Las consultas de saldos y reportes excluyen el importe anulado, y el historial mantiene el abono con estado Anulado. En bases existentes, aplicar `manifest-anulacion-pago-proveedor.json`.
+
 ### Cuenta interbancaria · 09/11/2026
 
 `043_CuentaInterbancariaHYT.sql` agrega el CCI opcional a `ProveedorHYT` y `TrabajadorHYT` como texto de 20 dígitos. Los procedimientos de ambas fichas limitan su consulta y edición al permiso bancario correspondiente. La auditoría registra que se actualizó el CCI sin guardar su valor. El paquete `entregables/PLANILLAS_CCI_HYT.sql` se aplicó en la base local tras verificar el respaldo.
@@ -716,8 +732,9 @@ Obligaciones muestra el listado mensual. La ficha se abre con **Registrar obliga
 ### Confirmación de pagos de Planillas · 10/11/2026
 
 - **Obligaciones** confirma el pago desde la fila pendiente con fecha y número de operación. Reutiliza `spu_ObligacionPersonalHYT_Guardar` y verifica la versión del registro antes de confirmar.
-- **Pagos a Proveedores** lista trabajos con saldo pendiente. Reutiliza el formulario de abono y `spu_PagoProveedor_Registrar`. Un pago parcial conserva el saldo en la bandeja. El pago total retira el trabajo de pendientes.
+- **Pagos a Proveedores** muestra todos los trabajos por defecto y permite filtrar por pendientes o pagados. La acción Consultar abre el costo y su historial de abonos. Registrar pago aparece cuando queda saldo y reutiliza el formulario de abono y `spu_PagoProveedor_Registrar`. El pago total cambia el trabajo a pagado y el aviso de confirmación enlaza a sus abonos, incluso si está aplicado el filtro de pendientes.
 - **Planificación de Planilla** confirma un período guardado con una fecha y número de operación comunes. `046_ConfirmacionPagoPlanillaHYT.sql` añade `FechaPago` y `ReferenciaPago` al encabezado. `spu_PlanPagoHYT_ConfirmarPago` registra el bruto, descuento y pago neto por trabajador con `spu_MovimientoPersonalHYT_Registrar` y cierra la planificación en una transacción. Rechaza movimientos de remuneración, servicio, descuento o pago que se superpongan a la cobertura. Si falla una fila, se revierte todo el pago. Repetir fecha y referencia del plan confirmado devuelve el mismo identificador sin volver a registrar movimientos.
+- Para la frecuencia semanal, `spu_PlanPagoHYT_Consultar` precarga la cuarta parte del sueldo mensual, redondeada a dos decimales. Aplica a personal y externos, tanto en una nueva planificación como al incorporar trabajadores a una pendiente. Los importes guardados se conservan.
 - `spu_PlanPagoHYT_Guardar` protege los períodos pagados contra ediciones. `spu_PlanPagoHYT_Consultar` expone la confirmación a la ficha y al reporte y devuelve el cargo actual de la ficha en períodos nuevos o guardados. En períodos pendientes, la pantalla precarga también los trabajadores activos en planilla o externos que aún no están en el detalle, cuya frecuencia coincide y cuya fecha de ingreso es anterior o igual al fin del período. Al guardar se incorporan al detalle y se conservan los registros existentes. La confirmación y la exportación requieren guardar las incorporaciones. Los períodos pagados conservan el detalle registrado.
 - `058_SeleccionPlanPagoHYT.sql` agrega `PlanPagoDetalleHYT.Incluido` con valor inicial verdadero. Guardar conserva las filas excluidas y sus ajustes para poder incluirlas de nuevo. El reporte, Telecrédito y la confirmación consideran solo las filas incluidas. El listado identifica el período guardado por su `PlanId` y distingue Pendiente de Pagada según `FechaPago`.
 
@@ -837,7 +854,7 @@ La confirmación conserva observación y documentos en `PagoCTS/<PlanId>/<GUID>.
 ### Exportación de Haberes Telecrédito BCP. 10/11/2026
 
 - Configuración HYT → Telecrédito BCP registra una cuenta de cargo corriente de 13 dígitos. El código de cuenta maestra se conserva para configuraciones previas. TelecreditoHYT usa versión de fila y los permisos CONFIGURACION.CONSULTAR y CONFIGURACION.EDITAR. La auditoría guarda solo los últimos cuatro dígitos.
-- Script/054_TrabajadorTelecreditoHYT.sql agrega tipo de documento, documento alternativo, tipo de cuenta y moneda al trabajador. Permite registrar un CCI sin número de cuenta local y mostrarlo como cuenta de abono en la planificación autorizada. Si el banco del trabajador es distinto de BCP, el TXT usa automáticamente el CCI y el código interbancario B. Los tipos A, C y M se eligen solo para cuentas BCP. Los procedimientos de trabajadores conservan datos de llamadas antiguas y mantienen el permiso TRABAJADORES.CUENTA para abonos.
+- Script/054_TrabajadorTelecreditoHYT.sql agrega tipo de documento, documento alternativo, tipo de cuenta y moneda al trabajador. Permite registrar un CCI sin número de cuenta local y mostrarlo como cuenta de abono en la planificación autorizada. Si el banco del trabajador es distinto de BCP, el TXT usa automáticamente el CCI y el código interbancario B. Desde el 02/12/2026 la ficha de trabajador asigna ahorros (A) al registrar una cuenta BCP y moneda PEN a las cuentas de abono. El TXT usa A y PEN si falta la clasificación en datos anteriores y sigue validando las cuentas registradas en dólares. Los procedimientos de trabajadores conservan datos de llamadas antiguas y mantienen el permiso TRABAJADORES.CUENTA para abonos.
 - spu_TelecreditoHYT_ConsultarLote exige una planificación guardada, vigente y pendiente, permisos de consulta y edición de pagos, y consulta de cuentas. Separa PLANILLA (X) y EXTERNO (4), devuelve el neto del detalle y señala movimientos superpuestos. Los externos se tratan como honorarios y el TXT utiliza el número de documento principal de la ficha y el neto planificado. El tipo se selecciona junto al número y la ficha utiliza un solo campo para el documento.
 - El generador escribe 113 posiciones de cabecera y 195 de detalle en ASCII sin BOM, con CRLF, controla cuenta, documento, moneda, fecha, referencias, importe, suma y total de control. El IDC se selecciona en el diálogo. Descargar conserva la planificación pendiente. Antes del primer envío, contrastar ambos formatos con el Excel oficial y la validación del portal BCP.
 - Aplicar Basededatos/Dbsishyt/manifest-telecredito.json sobre HYT actualizado. El manifiesto acumulado incluye la misma estructura.
@@ -916,6 +933,10 @@ La confirmación conserva observación y documentos en `PagoCTS/<PlanId>/<GUID>.
 - `spu_MantServicioMaterial_Listar` incorpora los parámetros opcionales `@Activo` y `@AfectoDetraccion`, aplicados antes del conteo y la paginación. Un material se considera afecto cuando tiene un código de detracción asignado. Se preserva el parámetro `@SoloActivos` usado por las ayudas. El resultado incluye `CodigoMaterialSAP`, `PrecioPEN` y `PrecioUSD` para el listado de Materiales y servicios. Los precios se consultan para la página solicitada con la prioridad de `spu_MaterialTarifas_Listar` y quedan nulos cuando no están registrados.
 - El listado y su impresión conservan los filtros de estado y afectación. Ambos presentan Estado y Afecto a detracción y la impresión incluye los criterios seleccionados.
 
+### Firmante y cargo por revisión — 02/12/2026
+
+Debajo de Consideraciones, el formulario permite editar `PresupuestoRevision.Firmante` y `PresupuestoRevision.CargoFirmante`. En un presupuesto nuevo se precargan desde `ConfiguracionHYT.NombreFirmante` y `ConfiguracionHYT.CargoFirmante`. Las ediciones conservan los datos de la revisión y una nueva revisión copia los de su origen. La impresión HTML y la exportación Excel usan los valores guardados.
+
 ### Firmas de presupuesto — 17/11/2026
 
 Catálogo `FirmaPresupuestoHYT`: identificador único, nombre, metadatos del archivo, estado activo y una firma predeterminada. Las firmas se inactivan o reactivan; no se eliminan. El script `068_MigrarFirmaPresupuestoHYT.sql` conserva la firma anterior como predeterminada.
@@ -923,3 +944,43 @@ Catálogo `FirmaPresupuestoHYT`: identificador único, nombre, metadatos del arc
 `spu_FirmaPresupuestoHYT_Listar` consulta el catálogo y `spu_FirmaPresupuestoHYT_Guardar` agrega firmas, establece la predeterminada y cambia su estado. `spu_Presupuesto_DatosIniciales` devuelve las firmas activas; `spu_Presupuesto_Guardar` conserva el identificador seleccionado en `EmpresaSnapshotJson`. `spu_Presupuesto_FirmaGuardar` permite cambiar únicamente la firma de una revisión con control de concurrencia y auditoría. La impresión omite una firma seleccionada que esté inactiva.
 
 Despliegue local ejecutado el 17/11/2026 en `localhost\SQLEXPRESS`, base `SistemaWebHYT`: tabla, migración y cinco procedimientos; definiciones verificadas con `sp_refreshsqlmodule`. Se verificó la conservación de la firma existente.
+
+
+## Cobranza de facturas de venta — 02/12/2026
+
+El módulo Cobranza se ubica debajo de Emisión de comprobantes. Lista facturas de venta, filtra por fecha, cliente o factura, estado y medio, y reutiliza la impresión y el CSV del sistema. Una factura parcialmente cobrada queda pendiente.
+
+`CobranzaOperacionHYT` conserva fecha, medio, número de operación, cliente, moneda y usuario. `CobranzaAplicacionHYT` conserva el importe aplicado a cada factura. `spu_ComprobanteHYT_CobranzaGuardar` registra en una transacción cobros del mismo cliente y moneda, revisa el saldo con bloqueo, evita duplicados y registra la auditoría. Una factura en un lote de factoring se gestiona desde el lote.
+
+`fn_ComprobanteHYT_SaldoVenta` deduce detracción, notas de crédito y cobros directos. El cierre de factoring aplica el saldo por cobrar. El historial distingue ese importe del desembolso neto del lote, que se puede registrar al cerrarlo. `manifest-cobranza.json` instala el módulo en una base HYT con Factoring. Los permisos iniciales se asignan a Administrador y Administración.
+
+## Flujo comercial vigente de presupuestos — 02/12/2026
+
+| Estado | Regla |
+| --- | --- |
+| Registrado | Se asigna al crear un presupuesto. |
+| Enviada | Cambio manual únicamente desde Registrado. Requiere fecha, hora local de envío y observación. |
+| Aceptada | Se calcula cuando se registra una OC del cliente o una guía vigente. El alta de cualquiera exige el envío previo. Desde este estado y hasta antes de facturar se puede registrar la ejecución. |
+| Lista para Facturar | Se calcula cuando existen una OC vigente, una guía vigente y una confirmación vigente del cliente asociada a esa OC. |
+| Facturada | Se calcula al vincular un comprobante de venta emitido y vigente, directamente al presupuesto o por su OC. Si pierde vigencia, se recalcula el estado. |
+| No Ganada | Cambio manual únicamente desde Enviada. Requiere la fecha de la decisión y una observación. |
+
+`089_FechaEnvioPresupuesto.sql` agrega `dbo.PresupuestoRevision.FechaEnvio` como `DATE NULL`. Recupera la fecha real cuando existe un envío auditado. Los expedientes antiguos que ya cuentan con una OC o guía vigente conservan la aceptación y pueden completar el documento faltante aunque carezcan de fecha de envío respaldada por auditoría. Los códigos históricos `RECHAZADO`, `CANCELADO` y `VENCIDO` se muestran como No Ganada. Un Observado histórico se muestra como Enviada si tiene envío auditado, o Registrado si no lo tiene.
+
+`spu_Presupuesto_CambiarEstado` valida los dos cambios manuales, la fecha, la observación y las versiones del registro. Conserva internamente `ENVIADO` y `CANCELADO` para mantener compatibilidad y registra ambas acciones en `EventoAuditoria`. `spu_SeguimientoOC_Guardar` y `spu_SeguimientoGUIA_Guardar` validan el envío y mantienen la aceptación automática auditada al crear un documento. La fecha de No Ganada queda en el evento de auditoría. El script `090_HoraEnvioPresupuesto.sql` incorpora `PresupuestoRevision.HoraEnvio TIME(0) NULL`. El listado, su impresión y la ficha muestran la hora de envío cuando se capturó. Las revisiones anteriores conservan la precisión de sus datos registrados.
+
+`fn_Presupuesto_Estado` calcula el estado comercial al consultar. Lo usan los procedimientos de presupuesto, fichas de OC, guía y ejecución, reportes y panel. El alta de ejecución valida el estado comercial en `spu_SeguimientoEJECUCION_Guardar`. `spu_SeguimientoEJECUCION_Obtener` devuelve ese estado para aplicar el mismo requisito al abrir el formulario. La lista, impresión, filtros e indicadores muestran la misma clasificación. El marcado manual vigente de la OC también acredita el estado Facturada del presupuesto.
+
+Para actualizar una instalación completa, ejecutar `Basededatos/Dbsishyt/manifest-estados-presupuesto.json` en orden y actualizar la web. El manifiesto acumulado `manifest.json` incluye el cambio para instalaciones nuevas.
+
+## Estados de Orden de Compra - Cliente — 02/12/2026
+
+La grilla, su impresión, Reportes e Inicio usan `fn_OrdenCompraCliente_Estado`. La OC inicia como Registrado. Es Ejecutado cuando la ejecución del presupuesto tiene fecha de término real o está terminada. Una confirmación vigente la lleva a Confirmado. Una referencia vigente de facturación tiene prioridad y la deja Facturado. Las OC canceladas conservan su estado histórico. El listado OC concentra los filtros en Estado.
+
+`ReferenciaComprobanteExterno` recibe tanto el marcado manual en la OC como la referencia que sincroniza Emisión de comprobantes. Listado, panel y reportes cuentan ambas fuentes y toman como pendiente una OC activa sin referencia vigente. El presupuesto también usa el marcado manual de su OC y conserva la detección de ventas emitidas vinculadas. La sincronización y las reglas existentes de marcado manual siguen vigentes. Para aplicar el ajuste a la base, usar `manifest-estados-oc-cliente.json`.
+
+En la grilla de OC, Ejecutar abre la ficha de ejecución del mismo presupuesto con permisos de alta o edición. Al terminar se habilita la confirmación. Una confirmación vigente y una guía vigente habilitan el marcado manual según permiso. SQL exige ejecución terminada para una nueva confirmación y confirmación vigente para la nueva emisión o asociación de una venta con OC directa o por presupuesto. Las referencias de facturación existentes conservan su consulta. El listado, su impresión y la ficha de Presupuestos muestran Ejecutado al guardar el término real de esa ejecución compartida. `spu_Presupuesto_Listar` y `spu_Presupuesto_Obtener` devuelven la marca sin modificar el estado comercial.
+
+## Adjuntos de Guía — 02/12/2026
+
+Guía acepta PDF, PNG y JPG de hasta 15 MB, igual que la OC. Los accesos de Guía desde Presupuestos, OC y su propio listado habilitan la carga cuando el perfil puede modificar el registro. En consulta se pueden ver los adjuntos según los permisos. El procedimiento `spu_SeguimientoGUIA_Guardar` conserva la validación de metadatos, almacenamiento privado, concurrencia y auditoría.

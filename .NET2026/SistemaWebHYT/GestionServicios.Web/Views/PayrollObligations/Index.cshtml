@@ -1,3 +1,6 @@
+@* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación de la entidad con el detalle de la validación. *@
+@using GestionServicios.Web.Controllers
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Registro de AFP, ONP con catálogo previsional. Aplica el estándar HYT de grillas, filtros y formularios. Ayudas de catálogo en pop-up. Alinea importes y cantidades en la grilla. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
@@ -10,6 +13,16 @@
     ViewData["Wide"] = true;
     var savedRows = Model.Data.Obligaciones;
     var pending = savedRows.Where(row => row.FechaPago is null).ToArray();
+    var paid = savedRows.Where(row => row.FechaPago.HasValue)
+        .Select(row => new PayrollPaymentSummary(row.Entidad, row.FechaPago!.Value, row.ReferenciaPago, row.ObservacionPago,
+            (row.AdjuntosPago ?? []).Select((document, index) => PaymentDocumentLinks.Create(
+                Url, "PayrollObligations", document.NombreOriginal, new { id = row.ObligacionId, month = Model.Month, index })).ToArray()))
+        .ToArray();
+    var month = Model.Data.Mes;
+    var endOfMonth = new DateOnly(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
+    var periodSummary = new PayrollPeriodSummary("pension-plan", "Período mensual", month, endOfMonth,
+        Model.Data.PlanId, Model.Data.PlanId.HasValue ? Model.PeriodStatus : "SIN GUARDAR", paid);
+    var paymentError = PaymentConfirmationError.Read(TempData);
     var draftRows = Model.CanEdit ? Model.Estimates.Where(estimate => !savedRows.Any(row =>
         row.Tipo == estimate.Regimen && string.Equals(row.Entidad, estimate.Entidad, StringComparison.OrdinalIgnoreCase))).ToArray() : [];
     var rows = savedRows.Select(row => (Saved: (GestionServicios.Application.Payroll.PayrollObligation?)row, row.Tipo, row.Entidad, row.Importe))
@@ -72,14 +85,13 @@
     </div>
     <button class="hyt-button-primary" type="submit">Cargar período</button>
 </form>
-@if (TempData["ObligationMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["ObligationMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
-<section class="hyt-internal-code hyt-plan-period-card" aria-labelledby="pension-period-heading">
-    <h2 id="pension-period-heading">@Model.Data.Mes.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-PE"))</h2>
-    <span>N.º de planificación</span>
-    <output id="pension-plan-number">@(Model.Data.PlanId?.ToString("D6") ?? "Sin guardar")</output>
-    <span class="hyt-status">@Model.PeriodStatus</span>
-</section>
+@if (paymentError is not null && (!Model.CanEdit || !pending.Any(row => row.ObligacionId == paymentError.ObligationId)))
+{
+    <p class="hyt-validation" role="alert">@paymentError.Message</p>
+}
+<partial name="_PayrollPeriodSummary" model="periodSummary" />
 @if (savedRows.Length == 0)
 {
     <p>No hay obligaciones registradas para el período y los filtros seleccionados.</p>
@@ -95,7 +107,7 @@
                 <thead><tr>
                     <th scope="col" class="hyt-numeric">N.º Ítem</th><th scope="col" class="hyt-numeric">Incluir</th>
                     <th scope="col">Entidad</th><th scope="col">Régimen</th><th scope="col">Vencimiento</th>
-                    <th scope="col" class="hyt-money">Importe (S/)</th><th scope="col">Estado</th><th scope="col">Pago</th>
+                    <th scope="col" class="hyt-money">Importe (S/)</th><th scope="col">Estado</th>
                 </tr></thead>
                 <tbody>
                 @for (var index = 0; index < rows.Length; index++)
@@ -135,27 +147,10 @@
                             <output data-pension-entity-total>@currentTotal.ToString("N2")</output>
                         </td>
                         <td>@(row?.Estado switch { "PAGADA" => "Pagada", "VENCIDA" => "Pendiente · Vencida", "PENDIENTE" => "Pendiente", _ => "Sin guardar" })</td>
-                        <td>
-                            @if (row?.FechaPago is DateOnly paid)
-                            {
-                                <div>@paid.ToString("dd/MM/yyyy") · @row.ReferenciaPago</div>
-                                @if (!string.IsNullOrWhiteSpace(row.ObservacionPago)) { <div>@row.ObservacionPago</div> }
-                                @if (row.AdjuntosPago is { Length: > 0 } documents)
-                                {
-                                    <ul aria-label="Documentos del pago">
-                                        @for (var attachment = 0; attachment < documents.Length; attachment++)
-                                        {
-                                            <li><a asp-action="PaymentDocument" asp-route-id="@row.ObligacionId" asp-route-month="@Model.Month"
-                                                   asp-route-index="@attachment">@documents[attachment].NombreOriginal</a></li>
-                                        }
-                                    </ul>
-                                }
-                            }
-                        </td>
                     </tr>
                 }
                 </tbody>
-                <tfoot><tr><th scope="row" colspan="5">Total guardado</th><td class="hyt-money">@savedRows.Sum(row => row.Importe).ToString("N2")</td><td colspan="2"></td></tr></tfoot>
+                <tfoot><tr><th scope="row" colspan="5">Total guardado</th><td class="hyt-money">@savedRows.Sum(row => row.Importe).ToString("N2")</td><td></td></tr></tfoot>
             </table>
         </div>
         @if (Model.CanEdit && (draftRows.Length > 0 || pending.Length > 0))
@@ -188,7 +183,8 @@
     @foreach (var row in Model.Data.Obligaciones.Where(item => item.FechaPago is null))
     {
         var dialogId = $"obligation-payment-{row.ObligacionId}";
-        <dialog id="@dialogId" class="hyt-modal" aria-labelledby="@(dialogId + "-title")">
+        var rowError = paymentError?.ObligationId == row.ObligacionId ? paymentError : null;
+        <dialog id="@dialogId" data-hyt-reopen="@(rowError is not null ? "true" : null)" class="hyt-modal" aria-labelledby="@(dialogId + "-title")">
             <header class="hyt-modal-header">
                 <h2 id="@(dialogId + "-title")">Confirmar pago de pensiones</h2>
                 <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
@@ -200,7 +196,7 @@
                     <input type="hidden" name="Version" value="@Convert.ToBase64String(row.VersionFila)" />
                     <input type="hidden" name="regime" value="@Model.Regime" />
                     <input type="hidden" name="entity" value="@Model.Entity" />
-                    <partial name="_PaymentConfirmationFields" model="dialogId" />
+                    <partial name="_PaymentConfirmationFields" model="new PaymentConfirmationFields(dialogId, rowError)" />
                 </form>
             </div>
         </dialog>

@@ -1,3 +1,4 @@
+using GestionServicios.Web.ViewModels.Budgets;
 using System.Security.Claims;
 using GestionServicios.Application.Reporting;
 using GestionServicios.Application.Maintenance;
@@ -23,8 +24,8 @@ public sealed class ReportsController(IReportingRepository repository,TimeProvid
     {
         kind??=User.HasClaim(AccessService.PermissionClaim,"PRESUPUESTOS.CONSULTAR")?"PRESUPUESTO":"OC_CLIENTE";
         var first=from??ReportingDates.Today(clock).AddMonths(-1);var last=to??ReportingDates.Today(clock);
-        var states=kind=="PRESUPUESTO"?new[]{"BORRADOR","ENVIADO","OBSERVADO","APROBADO","RECHAZADO","CANCELADO"}:new[]{"REGISTRADA","TRABAJO_COMPLETADO","CERRADA_OPERATIVAMENTE","CANCELADA"};
-        if(!ModelState.IsValid||!ReportKinds.All.ContainsKey(kind)||state is not null&&!states.Contains(state)||type is not (null or "INVITACION" or "EMERGENCIA")||search?.Length>200||page is <1 or >100000000||first>last||last==DateOnly.MaxValue||kind=="OC_CLIENTE"&&pendingOrder)return BadRequest("Revisa reporte, estado, fechas y filtros.");
+        var states=ReportDisplay.States(kind);
+        if(!ModelState.IsValid||!ReportKinds.All.ContainsKey(kind)||state is not null&&!states.ContainsKey(state)&&!(kind=="OC_CLIENTE"&&state=="CANCELADA")||type is not (null or "INVITACION" or "EMERGENCIA")||search?.Length>200||page is <1 or >100000000||first>last||last==DateOnly.MaxValue||kind=="OC_CLIENTE"&&pendingOrder)return BadRequest("Revisa reporte, estado, fechas y filtros.");
         if(!User.HasClaim(AccessService.PermissionClaim,kind=="PRESUPUESTO"?"PRESUPUESTOS.CONSULTAR":"OC_CLIENTE.CONSULTAR")||pendingInvoice&&!User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR")||pendingConfirmation&&!User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")||pendingGuide&&!User.HasClaim(AccessService.PermissionClaim,"GUIAS.CONSULTAR")||pendingOrder&&!User.HasClaim(AccessService.PermissionClaim,"OC_CLIENTE.CONSULTAR"))return Forbid();
         var filters=new ReportFilter(search,state,type,pendingGuide,pendingOrder,pendingConfirmation,pendingInvoice,print);
         try{return View(print?"Print":"Index",new ReportModel(kind,first,last,await repository.ReportAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!,kind,ReportingDates.Start(first),ReportingDates.Start(last.AddDays(1)),print?1:page,ct,filters:filters),Filters:filters,Print:print));}

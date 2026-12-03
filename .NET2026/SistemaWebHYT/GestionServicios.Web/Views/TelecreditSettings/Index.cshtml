@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.TelecreditSettingsForm
 @* Firma: FRANCO LARA - 10/11/2026 | Mantenimiento de la cuenta BCP de cargo en soles. *@
 @* Firma: FRANCO LARA - 11/11/2026 | El combo ofrece Corriente para nuevas selecciones y permite elegir la moneda de la cuenta de cargo. *@
@@ -6,7 +7,7 @@
     <h1>Telecrédito BCP</h1>
     <a asp-controller="Company" asp-action="Index" class="hyt-button-secondary">Volver a Configuración HYT</a>
 </header>
-@if (TempData["TelecreditSaved"] is string notice) { <p role="status">@notice</p> }
+@if (TempData["TelecreditSaved"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 <form asp-action="Save" method="post" class="hyt-panel hyt-master-form">
     <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
     <input asp-for="Version" type="hidden" />

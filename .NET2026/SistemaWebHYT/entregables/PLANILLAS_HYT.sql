@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la cuenta de detracciones de proveedores. Incluye consulta bancaria en pagos a proveedores. Agrega la anulación de pagos a proveedores.
 -- Firma: FRANCO LARA | Create date: 09/11/2026 | Proveedores, costos, abonos, trabajadores, vacaciones y asistencia.
 -- Paquete incremental. Ejecutar con sqlcmd -b -f 65001 después de Administración.
 USE [SistemaWebHYT];
@@ -270,6 +271,21 @@ BEGIN
 END;
 GO
 
+-- Fuente: Script/088_AnulacionPagoProveedorHYT.sql
+USE [SistemaWebHYT];
+GO
+IF COL_LENGTH(N'dbo.PagoProveedorHYT', N'FechaAnulacion') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT ADD FechaAnulacion DATETIME2(3) NULL;
+IF COL_LENGTH(N'dbo.PagoProveedorHYT', N'MotivoAnulacion') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT ADD MotivoAnulacion NVARCHAR(300) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_PagoProveedorHYT_Anulacion', N'C') IS NULL
+    ALTER TABLE dbo.PagoProveedorHYT WITH CHECK ADD CONSTRAINT CK_PagoProveedorHYT_Anulacion CHECK (
+        (FechaAnulacion IS NULL AND MotivoAnulacion IS NULL)
+        OR (FechaAnulacion IS NOT NULL AND MotivoAnulacion IS NOT NULL AND LEN(TRIM(MotivoAnulacion)) > 0));
+GO
+
+
 -- Fuente: StoreProcedure/spu_PagoProveedor_Registrar.sql
 -- =============================================
 -- Author:        FRANCO LARA
@@ -316,6 +332,9 @@ BEGIN
 
         IF @PagoId IS NOT NULL
         BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.PagoProveedorHYT AS pago
+                       WHERE pago.PagoProveedorId = @PagoId AND pago.FechaAnulacion IS NOT NULL)
+                THROW 51000, N'El abono de esta operacion ya fue anulado. Abre un registro nuevo.', 1;
             IF NOT EXISTS (
                 SELECT 1 FROM dbo.PagoProveedorHYT AS pago
                 WHERE pago.PagoProveedorId = @PagoId AND pago.UsuarioRegistro = @UsuarioId
@@ -328,7 +347,7 @@ BEGIN
             DECLARE @Pagado DECIMAL(18,2);
             SELECT @Pagado = COALESCE(SUM(pago.Importe), 0)
             FROM dbo.PagoProveedorHYT AS pago
-            WHERE pago.CostoProveedorId = @CostoProveedorId;
+            WHERE pago.CostoProveedorId = @CostoProveedorId AND pago.FechaAnulacion IS NULL;
 
             IF @Importe > @Costo - @Pagado
                 THROW 51000, N'El importe excede el saldo pendiente.', 1;
@@ -373,7 +392,8 @@ CREATE OR ALTER PROCEDURE dbo.spu_CostoProveedor_Listar
     @Desde DATE = NULL,
     @Hasta DATE = NULL,
     @EstadoFiltro VARCHAR(10) = NULL,
-    @Buscar NVARCHAR(180) = NULL
+    @Buscar NVARCHAR(180) = NULL,
+    @IncluirDatosBancarios BIT = 0
 WITH EXECUTE AS OWNER
 AS
 BEGIN
@@ -402,9 +422,9 @@ BEGIN
                COALESCE(presupuesto.NumeroPresupuesto, presupuesto.NumeroInterno) AS NumeroInterno,
                CONVERT(DATE, DATEADD(HOUR, -5, costo.FechaRegistro)) AS FechaCosto,
                costo.ProveedorId, proveedor.RazonSocial, costo.Descripcion, costo.MonedaCodigo,
-               CASE WHEN @CostoProveedorId IS NOT NULL AND @VerPago = 1
+               CASE WHEN @VerPago = 1 AND (@CostoProveedorId IS NOT NULL OR (@IncluirDatosBancarios = 1 AND @VerCuenta = 1))
                     THEN proveedor.Banco END AS Banco,
-               CASE WHEN @CostoProveedorId IS NOT NULL AND @VerPago = 1 AND @VerCuenta = 1
+               CASE WHEN @VerPago = 1 AND @VerCuenta = 1 AND (@CostoProveedorId IS NOT NULL OR @IncluirDatosBancarios = 1)
                     THEN proveedor.NumeroCuenta END AS NumeroCuenta,
                costo.DocumentoSustento, costo.Importe, saldo.Pagado,
                costo.Importe - saldo.Pagado AS Pendiente,
@@ -419,7 +439,7 @@ BEGIN
         OUTER APPLY (
             SELECT CONVERT(DECIMAL(18,2), COALESCE(SUM(pago.Importe), 0)) AS Pagado
             FROM dbo.PagoProveedorHYT AS pago
-            WHERE pago.CostoProveedorId = costo.CostoProveedorId
+            WHERE pago.CostoProveedorId = costo.CostoProveedorId AND pago.FechaAnulacion IS NULL
         ) AS saldo
         WHERE (@PresupuestoId IS NULL OR costo.PresupuestoId = @PresupuestoId)
           AND (@ProveedorId IS NULL OR costo.ProveedorId = @ProveedorId)
@@ -464,11 +484,42 @@ BEGIN
 END;
 GO
 
+-- Fuente: Script/043_CuentaInterbancariaHYT.sql
+-- =============================================
+-- Author:        FRANCO LARA
+-- Create date:   09/11/2026
+-- Description:   Agrega CCI opcional de veinte digitos a proveedores y trabajadores.
+-- =============================================
+USE [SistemaWebHYT];
+GO
+IF COL_LENGTH(N'dbo.ProveedorHYT', N'CuentaInterbancaria') IS NULL
+    ALTER TABLE dbo.ProveedorHYT ADD CuentaInterbancaria VARCHAR(20) NULL
+        CONSTRAINT CK_ProveedorHYT_CCI CHECK (DATALENGTH(CuentaInterbancaria) = 20
+            AND CuentaInterbancaria COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%');
+GO
+IF COL_LENGTH(N'dbo.TrabajadorHYT', N'CuentaInterbancaria') IS NULL
+    ALTER TABLE dbo.TrabajadorHYT ADD CuentaInterbancaria VARCHAR(20) NULL
+        CONSTRAINT CK_TrabajadorHYT_CCI CHECK (DATALENGTH(CuentaInterbancaria) = 20
+            AND CuentaInterbancaria COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%');
+GO
+
+
+-- Fuente: Script/087_CuentaDetraccionesProveedorHYT.sql
+USE [SistemaWebHYT];
+GO
+IF COL_LENGTH(N'dbo.ProveedorHYT', N'CuentaDetracciones') IS NULL
+    ALTER TABLE dbo.ProveedorHYT ADD CuentaDetracciones VARCHAR(11) NULL
+        CONSTRAINT CK_ProveedorHYT_CuentaDetracciones CHECK (
+            DATALENGTH(CuentaDetracciones) = 11
+            AND CuentaDetracciones COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%');
+GO
+
+
 -- Fuente: StoreProcedure/spu_ProveedorHYT_Listar.sql
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
--- Description:   Implementa spu_ProveedorHYT_Listar para Planillas.
+-- Description:   Consulta proveedor y devuelve el CCI solo en fichas autorizadas.
 -- =============================================
 USE [SistemaWebHYT];
 GO
@@ -496,7 +547,11 @@ BEGIN
                     CONCAT(N'****', RIGHT(proveedor.NumeroCuenta, 4)) END AS CuentaEnmascarada,
                CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
                     THEN proveedor.NumeroCuenta END AS NumeroCuenta,
-               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total
+               CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
+                    THEN proveedor.CuentaInterbancaria END AS CuentaInterbancaria,
+               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total,
+               CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
+                    THEN proveedor.CuentaDetracciones END AS CuentaDetracciones
         FROM dbo.ProveedorHYT AS proveedor
         WHERE (@ProveedorId IS NULL OR proveedor.ProveedorId = @ProveedorId)
           AND (@SoloActivos = 0 OR proveedor.Activo = 1)
@@ -513,11 +568,12 @@ BEGIN
 END;
 GO
 
+
 -- Fuente: StoreProcedure/spu_ProveedorHYT_Guardar.sql
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
--- Description:   Implementa spu_ProveedorHYT_Guardar para Planillas.
+-- Description:   Implementa spu_ProveedorHYT_Guardar para Planillas. Incluye el CCI con permiso bancario.
 -- =============================================
 USE [SistemaWebHYT];
 GO
@@ -530,7 +586,11 @@ CREATE OR ALTER PROCEDURE dbo.spu_ProveedorHYT_Guardar
     @VersionFila BINARY(8) = NULL,
     @ActualizarCuenta BIT = 0,
     @Banco NVARCHAR(80) = NULL,
-    @NumeroCuenta NVARCHAR(34) = NULL
+    @NumeroCuenta NVARCHAR(34) = NULL,
+    @CuentaInterbancaria VARCHAR(100) = NULL,
+    @ActualizarCCI BIT = 0,
+    @CuentaDetracciones VARCHAR(100) = NULL,
+    @ActualizarCuentaDetracciones BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -546,23 +606,41 @@ BEGIN
 
         SET @Banco = NULLIF(TRIM(@Banco), N'');
         SET @NumeroCuenta = NULLIF(TRIM(@NumeroCuenta), N'');
+        SET @CuentaInterbancaria = NULLIF(TRIM(@CuentaInterbancaria), '');
+        IF @ActualizarCCI = 1 AND @ActualizarCuenta <> 1
+            THROW 51000, N'El CCI requiere autorizacion para actualizar la cuenta bancaria.', 1;
+
+        IF (@ActualizarCuenta = 1 OR @ActualizarCuentaDetracciones = 1)
+            AND dbo.fn_HYTPermiso(@UsuarioId, N'PROVEEDORES.CUENTA') = 0
+            THROW 51000, N'No tiene permiso para cambiar datos bancarios.', 1;
+
+        SET @CuentaDetracciones = NULLIF(TRIM(@CuentaDetracciones), '');
+        IF @ActualizarCuentaDetracciones = 1 AND @CuentaDetracciones IS NOT NULL
+            AND (DATALENGTH(@CuentaDetracciones) <> 11
+                OR @CuentaDetracciones COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9]%')
+            THROW 51000, N'Indique una cuenta de detracciones de once digitos.', 1;
+
         IF @ActualizarCuenta = 1
         BEGIN
-            IF dbo.fn_HYTPermiso(@UsuarioId, N'PROVEEDORES.CUENTA') = 0
-                THROW 51000, N'No tiene permiso para cambiar datos bancarios.', 1;
-
             IF (@Banco IS NULL AND @NumeroCuenta IS NOT NULL)
                OR (@Banco IS NOT NULL AND @NumeroCuenta IS NULL)
                 THROW 51000, N'Indique banco y numero de cuenta juntos.', 1;
+
+            IF @ActualizarCCI = 1 AND @CuentaInterbancaria IS NOT NULL
+                AND (@Banco IS NULL OR DATALENGTH(@CuentaInterbancaria) <> 20
+                     OR @CuentaInterbancaria COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9]%')
+                THROW 51000, N'Indique un banco y un CCI de veinte digitos.', 1;
         END;
 
         BEGIN TRANSACTION;
         DECLARE @Accion NVARCHAR(60) = N'MODIFICAR';
         IF @ProveedorId IS NULL
         BEGIN
-            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, Activo)
+            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CuentaDetracciones)
             VALUES (@Ruc, @RazonSocial, CASE WHEN @ActualizarCuenta = 1 THEN @Banco END,
-                    CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END, @Activo);
+                    CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END,
+                    CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo,
+                    CASE WHEN @ActualizarCuentaDetracciones = 1 THEN @CuentaDetracciones END);
             SET @ProveedorId = SCOPE_IDENTITY();
             SET @Accion = N'CREAR';
         END
@@ -571,7 +649,11 @@ BEGIN
             UPDATE dbo.ProveedorHYT
             SET Ruc = @Ruc, RazonSocial = @RazonSocial, Activo = @Activo,
                 Banco = CASE WHEN @ActualizarCuenta = 1 THEN @Banco ELSE Banco END,
-                NumeroCuenta = CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta ELSE NumeroCuenta END
+                CuentaInterbancaria = CASE WHEN @ActualizarCuenta = 1 AND @Banco IS NULL THEN NULL
+                    WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria ELSE CuentaInterbancaria END,
+                NumeroCuenta = CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta ELSE NumeroCuenta END,
+                CuentaDetracciones = CASE WHEN @ActualizarCuentaDetracciones = 1
+                    THEN @CuentaDetracciones ELSE CuentaDetracciones END
             WHERE ProveedorId = @ProveedorId AND VersionFila = @VersionFila;
 
             IF @@ROWCOUNT = 0
@@ -582,7 +664,8 @@ BEGIN
         DECLARE @CorrelacionId UNIQUEIDENTIFIER = NEWID();
         DECLARE @Cambios NVARCHAR(MAX) = (
             SELECT @Ruc AS Ruc, @RazonSocial AS RazonSocial, @Activo AS Activo,
-                   @ActualizarCuenta AS ActualizoCuenta
+                   @ActualizarCuenta AS ActualizoCuenta, @ActualizarCCI AS ActualizoCCI,
+                   @ActualizarCuentaDetracciones AS ActualizoCuentaDetracciones
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
         );
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'ProveedorHYT',
@@ -600,6 +683,64 @@ BEGIN
 END;
 GO
 
+
+-- Fuente: StoreProcedure/spu_PagoProveedor_Anular.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER PROCEDURE dbo.spu_PagoProveedor_Anular
+    @UsuarioId NVARCHAR(128),
+    @CostoProveedorId BIGINT,
+    @PagoProveedorId BIGINT,
+    @Motivo NVARCHAR(1000)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PROVEEDOR.CONSULTAR') = 0
+           OR dbo.fn_HYTPermiso(@UsuarioId, N'PAGOS_PROVEEDOR.EDITAR') = 0
+            THROW 51000, N'No tiene permiso para anular pagos a proveedores.', 1;
+
+        SET @Motivo = NULLIF(TRIM(@Motivo), N'');
+        IF @Motivo IS NULL OR LEN(@Motivo) > 300
+            THROW 51000, N'Indique un motivo de anulación de hasta 300 caracteres.', 1;
+
+        BEGIN TRANSACTION;
+        DECLARE @Costo DECIMAL(18,2);
+        SELECT @Costo = costo.Importe
+        FROM dbo.CostoProveedorPresupuesto AS costo WITH (UPDLOCK, HOLDLOCK)
+        WHERE costo.CostoProveedorId = @CostoProveedorId;
+        IF @Costo IS NULL OR NOT EXISTS (
+            SELECT 1 FROM dbo.PagoProveedorHYT AS pago
+            WHERE pago.PagoProveedorId = @PagoProveedorId AND pago.CostoProveedorId = @CostoProveedorId)
+            THROW 51000, N'El abono no pertenece a este costo.', 1;
+
+        UPDATE dbo.PagoProveedorHYT
+        SET FechaAnulacion = SYSUTCDATETIME(), MotivoAnulacion = @Motivo
+        WHERE PagoProveedorId = @PagoProveedorId AND CostoProveedorId = @CostoProveedorId AND FechaAnulacion IS NULL;
+
+        IF @@ROWCOUNT = 1
+        BEGIN
+            DECLARE @RegistroId NVARCHAR(100) = CONVERT(NVARCHAR(100), @PagoProveedorId);
+            DECLARE @CorrelacionId UNIQUEIDENTIFIER = NEWID();
+            EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'PagoProveedorHYT', @RegistroId,
+                N'ANULAR', @EstadoAnterior = N'REGISTRADO', @EstadoNuevo = N'ANULADO', @Motivo = @Motivo;
+        END;
+        COMMIT TRANSACTION;
+        SELECT @PagoProveedorId AS PagoProveedorId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        DECLARE @ErrorMessage NVARCHAR(4000), @ErrorSeverity INT, @ErrorState INT;
+        SELECT @ErrorMessage = ERROR_MESSAGE(), @ErrorSeverity = ERROR_SEVERITY(), @ErrorState = ERROR_STATE();
+        RAISERROR (@ErrorMessage, @ErrorSeverity, @ErrorState);
+    END CATCH
+END;
+GO
+GRANT EXECUTE ON OBJECT::dbo.spu_PagoProveedor_Anular TO hyt_app_executor;
+GO
+
+
 -- Fuente: StoreProcedure/spu_PagoProveedor_Listar.sql
 -- =============================================
 -- Author:        FRANCO LARA
@@ -611,7 +752,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.spu_PagoProveedor_Listar
     @UsuarioId NVARCHAR(128),
     @CostoProveedorId BIGINT,
-    @Pagina INT = 1
+    @Pagina INT = 1,
+    @PagoProveedorId BIGINT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -624,10 +766,11 @@ BEGIN
 
         SELECT pago.PagoProveedorId, pago.Importe, pago.FechaPago, pago.Referencia,
                pago.FechaRegistro, pago.UsuarioRegistro, costo.MonedaCodigo,
-               COUNT_BIG(1) OVER () AS Total
+               COUNT_BIG(1) OVER () AS Total, pago.FechaAnulacion, pago.MotivoAnulacion
         FROM dbo.PagoProveedorHYT AS pago
         INNER JOIN dbo.CostoProveedorPresupuesto AS costo ON costo.CostoProveedorId = pago.CostoProveedorId
         WHERE pago.CostoProveedorId = @CostoProveedorId
+            AND (@PagoProveedorId IS NULL OR pago.PagoProveedorId = @PagoProveedorId)
         ORDER BY pago.FechaPago DESC, pago.PagoProveedorId DESC
         OFFSET (CONVERT(BIGINT, @Pagina) - 1) * 20 ROWS FETCH NEXT 20 ROWS ONLY;
     END TRY

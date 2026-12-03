@@ -1,0 +1,39 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Presenta todas las facturas de una operacion de cobranza. Aplica el aviso verde a las confirmaciones de guardado. *@
+@using System.Text.Json
+@using GestionServicios.Web.ViewModels.Billing
+@using GestionServicios.Web.ViewModels.Reporting
+@model JsonElement
+@{
+    var rows = Model.GetProperty("Aplicaciones").EnumerateArray().ToArray();
+    var currency = ListingReport.Text(Model, "Moneda");
+    ViewData["Title"] = "Cobro " + ListingReport.Text(Model, "CobranzaId");
+}
+<header class="hyt-page-header">
+    <h1>@ViewData["Title"]</h1>
+    <a asp-action="Index" class="hyt-button-secondary">Volver a Cobranza</a>
+</header>
+@if (TempData["CollectionNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
+<section class="hyt-panel" aria-label="Datos del cobro">
+    <dl class="hyt-master-fields">
+        <div><dt>Fecha de cobro</dt><dd>@ListingReport.Date(Model, "Fecha")</dd></div>
+        <div><dt>Medio de pago</dt><dd>@CollectionPage.Method(ListingReport.Text(Model, "Medio"))</dd></div>
+        <div><dt>Número de operación</dt><dd>@ListingReport.Text(Model, "Referencia")</dd></div>
+        <div><dt>Registrado por</dt><dd>@ListingReport.Text(Model, "Usuario")</dd></div>
+    </dl>
+    <div class="hyt-table-wrap" tabindex="0" aria-label="Facturas del cobro" role="region">
+        <table class="hyt-table">
+            <thead><tr><th scope="col">Factura</th><th scope="col">Cliente</th><th scope="col" class="hyt-money">Importe aplicado (@currency)</th></tr></thead>
+            <tbody>
+            @foreach (var row in rows)
+            {
+                <tr>
+                    <td><a asp-action="Details" asp-route-id="@ListingReport.Text(row, "ComprobanteId")">@ListingReport.Text(row, "Factura")</a></td>
+                    <td>@ListingReport.Text(row, "Cliente")</td>
+                    <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(row, "Importe"))</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot><tr><th scope="row" colspan="2">Total registrado (@currency)</th><td class="hyt-money">@ListingReport.Money(rows.Sum(row => ListingReport.Amount(row, "Importe")))</td></tr></tfoot>
+        </table>
+    </div>
+</section>

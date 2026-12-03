@@ -1,7 +1,9 @@
 {
   "Script/034_PeriodicidadPagoProveedor.sql": "4d034ddf0b8b35b4346c88acb8fc59822053f6645346603dd3d7969eadef98c1",
-  "StoreProcedure/spu_PagoProveedor_Registrar.sql": "97d768d95cf6934b2700deda9650a55f54dce79dfdd037f36f7384d48dac9878",
-  "StoreProcedure/spu_PagoProveedor_Listar.sql": "5660a61fd20504d228086c81200a679f79f94e29280030dc65af1c30308bd214",
+  "Script/088_AnulacionPagoProveedorHYT.sql": "148f05df8bbdcd29ccbdba186585013d81be26ef3ba753d6898b87a92d094145",
+  "StoreProcedure/spu_PagoProveedor_Anular.sql": "cd7a4bf3e8f726017a3535bb851b40ee531efb8e7ce3a0cf9514622081cad4e8",
+  "StoreProcedure/spu_PagoProveedor_Registrar.sql": "823de51b2522067cee8f6fe04bf4120a3803638a207a6035f8463781d4b49984",
+  "StoreProcedure/spu_PagoProveedor_Listar.sql": "da3278613d716d1f67f2611c9985c46c8c1e59f21dc1e653b6cdb73e8c4a7d1f",
   "Tablas/CierrePersonalHYT.sql": "f0bd39d163379dce48bb8f4be690da8864c6e91f758333893941e139fb8faf34",
   "Tablas/CeseTrabajadorHYT.sql": "8d496275aa19680a3d93cc0c8c5f509f35c0902bb9ac11dfe99359c20183cbee",
   "Tablas/MovimientoPersonalHYT.sql": "370ae0b921cedabe1eb569d61f557eb02c07298f48a92d1efc07180f3687c3b3",
@@ -11,13 +13,13 @@
   "StoreProcedure/spu_CierrePersonalHYT_Registrar.sql": "2d0506f27255c06a1d14abd24108a84cd2128debcd4dea36ba06b13578b95780",
   "StoreProcedure/spu_EstadoCuentaPersonalHYT_Consultar.sql": "c5d9b6537d85efca082854bc55d6df4362a69a04b57fab9c7146eec0ac74d6b0",
   "StoreProcedure/spu_CeseTrabajadorHYT_Registrar.sql": "1f771f15edfb19a22a6141e3973857ac98ed7f64d118e70842ee244dc0702e4e",
-  "StoreProcedure/spu_ReportePlanillasHYT_Consultar.sql": "eeb77959cbfe547d02cb5592b16ad086888d107ea57ff1a13bd0f92e614773c3",
+  "StoreProcedure/spu_ReportePlanillasHYT_Consultar.sql": "24dcc51eb385c0ca90bf1386077e5f3aff7a7337be7175f02c9bc854132b0194",
   "Script/035_PermisosPagosPersonal.sql": "1c8b0c8e0f0bad517ad2eb26c2b9000e56fdf1fec4b21288cf3b3a7b877e59a8",
   "StoreProcedure/spu_ObligacionesHYT_Consultar.sql": "c10e28ecc7e95310c542b9ee507640fbef4b20c7d8c8a097fdc14b32c7f1dca1",
   "StoreProcedure/spu_ObligacionPersonalHYT_Guardar.sql": "be72d3f3df19fba7715e7f5be1524bbcdfebdc532e645fbae9d7f5ad502a19ab",
   "StoreProcedure/spu_PolizaSctrHYT_Guardar.sql": "97bd9224a9dd73cdf27e8b285909e10d02a48de4bf7547cc928250ea7b343850",
   "Script/036_PermisosObligaciones.sql": "f1566d243be741cf884da3f1f93700a35c8b4f5a52867028a4f4301330efca29",
-  "PLANILLAS_ETAPAS_3_4_HYT.sql": "b363a5d6a3cce2fc8cc8a89482d733ac1eb929627d2586d1185d41d0d6ea8327",
+  "PLANILLAS_ETAPAS_3_4_HYT.sql": "faeedb21fdd4dc65a4ea455807f9a0c43b7f2ffc1074be9c319aff756cee4947",
   "Script/064_AdjuntoPolizaSctrHYT.sql": "9fc931c2949eae001158f60a76aab09041a00232bc3d7f39c9e6b9e0b5ec0d5b",
   "StoreProcedure/spu_PolizaSctrHYT_Adjunto.sql": "487e1a1e96a5fbea33bb6644084d190d137352071e3d585602eb97ac5ce87833"
 }

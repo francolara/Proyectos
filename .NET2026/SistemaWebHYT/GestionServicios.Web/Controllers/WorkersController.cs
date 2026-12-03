@@ -11,6 +11,7 @@ using Microsoft.Data.SqlClient;
 
 namespace GestionServicios.Web.Controllers;
 
+// Firma: FRANCO LARA - 02/12/2026 | Asigna ahorros para abonos BCP y soles para las cuentas de haberes.
 // Firma: FRANCO LARA - 11/11/2026 | Imprime el listado completo de trabajadores con sus filtros y el número de cuenta enmascarado.
 [Authorize(Policy = "perm:TRABAJADORES.CONSULTAR")]
 [Route("Planillas/Trabajadores")]
@@ -75,8 +76,6 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
             BancoCts = CanSeeAccount ? worker.BancoCts : null,
             CciCts = CanSeeAccount ? worker.CciCts : null,
             BcpDocumentType = worker.Telecredit?.DocumentType,
-            BcpAccountType = CanSeeAccount ? worker.Telecredit?.AccountType : null,
-            BcpCurrency = CanSeeAccount ? worker.Telecredit?.Currency : null,
             Version = Convert.ToBase64String(worker.Version),
             CargoId = worker.CargoId, CargoName = worker.CargoName, MonthlySalary = worker.MonthlySalary,
             Entry = worker.PaySettings?.Entry, Exit = worker.PaySettings?.Exit, Pension = worker.PaySettings?.Pension,
@@ -103,7 +102,8 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
             ModelState.AddModelError("", "Los nombres y apellidos juntos admiten hasta 180 caracteres.");
 
         var hasAccount = !string.IsNullOrWhiteSpace(input.Account) || !string.IsNullOrWhiteSpace(input.Cci);
-        if (CanSeeAccount && string.IsNullOrWhiteSpace(input.Bank) == hasAccount)
+        var hasBank = !string.IsNullOrWhiteSpace(input.Bank);
+        if (CanSeeAccount && hasBank != hasAccount)
             ModelState.AddModelError("", "Completa el banco y el número de cuenta o CCI.");
 
         if (CanSeeAccount && input.EditCtsAccount)
@@ -158,7 +158,8 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
                         new(input.Entry, input.Exit, input.Pension, input.Afp, input.Frequency), CanSeeAccount ? input.Cci : null, CanSeeAccount,
                         input.EditConcepts ? input.Concepts : null,
                         input.EditTelecredit ? new(input.BcpDocumentType, null,
-                            CanSeeAccount ? input.BcpAccountType : null, CanSeeAccount ? input.BcpCurrency : null) : null,
+                            CanSeeAccount && Telecredit.IsBcp(input.Bank) ? "A" : null,
+                            CanSeeAccount && hasBank ? "PEN" : null) : null,
                         CanSeeAccount && input.EditTelecredit, input.GivenNames?.Trim(), input.Surnames?.Trim(), CanSeeAccount ? input.CuentaCts : null,
                         CanSeeAccount && input.EditCtsAccount, CanSeeAccount ? input.BancoCts : null,
                         CanSeeAccount ? input.CciCts : null), ct);
@@ -183,8 +184,6 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
             input.BancoCts = null;
             input.CciCts = null;
             input.Bank = null;
-            input.BcpAccountType = null;
-            input.BcpCurrency = null;
         }
 
         return await ShowAsync(input, ct);
@@ -248,8 +247,6 @@ public sealed class WorkerForm
     public bool Active { get; set; }
     public bool EditTelecredit { get; set; }
     [RegularExpression("1|3|4")] public string? BcpDocumentType { get; set; }
-    [RegularExpression("A|B|C|M")] public string? BcpAccountType { get; set; }
-    [RegularExpression("PEN|USD")] public string? BcpCurrency { get; set; }
     public bool EditConcepts { get; set; }
     public long[] Concepts { get; set; } = [];
 }

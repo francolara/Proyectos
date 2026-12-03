@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y retira los selectores de tipo y moneda de la cuenta de abono. *@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Separa cuentas de salarios y CTS en pestañas y mantiene el permiso bancario. *@
@@ -33,7 +34,7 @@
 }
 @if (TempData["WorkerSaved"] is string message)
 {
-    <p role="status">@message</p>
+    <p class="hyt-success-notice" role="status">@message</p>
 }
 @if (Model.CanEdit)
 {
@@ -180,30 +181,9 @@
                     <input id="workers-account-1" name="Account" value="@input.Account" maxlength="34" autocomplete="off" />
                 </div>
                 <div class="hyt-field">
-                    <label for="worker-bcp-account-type">Tipo de cuenta (solo BCP)</label>
-                    @{ var replaceMasterAccount = input.BcpAccountType == "M" && GestionServicios.Application.Payroll.Telecredit.IsBcp(input.Bank); }
-                    <select id="worker-bcp-account-type" name="BcpAccountType" required="@replaceMasterAccount">
-                        <option value="">@(replaceMasterAccount ? "Selecciona" : "Sin configurar")</option>
-                        <option value="A" selected="@(input.BcpAccountType == "A")">Ahorros BCP</option>
-                        <option value="C" selected="@(input.BcpAccountType == "C")">Corriente BCP</option>
-                    </select>
-                    @if (replaceMasterAccount)
-                    {
-                        <small>Tipo guardado: Maestra. Selecciona otro tipo solo si corresponde a la cuenta que vas a registrar.</small>
-                    }
-                    <small>Para otro banco, registra el CCI. El TXT lo tratará como interbancario.</small>
-                </div>
-                <div class="hyt-field">
-                    <label for="worker-bcp-currency">Moneda de la cuenta de abono</label>
-                    <select id="worker-bcp-currency" name="BcpCurrency">
-                        <option value="">Sin configurar</option>
-                        <option value="PEN" selected="@(input.BcpCurrency == "PEN")">Soles</option>
-                        <option value="USD" selected="@(input.BcpCurrency == "USD")">Dólares</option>
-                    </select>
-                </div>
-                <div class="hyt-field">
                     <label for="workers-cci">Número de cuenta interbancaria (CCI)</label>
                     <input id="workers-cci" name="Cci" value="@input.Cci" inputmode="numeric" pattern="[0-9]{20}" maxlength="20" autocomplete="off" />
+                    <small>Para abonar en otro banco, registra el CCI de la cuenta en soles.</small>
                 </div>
             </div>
             <div id="worker-cts-panel" role="tabpanel" aria-labelledby="worker-cts-tab" class="hyt-master-fields"
@@ -260,12 +240,6 @@ else
             <dt>Banco CTS</dt><dd>@(input.BancoCts ?? "Sin registrar")</dd>
             <dt>Cuenta CTS</dt><dd>@(input.CuentaCts ?? "Sin registrar")</dd>
             <dt>CCI CTS</dt><dd>@(input.CciCts ?? "Sin registrar")</dd>
-            var accountType = GestionServicios.Application.Payroll.Telecredit.IsBcp(input.Bank)
-                ? input.BcpAccountType switch
-                    { "A" => "Ahorros BCP", "C" => "Corriente BCP", "M" => "Maestra BCP", _ => "Sin configurar" }
-                : (string.IsNullOrWhiteSpace(input.Bank) ? "Sin configurar" : "Interbancaria (CCI)");
-            <dt>Cuenta de abono para Telecrédito</dt><dd>@accountType
-                @input.BcpCurrency</dd>
         }
     </dl>
 }

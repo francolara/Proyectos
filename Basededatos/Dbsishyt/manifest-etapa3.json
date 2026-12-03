@@ -19,6 +19,7 @@
     "StoreProcedure/spu_MantCatalogos.sql",
     "StoreProcedure/spu_MantCliente_Listar.sql",
     "StoreProcedure/spu_MantCliente_Obtener.sql",
+    "Script/086_CorrelativosMaestrosHYT.sql",
     "StoreProcedure/spu_MantCliente_Guardar.sql",
     "StoreProcedure/spu_MantTienda_Listar.sql",
     "StoreProcedure/spu_MantTienda_Obtener.sql",

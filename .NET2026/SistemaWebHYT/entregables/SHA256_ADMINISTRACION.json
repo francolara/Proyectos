@@ -36,12 +36,16 @@
     "sha256": "0e8cb9af48a60433fdd186891f26175e57a7d9c343f863c9c8bd0725d2e1cd7c"
   },
   {
+    "path": "Script/086_CorrelativosMaestrosHYT.sql",
+    "sha256": "0480cde2aae934746196dc9d20d235db84d7a029fe6507c7f55e9b04904f642a"
+  },
+  {
     "path": "StoreProcedure/spu_MantCliente_Guardar.sql",
-    "sha256": "d96713f7bb8dd2f30be636b42f2211aba1529a375e39099f256947a48d57df38"
+    "sha256": "c9961ad255b43c4048a9f9435fab7157a44d459d117c1cbde560fa94afdd5bb1"
   },
   {
     "path": "StoreProcedure/spu_MantTienda_Guardar.sql",
-    "sha256": "224d7a475f849e6046963dbc2245259dad1eb8a2894d45cb21a2f1f28daa57d5"
+    "sha256": "9fad498ad96a980997661a02e453b6de43f8b19d5a54464850f5d79f35c44d05"
   },
   {
     "path": "StoreProcedure/spu_MantContactoCliente_Guardar.sql",
@@ -69,15 +73,15 @@
   },
   {
     "path": "StoreProcedure/spu_MantZona_Guardar.sql",
-    "sha256": "8ae546fe57fc7bf02a29547177145d9cecf9cf2ae4b272d2f487aaec4ae35109"
+    "sha256": "1a5b84f7097b5de91e81be8a2fadf19640dcf5034a1a2fbeafc1bf1d2dfd5c44"
   },
   {
     "path": "StoreProcedure/spu_MantEspecialidad_Guardar.sql",
-    "sha256": "bc6957df5cef47573b92ee767e5f955d49a3406ffa786c421f06cb1aba889e93"
+    "sha256": "36e9d8bde2ce5c8fb119d0be1c5a1125734f505a539c6ac45f21bc62f6ce2a66"
   },
   {
     "path": "StoreProcedure/spu_MantTipoServicio_Guardar.sql",
-    "sha256": "66783eb3209931670c2d1348b616a290f59588138fae8411b9bfc0b7898dc442"
+    "sha256": "2e6953f13bae79a577622587cc3fd37d71c9ce6b47ca59cafd9fac17d37bcf91"
   },
   {
     "path": "Tablas/DetraccionCatalogoHYT.sql",
@@ -101,7 +105,7 @@
   },
   {
     "path": "StoreProcedure/spu_MantTarifario_Guardar.sql",
-    "sha256": "c35878b8e3a9d37a20a26523c3870220314c5bd76e002a14a516e1e84e025de6"
+    "sha256": "646b06fe632d9f02be7171746de9b726bfa0e5def081f81b02330dc787a74251"
   },
   {
     "path": "StoreProcedure/spu_MantTarifarioVersion_Guardar.sql",
@@ -113,7 +117,7 @@
   },
   {
     "path": "StoreProcedure/spu_MaterialTarifa_Guardar.sql",
-    "sha256": "1192bd2910c8609c4dae44a65ab7a4c42cb33a40079c546382391dc5d5390c2e"
+    "sha256": "fffff462b89315a6004038d47eef188d8b63caeb6880a7ce40eaaab5c57a7f60"
   },
   {
     "path": "StoreProcedure/spu_MantTarifarioVersion_Publicar.sql",
@@ -241,6 +245,6 @@
   },
   {
     "path": "ADMINISTRACION_HYT.sql",
-    "sha256": "bb5634527e4877e45438fa5516e231ca1505f4a76de153de6eceb1b4b89a46ae"
+    "sha256": "23811d77bbf8aac7241cf2a5ca48a68c41a49fa0f783cb2a4ce57c0e734b111b"
   }
 ]

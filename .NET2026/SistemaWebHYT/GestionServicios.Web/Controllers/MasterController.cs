@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Retira el código SUNAT de la impresión del listado de materiales y habilita la acción única Consultar en Maestros. Agrega la impresión completa de clientes, tiendas y contactos.
 // Firma: FRANCO LARA - 17/11/2026 | Filtros de materiales por estado y afectación a detracción, con impresión coherente.
 // Firma: FRANCO LARA - 06/11/2026 | Encabezados Dirección y Cliente simplificados.
 // Firma: FRANCO LARA - 11/11/2026 | Identifica la homologación SUNAT en unidades y muestra Cliente y Tienda en contactos. Agrega reporte filtrado de materiales y servicios.
@@ -30,7 +31,9 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
     [HttpGet("")]
     public async Task<IActionResult> Index(string entity, string? search, int page = 1, long? parentId = null, CancellationToken ct = default, bool print = false,bool? active=null,bool? affectedByWithholding=null)
     {
-        if (print && entity != "materiales") return NotFound();
+        var supportsPrint = entity is "materiales" or "clientes" or "tiendas" or "contactos";
+        var canPrint = supportsPrint && User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR");
+        if (print && !supportsPrint) return NotFound();
         if(entity=="tarifarios")return RedirectToAction("IndexGlobal","MaterialTariff",new{search,page});
         if(entity=="proveedor-cliente")return parentId is >0
             ? RedirectToAction(nameof(Details),new{entity="clientes",id=parentId.Value})
@@ -42,8 +45,13 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         if(entity!="materiales") { active=null; affectedByWithholding=null; }
         if (print)
         {
-            if (!User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR")) return Forbid();
-            try { return await MaterialListingReport(definition, search, parentId, active, affectedByWithholding, ct); }
+            if (!canPrint) return Forbid();
+            try
+            {
+                return entity == "materiales"
+                    ? await MaterialListingReport(definition, search, parentId, active, affectedByWithholding, ct)
+                    : await DirectoryListingReport(definition, search, parentId, ct);
+            }
             catch (MaintenanceException ex) { return BadRequest(ex.Message); }
         }
         MaintenancePage data = new([], 0, page);
@@ -64,9 +72,10 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         return View(new MaintenanceListModel
         {
             Entity = definition, Active=active,AffectedByWithholding=affectedByWithholding, Search = search ?? "", ParentId = parentId, CanEdit = Allowed(definition, "CREAR"),
+            CanPrint = canPrint,
             Grid = new GridModel
             {
-                Label = definition.Title, Controller = "Master", Query = query, RowQuery = new() { ["entity"] = entity, ["returnUrl"] = returnUrl },
+                Label = definition.Title, Controller = "Master", ConsultEditAction = "Edit", Query = query, RowQuery = new() { ["entity"] = entity, ["returnUrl"] = returnUrl },
                 Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Posición", "Código SAP", "Descripción", "Unidad", "Tarifa PEN", "Tarifa USD"] : new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(isMaterial ? [] : AuditHeaders).ToArray(),
                 Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(isMaterial ? [row.Code, MaterialPosition(row.Position), row.SapCode ?? "—", row.Description, row.UnitName ?? "—",
                     ListingReport.Money(row.PricePen), ListingReport.Money(row.PriceUsd)] : new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(isMaterial ? [] : AuditCells(row)).ToArray(), true, canEdit)).ToArray(),
@@ -92,30 +101,17 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             return (data.Rows, data.Total);
         }, row => row.Id);
         var canSeeTariff = User.HasClaim(AccessService.PermissionClaim, "TARIFARIOS.CONSULTAR");
-        var canSeeUnits = User.HasClaim(AccessService.PermissionClaim, "UNIDADES.CONSULTAR");
         var headers = new List<string> { "Código interno", "Posición", "Código SAP", "Descripción", "Unidad" };
-        if (canSeeUnits) headers.Add("Código SUNAT");
         headers.AddRange(["Especialidad", "Afecto a detracción","Detracción", "Zonas", "Estado"]);
         if (canSeeTariff) headers.AddRange(["Tarifa PEN", "Tarifa USD"]);
         headers.AddRange(AuditHeaders);
 
-        var units = new Dictionary<long, string>();
         var rows = new List<string[]>();
         foreach (var material in materials)
         {
             var record = await repository.GetAsync(definition, Actor, material.Id, cancellationToken: ct)
                 ?? throw new MaintenanceException("Un material cambió mientras se preparaba el reporte. Vuelve a generarlo.");
             var cells = new List<string> { material.Code, MaterialPosition(material.Position), record.Text("CodigoMaterialSAP"), material.Description, record.Text("UnidadMedidaIdLabel") };
-            if (canSeeUnits)
-            {
-                var sunatCode = "";
-                if (long.TryParse(record.Text("UnidadMedidaId"), out var unitId) && !units.TryGetValue(unitId, out sunatCode))
-                {
-                    var unit = await repository.GetAsync(MaintenanceDefinitions.Find("unidades")!, Actor, unitId, cancellationToken: ct);
-                    units[unitId] = sunatCode = unit?.Text("CodigoSunat") ?? "";
-                }
-                cells.Add(sunatCode ?? "");
-            }
             cells.AddRange([record.Text("EspecialidadIdLabel"),string.IsNullOrWhiteSpace(record.Text("CodigoDetraccion"))?"No":"Sí", record.Text("CodigoDetraccion"), material.Extra ?? "", material.Status]);
             if (canSeeTariff)
             {
@@ -131,6 +127,69 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             ListingReport.Filter("Estado",active.HasValue?(active.Value?"Activo":"Inactivo"):"Todos"),
             ListingReport.Filter("Afecto a detracción",affectedByWithholding.HasValue?(affectedByWithholding.Value?"Sí":"No"):"Todos")], rows.Count,
             new ListingTable(null, headers.ToArray(), rows)));
+    }
+
+    private async Task<IActionResult> DirectoryListingReport(EntityDefinition definition, string? search,
+        long? parentId, CancellationToken ct)
+    {
+        var entries = await ListingReport.AllAsync(async page =>
+        {
+            var data = await repository.ListAsync(definition, Actor, search, page, parentId, cancellationToken: ct);
+            return (data.Rows, data.Total);
+        }, row => row.Id);
+
+        string[] headers = definition.Key switch
+        {
+            "clientes" => ["Código interno", "Código SAP", "Tipo de entidad", "Tipo de documento", "Número de documento",
+                "Razón social", "Nombres", "Apellidos", "Dirección fiscal", "Ubigeo", "Estado"],
+            "tiendas" => ["Código interno", "Nombre de tienda", "Código de cliente", "Cliente", "Dirección",
+                "Ubigeo", "Centro SAP FICO", "Zona", "Estado"],
+            _ => ["Código interno", "Nombre", "Código de cliente", "Cliente", "Tienda", "Teléfono", "Cargo", "Correo electrónico", "Estado"]
+        };
+
+        var rows = new List<string[]>(entries.Count);
+        var documentLinks = new List<string[]>();
+        foreach (var entry in entries)
+        {
+            var record = await repository.GetAsync(definition, Actor, entry.Id, cancellationToken: ct)
+                ?? throw new MaintenanceException("Un registro cambió mientras se preparaba el reporte. Vuelve a generarlo.");
+            var clientName = entry.ClientName ?? record.Text("ClienteIdLabel");
+            var entityType = record.Text("TipoEntidad") switch
+            {
+                "JURIDICA" => "Persona jurídica",
+                "NATURAL" => "Persona natural",
+                var type => type
+            };
+            string[] fields = definition.Key switch
+            {
+                "clientes" => [entry.Code, record.Text("CodigoSAP"), entityType, record.Text("TipoIdentificacion"),
+                    record.Text("NumeroIdentificacion"), record.Text("RazonSocial"), record.Text("Nombres"), record.Text("Apellidos"),
+                    entry.Extra ?? record.Text("DireccionFiscal"), record.Text("CodigoUbigeo"), entry.Status],
+                "tiendas" => [entry.Code, entry.Description, entry.ClientCode ?? "", clientName,
+                    entry.Extra ?? record.Text("Direccion"), record.Text("CodigoUbigeo"), record.Text("CentroSAPFICO"),
+                    record.Text("ZonaIdLabel"), entry.Status],
+                _ => [entry.Code, entry.Description, entry.ClientCode ?? "", clientName, entry.StoreName ?? record.Text("TiendaIdLabel"),
+                    record.Text("Telefono"), record.Text("Cargo"), record.Text("Correo"), entry.Status]
+            };
+            rows.Add([.. fields, .. AuditCells(entry)]);
+
+            if (definition.Key == "clientes" && record.Values.TryGetValue("Enlaces", out var links) &&
+                links.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var link in links.EnumerateArray())
+                    documentLinks.Add([entry.Code, entry.Description, ListingReport.Text(link, "Descripcion"), ListingReport.Text(link, "Url")]);
+            }
+        }
+
+        var filters = new List<string> { ListingReport.Filter("Buscar", search) };
+        if (parentId.HasValue)
+            filters.Add(ListingReport.Filter("Cliente", entries.FirstOrDefault()?.ClientName ?? parentId.Value.ToString(CultureInfo.InvariantCulture)));
+
+        var tables = new List<ListingTable> { new(null, [.. headers, .. AuditHeaders], rows) };
+        if (documentLinks.Count > 0)
+            tables.Add(new("Enlaces para documentos", ["Código interno", "Cliente", "Descripción", "Enlace"], documentLinks));
+
+        return View("ListingReport", new ListingReport(definition.Title, filters, rows.Count, tables.ToArray()));
     }
 
     [HttpGet("Nuevo")]
@@ -236,7 +295,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
                     ViewData["ResetMaterialPricePage"]=!input.Id.HasValue;
                     return View("CompactSaved",input.MaterialContextId??0L);
                 }
-                TempData["Notice"] = "Registro guardado.";
+                TempData["SuccessMessage"] = "Registro guardado.";
                 return RedirectToAction(nameof(Details), new { entity, id, returnUrl = input.ReturnUrl });
             }
             catch (MaintenanceException ex) { ModelState.AddModelError("", ex.Message); }
@@ -301,7 +360,7 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             if (clone) destination = await repository.CloneVersionAsync(Actor, id, version, ct);
             else await repository.PublishVersionAsync(Actor, id, version, ct);
             if(compact&&materialId.HasValue){ViewData["ResetMaterialPricePage"]=clone;return View("CompactSaved",materialId.Value);}
-            TempData["Notice"] = clone ? "Se creó una nueva versión borrador con copia de sus partidas." : "Versión publicada. Sus precios quedan protegidos.";
+            TempData["SuccessMessage"] = clone ? "Se creó una nueva versión borrador con copia de sus partidas." : "Versión publicada. Sus precios quedan protegidos.";
             return RedirectToAction(nameof(Details), new { entity, id = destination, returnUrl = Back(returnUrl, entity) });
         }
         catch (MaintenanceException ex)

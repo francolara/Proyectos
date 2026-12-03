@@ -1,0 +1,11 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Script/088_AnulacionPagoProveedorHYT.sql",
+    "StoreProcedure/spu_PagoProveedor_Registrar.sql",
+    "StoreProcedure/spu_PagoProveedor_Listar.sql",
+    "StoreProcedure/spu_CostoProveedor_Listar.sql",
+    "StoreProcedure/spu_ReportePlanillasHYT_Consultar.sql",
+    "StoreProcedure/spu_PagoProveedor_Anular.sql"
+  ]
+}

@@ -1,4 +1,4 @@
-const bankTabs = document.querySelector('[data-worker-bank-tabs]');
+const bankTabs = document.querySelector('[data-worker-bank-tabs], [data-supplier-bank-tabs]');
 if (bankTabs) {
     const tabs = [...bankTabs.querySelectorAll('[role="tab"]')];
     const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));

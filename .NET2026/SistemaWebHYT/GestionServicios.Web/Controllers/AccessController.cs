@@ -3,6 +3,7 @@ using System.Security.Claims;
 using GestionServicios.Application.Security;
 using GestionServicios.Web.Security;
 using GestionServicios.Web.ViewModels;
+using GestionServicios.Web.ViewModels.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace GestionServicios.Web.Controllers;
 // Firma: FRANCO LARA - 03/11/2026 | Acceso y salida MVC con antifalsificación, cookies, Turnstile validado en servidor y auditoría.
 // Firma: FRANCO LARA - 07/11/2026 | Redirige el primer acceso al cambio de contraseña y permite cerrar la sesión restringida.
 // Firma: FRANCO LARA - 05/11/2026 | Respaldo manual validado en servidor ante falta o fallo de Turnstile, sin omitir contraseña ni límites.
+// Firma: FRANCO LARA - 02/12/2026 | Informa el bloqueo temporal y el vencimiento al validar la contraseña.
 [Authorize]
 public sealed class AccessController(AccessService access, IAccessRepository repository, ITurnstileVerifier turnstile, ManualCaptchaService captcha, TimeProvider clock, ILogger<AccessController> logger) : Controller
 {
@@ -37,7 +39,9 @@ public sealed class AccessController(AccessService access, IAccessRepository rep
                 if (result.Account.MustChangePassword) return LocalRedirect("/Cuenta/CambiarClave");
                 return LocalRedirect(Url.IsLocalUrl(model.ReturnUrl) ? model.ReturnUrl! : "/");
             }
-            ModelState.AddModelError("", "No se pudo iniciar sesión. Revisa tus datos o consulta con tu administrador.");
+            ModelState.AddModelError("", result.LockedUntil is { } lockedUntil
+                ? $"Tu cuenta está bloqueada temporalmente. Vuelve a intentar después del {PeruDate.Display(lockedUntil)} (hora de Perú) o contacta a tu administrador."
+                : "No se pudo iniciar sesión. Revisa tus datos o consulta con tu administrador.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

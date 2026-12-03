@@ -1,11 +1,37 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Pide fecha y observación para el único cambio disponible en cada caso. Pide la hora local al marcar Enviada. *@
 @using GestionServicios.Web.ViewModels.Budgets
 @model BudgetStateModel
 @* Firma: FRANCO LARA - 06/11/2026 | Estado desde listado: motivo condicional y auditoría automática. *@
-<section data-document-title="Cambiar estado del presupuesto">
-<p><strong>Presupuesto @Model.Number</strong> · @BudgetStates.Label(Model.CurrentState)</p>
-<form method="post" asp-controller="Budget" asp-action="State" data-document-form data-budget-state-form>
-<input type="hidden" name="Id" value="@Model.Input.Id" /><input type="hidden" name="RevisionId" value="@Model.Input.RevisionId" /><input type="hidden" name="HeaderVersion" value="@Model.Input.HeaderVersion" /><input type="hidden" name="RevisionVersion" value="@Model.Input.RevisionVersion" /><input type="hidden" name="ReturnUrl" value="@Model.Input.ReturnUrl" />
-<div class="hyt-master-fields"><div class="hyt-field"><label for="budget-new-state">Nuevo estado</label><select id="budget-new-state" name="NewState" data-budget-state required>@foreach(var next in Model.Options){<option value="@next">@BudgetStates.Label(next)</option>}</select></div>
-<div class="hyt-field" data-budget-state-reason hidden><label for="budget-state-reason">Motivo *</label><textarea id="budget-state-reason" name="Reason" maxlength="2000" rows="3" disabled></textarea></div></div>
-<p data-document-error role="alert">@Model.Error</p><button class="hyt-button-primary" type="submit">Guardar estado</button>
-</form></section>
+@{
+    var sending = Model.Input.NewState == "ENVIADO";
+    var target = BudgetStates.Label(Model.Input.NewState);
+}
+<section data-document-title="@("Marcar como " + target)">
+    <p><strong>@Model.Number</strong> · @BudgetStates.Label(Model.CurrentState) → @target</p>
+    <form method="post" asp-controller="Budget" asp-action="State" data-document-form>
+        <input type="hidden" name="Id" value="@Model.Input.Id" />
+        <input type="hidden" name="RevisionId" value="@Model.Input.RevisionId" />
+        <input type="hidden" name="HeaderVersion" value="@Model.Input.HeaderVersion" />
+        <input type="hidden" name="RevisionVersion" value="@Model.Input.RevisionVersion" />
+        <input type="hidden" name="ReturnUrl" value="@Model.Input.ReturnUrl" />
+        <input type="hidden" name="NewState" value="@Model.Input.NewState" />
+        <div class="hyt-master-fields">
+            <div class="hyt-field">
+                <partial name="_DatePicker" model='new DatePickerModel("EventDate", sending ? "Fecha de envío *" : "Fecha de No Ganada *", Required: true)' />
+            </div>
+            @if (sending)
+            {
+                <div class="hyt-field">
+                    <label for="budget-send-time">Hora de envío *</label>
+                    <input id="budget-send-time" name="SendTime" type="time" required />
+                </div>
+            }
+            <div class="hyt-field">
+                <label for="budget-state-reason">Observación *</label>
+                <textarea id="budget-state-reason" name="Reason" maxlength="2000" rows="3" required></textarea>
+            </div>
+        </div>
+        <p data-document-error role="alert"></p>
+        <button class="hyt-button-primary" type="submit">Guardar estado</button>
+    </form>
+</section>

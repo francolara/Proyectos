@@ -1,4 +1,4 @@
-/* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto. */
+/* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto, leyenda de vigencia de SCTR y acciones Consultar sin iconos en Maestros y fondo verde para confirmaciones de guardado. Ajusta el ancho y la lectura de la leyenda de estados del presupuesto. Corrige el fondo de la leyenda en ambos temas. Iguala los botones de acciones en Presupuestos. Unifica los encabezados de las leyendas y el ancho de los indicadores en SCTR. Alinea las acciones de adjuntos de planillas. */
 /* Firma: FRANCO LARA - 19/11/2026 | Adapta la tarjeta de tema al menú y a la paleta de HYT. */
 /* Firma: FRANCO LARA - 05/11/2026 | Interfaz HYT uniforme, acciones, trazabilidad, cabeceras, temas claro/oscuro y ventana compacta de tarifario simple. Detalle de presupuesto al ancho completo. */
 :root{--hyt-neutral-0:#fff;--hyt-neutral-50:#f5f5f5;--hyt-neutral-100:#ededed;--hyt-neutral-200:#dedede;--hyt-neutral-600:#626262;--hyt-neutral-800:#252525;--hyt-neutral-900:#181818;--hyt-surface:var(--hyt-neutral-0);--hyt-surface-alt:var(--hyt-neutral-50);--hyt-input:var(--hyt-neutral-0);--hyt-text:var(--hyt-neutral-900);--hyt-muted:var(--hyt-neutral-600);--hyt-border:var(--hyt-neutral-200);--hyt-control-border:#aaa;--hyt-background:var(--hyt-neutral-50);--hyt-hover:#fff3f3;--hyt-subtle:#fff8f8;--hyt-link:#b0101b;--hyt-disabled:#efefef;--hyt-chart-ink:#181818;--hyt-chart-muted:#969696;color-scheme:light;color:var(--hyt-text);background:var(--hyt-background)}
@@ -294,11 +294,95 @@ dl.hyt-panel.hyt-payroll-summary { padding: 24px; }
 .hyt-supplier-payment-filter-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
 .hyt-supplier-payment-filter-row .hyt-date-field { flex: 1 1 180px; min-width: 0; }
 .hyt-supplier-payment-filter-row .hyt-field { min-width: min(200px, 100%); }
+.hyt-success-notice {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid #b6dbbf;
+    border-inline-start: 4px solid #2c8250;
+    border-radius: 6px;
+    background: #e6f5ea;
+    color: #17472a;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+:root[data-hyt-theme=dark] .hyt-success-notice {
+    border-color: #3f7656;
+    border-inline-start-color: #79c694;
+    background: #173a28;
+    color: #d3f3dc;
+}
+.hyt-success-notice:empty { display: none; }
+@media print {
+    .hyt-success-notice { display: none; }
+}
 .hyt-sctr-workers { border: 1px solid var(--hyt-border); border-radius: 6px; min-width: 0; margin-top: 16px; padding: 12px; }
 .hyt-sctr-status { display: inline-block; border-radius: 6px; padding: 4px 8px; font-weight: 600; white-space: nowrap; }
 .hyt-sctr-status[data-status="VIGENTE"] { color: #125831; background: #ddf5e5; }
 .hyt-sctr-status[data-status="POR_VENCER"] { color: #674500; background: #fff0b8; }
 .hyt-sctr-status[data-status="VENCIDA"] { color: #8b2027; background: #fce1e3; }
+.hyt-sctr-status[data-status="PROGRAMADA"] { color: var(--hyt-text); background: var(--hyt-disabled); }
+.hyt-status-legend-trigger {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    margin-inline-start: 4px;
+    vertical-align: middle;
+    border: 1px solid var(--hyt-control-border);
+    border-radius: 50%;
+    background: var(--hyt-surface);
+    color: var(--hyt-text);
+    font: inherit;
+    cursor: pointer;
+}
+.hyt-status-legend-trigger:hover { background: var(--hyt-hover); }
+.hyt-status-legend-trigger:focus-visible { outline: 2px solid var(--hyt-link); outline-offset: 2px; }
+.hyt-status-legend {
+    box-sizing: border-box;
+    width: min(27rem, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--hyt-border);
+    border-radius: 8px;
+    background: var(--hyt-surface);
+    color: var(--hyt-text);
+    box-shadow: 0 8px 24px #0003;
+    font-size: .875rem;
+}
+.hyt-status-legend-title {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--hyt-red);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.hyt-status-legend dl {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+    margin: 0;
+    padding: 12px 14px 14px;
+}
+.hyt-status-legend dt { padding-block: 4px; font-weight: 600; }
+.hyt-status-legend dd { margin: 0; padding-block: 4px; font-weight: 400; }
+.hyt-status-legend dt:has(.hyt-sctr-status) { padding: 0; }
+.hyt-status-legend .hyt-sctr-status { display: block; text-align: center; }
+@supports (position-area: top span-left) {
+    .hyt-status-legend {
+        inset: auto;
+        margin: 6px;
+        position-area: top span-left;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+}
+@media print {
+    .hyt-status-legend-trigger, .hyt-status-legend { display: none; }
+}
 .hyt-pay-plan-table [data-plan-base] {
     width: 8rem;
     min-height: 44px;
@@ -383,12 +467,114 @@ input[data-hyt-money] {
 
 /* Firma: FRANCO LARA - 11/11/2026 | Desglosa ajustes y cobertura debajo de su fila, distingue los abonos en verde y destaca los totales y el período de planilla. Asegura el ancho del listado de ventas y compacta las acciones Ver y Editar con iconos y unifica su altura con las demás acciones del grupo. Redistribuye el ancho de las partidas de comprobantes para ampliar la descripción y ordena los datos del tercero y las condiciones de pago en compras y ventas, alinea la búsqueda y amplía la descripción de las partidas. Alinea y uniforma los botones de cada obligación. */
 .hyt-commercial-sales { min-width: 1360px; }
-.hyt-internal-code.hyt-plan-period-card {
-    width: fit-content;
-    align-items: flex-start;
+/* Firma: FRANCO LARA - 03/12/2026 | Alinea las tarjetas de período y pago con el borde superior rojo. Coloca la subtarjeta Adjuntos al lado derecho del detalle y adapta el diseño al ancho disponible. Ordena la lista y alinea las acciones de Unir PDF a la derecha. */
+.hyt-payroll-summary {
+    --hyt-payroll-paid-bg: #ddf5e5;
+    --hyt-payroll-paid-text: #125831;
+    --hyt-payroll-pending-bg: #fff0b8;
+    --hyt-payroll-pending-text: #674500;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    align-items: start;
+    gap: 16px;
     margin-block: 0 16px;
 }
-.hyt-plan-period-card output { font-size: 1.25rem; }
+:root[data-hyt-theme="dark"] .hyt-payroll-summary {
+    --hyt-payroll-paid-bg: #22382b;
+    --hyt-payroll-paid-text: #8ce3ab;
+    --hyt-payroll-pending-bg: #493819;
+    --hyt-payroll-pending-text: #ffe099;
+}
+.hyt-payroll-summary-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--hyt-border);
+    border-top: 3px solid var(--hyt-red);
+    border-radius: 10px;
+    background: var(--hyt-surface);
+    color: var(--hyt-text);
+}
+.hyt-payroll-summary-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+.hyt-payroll-summary-card h2 { margin: 0; font-size: 1rem; }
+.hyt-payroll-period-status {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--hyt-text);
+    background: var(--hyt-surface-alt);
+}
+.hyt-payroll-period-status[data-status="PAGADA"] {
+    color: var(--hyt-payroll-paid-text);
+    background: var(--hyt-payroll-paid-bg);
+}
+.hyt-payroll-period-status:is([data-status="PENDIENTE"], [data-status="PAGO PARCIAL"]) {
+    color: var(--hyt-payroll-pending-text);
+    background: var(--hyt-payroll-pending-bg);
+}
+.hyt-payroll-range {
+    margin: 12px 0 0;
+    font-size: clamp(1.125rem, 1rem + .6vw, 1.5rem);
+    font-weight: 700;
+}
+.hyt-payroll-summary time { font-variant-numeric: tabular-nums; }
+.hyt-payroll-summary-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 12px 16px;
+    margin: 12px 0 0;
+}
+.hyt-payroll-summary-fields dt { color: var(--hyt-muted); font-size: .875rem; }
+.hyt-payroll-summary-fields dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.hyt-payroll-summary-fields output { font-variant-numeric: tabular-nums; }
+.hyt-payroll-payment-observation { grid-column: 1 / -1; }
+.hyt-payroll-payment-observation dd { font-weight: 400; white-space: pre-wrap; }
+.hyt-payroll-payment-entry {
+    display: grid;
+    gap: 8px 16px;
+    align-items: start;
+    margin-top: 12px;
+}
+.hyt-payroll-payment-entry:has(.hyt-payroll-payment-attachments) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.hyt-payroll-payment-entry h3 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+.hyt-payroll-payment-entry .hyt-payroll-summary-fields { margin: 0; }
+.hyt-payroll-payment-entry + .hyt-payroll-payment-entry {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hyt-border);
+}
+.hyt-payroll-payment-attachments {
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 8px;
+    background: var(--hyt-surface-alt);
+}
+.hyt-payroll-payment-attachments > strong { display: block; margin-bottom: 4px; }
+.hyt-payroll-payment-documents {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.hyt-payroll-payment-documents .hyt-payment-document {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+    overflow-wrap: anywhere;
+}
+.hyt-payroll-payment-documents .hyt-payment-document-actions { margin-inline-start: 0; }
+.hyt-payroll-payment-documents a { display: inline-flex; align-items: center; min-height: 44px; }
 .hyt-pay-plan-table {
     --hyt-pay-plan-credit: #125831;
     --hyt-pay-plan-credit-bg: #e7f6ed;
@@ -494,7 +680,7 @@ input[data-hyt-money] {
 [data-hyt-record-action="edit"] {
     --hyt-record-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4'/%3E%3C/svg%3E");
 }
-[data-hyt-record-action]::before {
+:is([data-hyt-record-action="view"], [data-hyt-record-action="edit"])::before {
     content: "";
     width: 16px;
     height: 16px;
@@ -541,12 +727,19 @@ input[data-hyt-money] {
 }
 
 /* Firma: FRANCO LARA - 17/11/2026 | Acciones de compras y ventas con dimensiones uniformes, incluida eliminación deshabilitada. */
+.hyt-budget-list .hyt-table .hyt-grid-actions,
 .hyt-table .hyt-grid-actions.hyt-commercial-actions {
     grid-template-columns: repeat(2, 168px);
     grid-auto-rows: 48px;
     min-width: 344px;
     max-width: 344px;
 }
+.hyt-budget-list .hyt-table .hyt-grid-actions:has(> .hyt-action-button:only-child) {
+    grid-template-columns: 168px;
+    min-width: 168px;
+    max-width: 168px;
+}
+.hyt-budget-list .hyt-table .hyt-grid-actions > .hyt-action-button,
 .hyt-table .hyt-commercial-actions > .hyt-action-button {
     width: 168px;
     min-width: 168px;
@@ -559,3 +752,18 @@ input[data-hyt-money] {
     white-space: normal;
     line-height: 1.2;
 }
+
+.hyt-payment-document + .hyt-payment-document { margin-top: 6px; }
+.hyt-payment-document-actions { display: inline-flex; flex-wrap: wrap; column-gap: 10px; margin-inline-start: 8px; }
+
+.hyt-pdf-merge { display: grid; gap: 16px; padding: 24px; }
+.hyt-pdf-merge > button { justify-self: end; }
+.hyt-pdf-merge [role="status"] { margin: 0; color: var(--hyt-muted); }
+.hyt-pdf-merge [role="status"]:empty { display: none; }
+.hyt-pdf-files { margin: 0; padding-inline-start: 32px; }
+.hyt-pdf-file { padding: 8px 0; border-bottom: 1px solid var(--hyt-border); }
+.hyt-pdf-file[draggable="true"] { cursor: grab; }
+.hyt-pdf-file-content { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.hyt-pdf-file-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.hyt-pdf-file-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+.hyt-pdf-file-actions button { min-height: 44px; }

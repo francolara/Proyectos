@@ -7,6 +7,8 @@
     "Script/027_NombreTipoServicioPresupuesto.sql",
     "Script/014_PresupuestosDocumentos.sql",
     "StoreProcedure/spu_Presupuesto_AyudaTarifario.sql",
+    "Script/089_FechaEnvioPresupuesto.sql",
+    "Script/090_HoraEnvioPresupuesto.sql",
     "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
     "Tablas/FirmaPresupuestoHYT.sql",
     "Script/068_MigrarFirmaPresupuestoHYT.sql",

@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 
 namespace GestionServicios.Infrastructure.Billing;
 
-public sealed class SqlCommercialDocumentRepository(SqlConnectionFactory connections) : ICommercialDocumentRepository, IFactoringRepository
+public sealed class SqlCommercialDocumentRepository(SqlConnectionFactory connections) : ICommercialDocumentRepository, IFactoringRepository, ICollectionRepository
 {
     private async Task<T> ExecuteAsync<T>(string operation, string actor, (string, SqlDbType, object?)[] values,
         Func<object?, T> read, CancellationToken ct)
@@ -54,6 +54,25 @@ public sealed class SqlCommercialDocumentRepository(SqlConnectionFactory connect
             ("@BuscarOrdenes", SqlDbType.Bit, orderLookup), ("@BuscarFacturas", SqlDbType.Bit, invoiceLookup)
         ], value => JsonSerializer.Deserialize<JsonElement>((string)value!), ct);
 
+    public Task<JsonElement> ReadCollectionsAsync(string actor, CollectionFilter filter, CancellationToken ct,
+        long? invoiceId = null, IReadOnlyList<long>? selection = null, long? operationId = null)
+        => ExecuteAsync("CobranzaConsultar", actor, [
+            ("@Id", SqlDbType.BigInt, invoiceId),
+            ("@Seleccion", SqlDbType.NVarChar, selection is null ? null : JsonSerializer.Serialize(selection)),
+            ("@Desde", SqlDbType.Date, filter.From), ("@Hasta", SqlDbType.Date, filter.To),
+            ("@Busqueda", SqlDbType.NVarChar, filter.Search), ("@Estado", SqlDbType.VarChar, filter.Status),
+            ("@Medio", SqlDbType.VarChar, filter.Method), ("@Pagina", SqlDbType.Int, filter.Page),
+            ("@CobranzaId", SqlDbType.BigInt, operationId)
+        ], value => JsonSerializer.Deserialize<JsonElement>((string)value!), ct);
+
+    public Task<long> SaveCollectionAsync(string actor, CollectionOperation operation, CancellationToken ct)
+        => ExecuteAsync("CobranzaGuardar", actor, [
+            ("@OperacionId", SqlDbType.UniqueIdentifier, operation.OperationId),
+            ("@Fecha", SqlDbType.Date, operation.Date), ("@Medio", SqlDbType.VarChar, operation.Method),
+            ("@Referencia", SqlDbType.NVarChar, operation.Reference),
+            ("@Datos", SqlDbType.NVarChar, JsonSerializer.Serialize(operation.Invoices))
+        ], Convert.ToInt64, ct);
+
     public Task<JsonElement> ReadFactoringAsync(string actor, long? id, DateOnly? from, DateOnly? to, string? search,
         int page, bool eligible, CancellationToken ct, string? status = null)
         => ExecuteAsync("FactoringConsultar", actor, [
@@ -65,9 +84,11 @@ public sealed class SqlCommercialDocumentRepository(SqlConnectionFactory connect
     public Task<long> SaveFactoringAsync(string actor, FactoringLot lot, CancellationToken ct)
         => ExecuteAsync("FactoringGuardar", actor, [("@Datos", SqlDbType.NVarChar, JsonSerializer.Serialize(lot))], Convert.ToInt64, ct);
 
-    public Task ChangeFactoringStatusAsync(string actor, long id, string status, CancellationToken ct)
+    public Task ChangeFactoringStatusAsync(string actor, long id, string status, CancellationToken ct,
+        decimal? deposited = null, DateOnly? depositedOn = null)
         => ExecuteAsync("FactoringCambiarEstado", actor, [("@Id", SqlDbType.BigInt, id),
-            ("@Estado", SqlDbType.NVarChar, status)], Convert.ToInt64, ct);
+            ("@Estado", SqlDbType.NVarChar, status), ("@ImporteDesembolsado", SqlDbType.Decimal, deposited),
+            ("@FechaDesembolso", SqlDbType.Date, depositedOn)], Convert.ToInt64, ct);
 
     public Task<long> SaveAsync(string actor, bool sales, CommercialDocument document, long? id, CancellationToken ct)
         => ExecuteAsync("Guardar", actor, [("@EsVenta", SqlDbType.Bit, sales), ("@Id", SqlDbType.BigInt, id),
@@ -115,9 +136,10 @@ public sealed class SqlCommercialDocumentRepository(SqlConnectionFactory connect
             ("@ActualizarOrdenCompra", SqlDbType.Bit, true), ("@OrdenCompraId", SqlDbType.BigInt, orderId)
         ], Convert.ToInt64, ct);
 
-    public Task<JsonElement> ReadWithholdingsAsync(string actor, string state, string? supplier, string? search, int page, CancellationToken ct)
+    public Task<JsonElement> ReadWithholdingsAsync(string actor, string state, string? supplier, string? search, int page, CancellationToken ct, bool includeAccount = false)
         => ExecuteAsync("DetraccionesConsultar", actor, [("@Estado", SqlDbType.NVarChar, state),
-            ("@Proveedor", SqlDbType.NVarChar, supplier), ("@Busqueda", SqlDbType.NVarChar, search), ("@Pagina", SqlDbType.Int, page)],
+            ("@Proveedor", SqlDbType.NVarChar, supplier), ("@Busqueda", SqlDbType.NVarChar, search), ("@Pagina", SqlDbType.Int, page),
+            ("@IncluirCuentaDetracciones", SqlDbType.Bit, includeAccount)],
             value => JsonSerializer.Deserialize<JsonElement>((string)value!), ct);
 
     public Task PayAsync(string actor, long id, bool withholding, DateOnly date, decimal amount, string reference, CancellationToken ct)

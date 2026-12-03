@@ -1,3 +1,6 @@
+@* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación con el detalle de la validación. *@
+@using GestionServicios.Web.Controllers
 @model GestionServicios.Web.Controllers.PayPlanningPage
 @inject TimeProvider BenefitClock
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Planificación semestral de CTS y Gratificaciones con exportación de Gratificaciones como Haberes y de CTS con cuenta del maestro visible en la grilla estándar. Unifica el orden de la confirmación de pago. Muestra el correlativo de su tipo. *@
@@ -5,6 +8,7 @@
 @* Firma: FRANCO LARA | Create date: 30/11/2026 | Muestra banco, cuenta y CCI de CTS y Gratificaciones. *@
 @{
     var plan = Model.Plan;
+    var paymentError = PaymentConfirmationError.Read(TempData);
     var cts = plan.Frecuencia == "CTS";
     var title = cts ? "CTS" : "Gratificaciones";
     var first = cts ? plan.Desde.Month == 11 : plan.Desde.Month == 1;
@@ -51,29 +55,9 @@
     </div>
     <button class="hyt-button-primary" type="submit">Cargar período</button>
 </form>
-@if (TempData["PayPlanSaved"] is string message) { <p role="status">@message</p> }
-@if (TempData["PayPlanPaymentError"] is string error) { <p class="hyt-validation" role="alert">@error</p> }
-<section class="hyt-internal-code hyt-plan-period-card">
-    <h2>@plan.Desde.ToString("dd/MM/yyyy") al @plan.Hasta.ToString("dd/MM/yyyy")</h2>
-    <span>N.º de planificación</span>
-    <output id="pay-plan-number">@(plan.NumeroPlan?.ToString("D6") ?? "Sin guardar")</output>
-    <span class="hyt-status">@(plan.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</span>
-</section>
-@if (plan.FechaPago is DateOnly paid)
-{
-    <p>Pagada el @paid.ToString("dd/MM/yyyy") · Operación @plan.ReferenciaPago</p>
-    @if (!string.IsNullOrWhiteSpace(plan.ObservacionPago)) { <p><strong>Observación</strong> @plan.ObservacionPago</p> }
-    @if (plan.AdjuntosPago is { Length: > 0 } documents)
-    {
-        <ul aria-label="Documentos del pago">
-            @for (var i = 0; i < documents.Length; i++)
-            {
-                <li><a asp-action="PaymentDocument" asp-route-frequency="@plan.Frecuencia" asp-route-from="@start"
-                       asp-route-index="@i">@documents[i].NombreOriginal</a></li>
-            }
-        </ul>
-    }
-}
+@if (TempData["PayPlanSaved"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
+@if (paymentError is not null && !(saved && Model.CanEdit && ViewData.ModelState.IsValid)) { <p class="hyt-validation" role="alert">@paymentError.Message</p> }
+<partial name="_PayrollPeriodSummary" model="PayrollPeriodSummary.ForPlan(Url, plan)" />
 @if (Model.TelecreditErrors is { Count: > 0 } errors)
 {
     <div class="hyt-validation validation-summary-errors" role="alert">
@@ -149,7 +133,7 @@ else
 }
 @if (saved && Model.CanEdit && ViewData.ModelState.IsValid)
 {
-    <dialog id="benefit-confirm" class="hyt-modal" aria-labelledby="benefit-confirm-title">
+    <dialog id="benefit-confirm" data-hyt-reopen="@(paymentError is not null ? "true" : null)" class="hyt-modal" aria-labelledby="benefit-confirm-title">
         <header class="hyt-modal-header">
             <h2 id="benefit-confirm-title">Confirmar pago</h2>
             <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
@@ -160,7 +144,7 @@ else
                 <input type="hidden" name="frequency" value="@plan.Frecuencia" />
                 <input type="hidden" name="from" value="@start" />
                 <input type="hidden" name="Version" value="@Convert.ToBase64String(plan.VersionFila!)" />
-                <partial name="_PaymentConfirmationFields" model='"benefit-confirm"' />
+                <partial name="_PaymentConfirmationFields" model='new PaymentConfirmationFields("benefit-confirm", paymentError, PayPlanningController.FirstPaymentDate(plan.Frecuencia, plan.Desde))' />
             </form>
         </div>
     </dialog>

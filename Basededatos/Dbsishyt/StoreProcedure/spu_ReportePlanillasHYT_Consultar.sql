@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Excluye los abonos anulados de los totales de proveedores.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -64,6 +65,7 @@ BEGIN
                                   CONVERT(DECIMAL(18,2), SUM(pago.Importe)) AS PagadoAcumulado
                            FROM dbo.PagoProveedorHYT AS pago
                            WHERE pago.CostoProveedorId = costo.CostoProveedorId AND pago.FechaPago <= @Hasta
+                             AND pago.FechaAnulacion IS NULL
                        ) AS abonos
                        WHERE @VerProveedores = 1
                          AND (costo.FechaRegistro < @HastaUtc OR abonos.PagadoAcumulado IS NOT NULL)

@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y usa Consultar en los listados de trabajos y pagos. Incluye filtro de estado y enlace al costo después de abonar. Incorpora el banco, la cuenta y la impresión de la bandeja. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Agrega la impresión del listado filtrado. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Actualiza el nombre del apartado Trabajos de Proveedores. Incluye bandeja de saldos pendientes y pago directo. *@
 @{ ViewData["Wide"] = true; }
@@ -10,9 +11,9 @@
 <header class="hyt-page-header">
     <div><h1>@ViewData["Title"]</h1><p>Consulta los saldos de los costos registrados por presupuesto.</p></div>
 <div class="hyt-master-related">
-@if (!Model.PendingQueue && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+@if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
 {
-    <a class="hyt-button-secondary" asp-action="Index" asp-route-from='@(Model.Filters.From?.ToString("yyyy-MM-dd"))' asp-route-to='@(Model.Filters.To?.ToString("yyyy-MM-dd"))' asp-route-status="@Model.Filters.Status" asp-route-search="@Model.Filters.Search" asp-route-budgetId="@Model.BudgetId" asp-route-supplierId="@Model.SupplierId" asp-route-print="true" target="_blank" rel="noopener">Imprimir listado</a>
+    <a class="hyt-button-secondary" asp-action="@action" asp-route-from='@(Model.Filters.From?.ToString("yyyy-MM-dd"))' asp-route-to='@(Model.Filters.To?.ToString("yyyy-MM-dd"))' asp-route-status="@Model.Filters.Status" asp-route-search="@Model.Filters.Search" asp-route-budgetId="@Model.BudgetId" asp-route-supplierId="@Model.SupplierId" asp-route-print="true" target="_blank" rel="noopener">Imprimir listado</a>
 }
 
     @if (!Model.PendingQueue && new[] { "PRESUPUESTOS.CONSULTAR", "COSTOS_PROVEEDOR.CONSULTAR", "COSTOS_PROVEEDOR.EDITAR", "PROVEEDORES.CONSULTAR" }
@@ -25,16 +26,23 @@
 
 </div>
 </header>
-@if (TempData["SupplierPaymentSaved"] is string paymentMessage) { <p role="status">@paymentMessage</p> }
-@if (TempData["SupplierCostSaved"] is string message) { <p role="status">@message</p> }
+@if (TempData["SupplierPaymentSaved"] is string paymentMessage)
+{
+    <p class="hyt-success-notice" role="status">
+        @paymentMessage
+        @if (Model.PendingQueue && TempData["SupplierPaymentCostId"] is string costId)
+        {
+            <a asp-action="Details" asp-route-id="@costId">Consultar abonos</a>
+        }
+    </p>
+}
+@if (TempData["SupplierCostSaved"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 <form method="get" asp-action="@action" class="hyt-filters hyt-supplier-payment-filters">
     @if (Model.BudgetId.HasValue) { <input type="hidden" name="budgetId" value="@Model.BudgetId" /> }
     @if (Model.SupplierId.HasValue) { <input type="hidden" name="supplierId" value="@Model.SupplierId" /> }
     <div class="hyt-supplier-payment-filter-row">
         <partial name="_DatePicker" model='@(new DatePickerModel("from", "Registro del costo desde", Model.Filters.From))' />
         <partial name="_DatePicker" model='@(new DatePickerModel("to", "Registro del costo hasta", Model.Filters.To))' />
-        @if (!Model.PendingQueue)
-        {
         <div class="hyt-field">
             <label for="supplier-payments-status">Estado</label>
             <select id="supplier-payments-status" name="status">
@@ -43,7 +51,6 @@
                 <option value="TODOS" selected='@(Model.Filters.Status == "TODOS")'>Todos</option>
             </select>
         </div>
-        }
     </div>
     <div class="hyt-supplier-payment-filter-row">
         <div class="hyt-field">
@@ -58,7 +65,7 @@
     var query = new Dictionary<string, string>();
     if (Model.BudgetId?.ToString() is { Length: > 0 } budgetIdValue) query["budgetId"] = budgetIdValue;
     if (Model.SupplierId?.ToString() is { Length: > 0 } supplierIdValue) query["supplierId"] = supplierIdValue;
-    if (!Model.PendingQueue) query["status"] = Model.Filters.Status;
+    query["status"] = Model.Filters.Status;
     if (Model.Filters.From is DateOnly from) query["from"] = from.ToString("yyyy-MM-dd");
     if (Model.Filters.To is DateOnly to) query["to"] = to.ToString("yyyy-MM-dd");
     if (!string.IsNullOrWhiteSpace(Model.Filters.Search)) query["search"] = Model.Filters.Search;
@@ -66,11 +73,14 @@
     {
         Label = (string)ViewData["Title"]!,
         Controller = "SupplierPayments",
+        ConsultEditAction = "Details",
         Action = action,
-        Headers = ["Fecha de registro", "Presupuesto", "Proveedor", "Concepto", "Costo", "Pagado", "Saldo", "Estado"],
+        Headers = ["Fecha de registro", "Presupuesto", "Proveedor", "Concepto", "Costo", "Pagado", "Saldo", "Estado",
+            .. (Model.CanSeeBankDetails ? new[] { "Banco", "Número de cuenta" } : [])],
         Rows = Model.Costs.Select(row => new GridRow(row.Id.ToString(),
-            [row.CostDate?.ToString("dd/MM/yyyy") ?? "—", row.BudgetNumber, row.SupplierName, row.Description, $"{row.Currency} {row.Amount:N2}", row.Paid.ToString("N2"), row.Balance.ToString("N2"), row.Status],
-            CanView: !Model.PendingQueue, Actions: Model.PendingQueue && Model.CanPay
+            [row.CostDate?.ToString("dd/MM/yyyy") ?? "—", row.BudgetNumber, row.SupplierName, row.Description, $"{row.Currency} {row.Amount:N2}", row.Paid.ToString("N2"), row.Balance.ToString("N2"), row.Status,
+                .. (Model.CanSeeBankDetails ? new[] { row.Bank ?? "—", row.Account ?? "—" } : [])],
+            Actions: Model.PendingQueue && Model.CanPay && row.Balance > 0
                 ? [new GridAction("Registrar pago", Url.Action("PayPending", new { id = row.Id, returnUrl = Context.Request.Path + Context.Request.QueryString })!, Popup: true)]
                 : null)).ToArray(),
         TotalRecords = Model.Costs.FirstOrDefault()?.Total ?? 0,

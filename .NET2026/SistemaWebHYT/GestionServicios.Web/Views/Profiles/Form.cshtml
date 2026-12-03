@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Ordena la ficha por el menú e incorpora pestañas, búsqueda y matriz de permisos. Incorpora selección global, casillas de estado y encabezados de sección. Identifica acciones combinadas y muestra las opciones compartidas en el orden del menú. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Perfiles y consulta de auditoría HYT. *@
 @using GestionServicios.Web.Security
@@ -13,7 +14,7 @@
     ViewData["Title"] = Model.ReadOnly ? "Perfil de acceso" : id is null ? "Nuevo perfil de acceso" : "Editar perfil de acceso";
 }
 <header class="hyt-page-header"><div><h1>@ViewData["Title"]</h1><p>Permisos por opción del menú</p></div><a class="hyt-button-secondary" asp-action="Index">Volver al listado</a></header>
-@if (TempData["SecurityNotice"] is string notice) { <p class="hyt-panel hyt-master-trace" role="status">@notice</p> }
+@if (TempData["SecurityNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 <form method="post" asp-action="@(id is null ? "Create" : "Update")" asp-route-id="@id" class="hyt-panel hyt-master-form" data-security-profile>
     <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
     <input type="hidden" name="Version" value="@Model.Input.Version" />

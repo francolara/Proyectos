@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Usa Consultar para abrir la ficha del trabajador según sus permisos. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Agrega la impresión del listado filtrado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.WorkersList
@@ -54,12 +55,13 @@
     {
         Label = (string)ViewData["Title"]!,
         Controller = "Workers",
+        ConsultEditAction = "Details",
         Headers = ["Documento", "Nombre completo", "Cargo", "Tipo", "Ingreso", "Banco", "Cuenta", "Estado",
             .. (showVacationBalance ? new[] { "Vacaciones pendientes (días)" } : Array.Empty<string>())],
         Rows = Model.Workers.Select(row => new GridRow(row.Id.ToString(),
             [row.Document, row.Name, row.CargoName ?? "—", row.Kind == "PLANILLA" ? "En planilla" : "Externo", row.StartDate.ToString("dd/MM/yyyy"), row.Bank ?? "—", row.MaskedAccount ?? "—", row.Active ? "Activo" : "Inactivo",
                 .. (showVacationBalance ? new[] { row.PendingVacationDays?.ToString("N0") ?? "—" } : Array.Empty<string>())],
-            Actions: showAccount ? [new GridAction("Estado de cuenta", Url.Action("Index", "PersonalPayments", new { id = row.Id })!)] : null)).ToArray(),
+            CanEdit: Model.CanEdit, Actions: showAccount ? [new GridAction("Estado de cuenta", Url.Action("Index", "PersonalPayments", new { id = row.Id })!)] : null)).ToArray(),
         TotalRecords = Model.Workers.FirstOrDefault()?.Total ?? 0,
         Page = Model.Page,
         Query = query

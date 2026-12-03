@@ -1,4 +1,4 @@
--- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la posicion del maestro de materiales. Exige posiciones enteras. Valida el RUC sin separadores. Expone la posicion y unidad de medida en el listado de materiales.
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la posicion del maestro de materiales. Exige posiciones enteras. Valida el RUC sin separadores. Expone la posicion y unidad de medida en el listado de materiales. Instala los correlativos independientes de maestros.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Correlativo de materiales independiente y consulta de SAP y tarifas.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Filtros de materiales y ayuda de detracciones compartida.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Homologa unidades con el catálogo SUNAT y actualiza el mantenimiento. Exige tienda y la muestra en el maestro de contactos.
@@ -2520,6 +2520,26 @@ END;
 GO
 
 
+-- Fuente: Script/086_CorrelativosMaestrosHYT.sql
+USE [SistemaWebHYT];
+GO
+IF OBJECT_ID(N'dbo.SecuenciaCodigoCliente',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoCliente AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTienda',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTienda AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoZona',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoZona AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoEspecialidad',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoEspecialidad AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTipoServicio',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTipoServicio AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTarifario',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTarifario AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTarifaMaterial',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTarifaMaterial AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+GO
+
+
 -- Fuente: StoreProcedure/spu_MantCliente_Guardar.sql
 USE [SistemaWebHYT];
 GO
@@ -2619,7 +2639,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoCliente;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'CLI-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Cliente AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;
@@ -2833,7 +2853,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoTienda;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'TIE-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Tienda AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;
@@ -3625,7 +3645,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoZona;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'ZON-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Zona AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;
@@ -3807,7 +3827,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoEspecialidad;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'ESP-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Especialidad AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;
@@ -3989,7 +4009,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoTipoServicio;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'TS-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.TipoServicio AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;

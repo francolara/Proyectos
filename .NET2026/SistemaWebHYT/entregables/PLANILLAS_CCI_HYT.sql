@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la cuenta de detracciones de proveedores.
 -- Firma: FRANCO LARA | Create date: 09/11/2026 | CCI en trabajadores y proveedores.
 USE [SistemaWebHYT];
 GO
@@ -23,6 +24,17 @@ IF COL_LENGTH(N'dbo.TrabajadorHYT', N'CuentaInterbancaria') IS NULL
         CONSTRAINT CK_TrabajadorHYT_CCI CHECK (DATALENGTH(CuentaInterbancaria) = 20
             AND CuentaInterbancaria COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%');
 GO
+
+-- Fuente: Script/087_CuentaDetraccionesProveedorHYT.sql
+USE [SistemaWebHYT];
+GO
+IF COL_LENGTH(N'dbo.ProveedorHYT', N'CuentaDetracciones') IS NULL
+    ALTER TABLE dbo.ProveedorHYT ADD CuentaDetracciones VARCHAR(11) NULL
+        CONSTRAINT CK_ProveedorHYT_CuentaDetracciones CHECK (
+            DATALENGTH(CuentaDetracciones) = 11
+            AND CuentaDetracciones COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%');
+GO
+
 
 -- Fuente: StoreProcedure/spu_ProveedorHYT_Listar.sql
 -- =============================================
@@ -58,7 +70,9 @@ BEGIN
                     THEN proveedor.NumeroCuenta END AS NumeroCuenta,
                CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
                     THEN proveedor.CuentaInterbancaria END AS CuentaInterbancaria,
-               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total
+               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total,
+               CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
+                    THEN proveedor.CuentaDetracciones END AS CuentaDetracciones
         FROM dbo.ProveedorHYT AS proveedor
         WHERE (@ProveedorId IS NULL OR proveedor.ProveedorId = @ProveedorId)
           AND (@SoloActivos = 0 OR proveedor.Activo = 1)
@@ -74,6 +88,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_ProveedorHYT_Guardar.sql
 -- =============================================
@@ -94,7 +109,9 @@ CREATE OR ALTER PROCEDURE dbo.spu_ProveedorHYT_Guardar
     @Banco NVARCHAR(80) = NULL,
     @NumeroCuenta NVARCHAR(34) = NULL,
     @CuentaInterbancaria VARCHAR(100) = NULL,
-    @ActualizarCCI BIT = 0
+    @ActualizarCCI BIT = 0,
+    @CuentaDetracciones VARCHAR(100) = NULL,
+    @ActualizarCuentaDetracciones BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -114,11 +131,18 @@ BEGIN
         IF @ActualizarCCI = 1 AND @ActualizarCuenta <> 1
             THROW 51000, N'El CCI requiere autorizacion para actualizar la cuenta bancaria.', 1;
 
+        IF (@ActualizarCuenta = 1 OR @ActualizarCuentaDetracciones = 1)
+            AND dbo.fn_HYTPermiso(@UsuarioId, N'PROVEEDORES.CUENTA') = 0
+            THROW 51000, N'No tiene permiso para cambiar datos bancarios.', 1;
+
+        SET @CuentaDetracciones = NULLIF(TRIM(@CuentaDetracciones), '');
+        IF @ActualizarCuentaDetracciones = 1 AND @CuentaDetracciones IS NOT NULL
+            AND (DATALENGTH(@CuentaDetracciones) <> 11
+                OR @CuentaDetracciones COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9]%')
+            THROW 51000, N'Indique una cuenta de detracciones de once digitos.', 1;
+
         IF @ActualizarCuenta = 1
         BEGIN
-            IF dbo.fn_HYTPermiso(@UsuarioId, N'PROVEEDORES.CUENTA') = 0
-                THROW 51000, N'No tiene permiso para cambiar datos bancarios.', 1;
-
             IF (@Banco IS NULL AND @NumeroCuenta IS NOT NULL)
                OR (@Banco IS NOT NULL AND @NumeroCuenta IS NULL)
                 THROW 51000, N'Indique banco y numero de cuenta juntos.', 1;
@@ -133,10 +157,11 @@ BEGIN
         DECLARE @Accion NVARCHAR(60) = N'MODIFICAR';
         IF @ProveedorId IS NULL
         BEGIN
-            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, CuentaInterbancaria, Activo)
+            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CuentaDetracciones)
             VALUES (@Ruc, @RazonSocial, CASE WHEN @ActualizarCuenta = 1 THEN @Banco END,
                     CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END,
-                    CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo);
+                    CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo,
+                    CASE WHEN @ActualizarCuentaDetracciones = 1 THEN @CuentaDetracciones END);
             SET @ProveedorId = SCOPE_IDENTITY();
             SET @Accion = N'CREAR';
         END
@@ -147,7 +172,9 @@ BEGIN
                 Banco = CASE WHEN @ActualizarCuenta = 1 THEN @Banco ELSE Banco END,
                 CuentaInterbancaria = CASE WHEN @ActualizarCuenta = 1 AND @Banco IS NULL THEN NULL
                     WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria ELSE CuentaInterbancaria END,
-                NumeroCuenta = CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta ELSE NumeroCuenta END
+                NumeroCuenta = CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta ELSE NumeroCuenta END,
+                CuentaDetracciones = CASE WHEN @ActualizarCuentaDetracciones = 1
+                    THEN @CuentaDetracciones ELSE CuentaDetracciones END
             WHERE ProveedorId = @ProveedorId AND VersionFila = @VersionFila;
 
             IF @@ROWCOUNT = 0
@@ -158,7 +185,8 @@ BEGIN
         DECLARE @CorrelacionId UNIQUEIDENTIFIER = NEWID();
         DECLARE @Cambios NVARCHAR(MAX) = (
             SELECT @Ruc AS Ruc, @RazonSocial AS RazonSocial, @Activo AS Activo,
-                   @ActualizarCuenta AS ActualizoCuenta, @ActualizarCCI AS ActualizoCCI
+                   @ActualizarCuenta AS ActualizoCuenta, @ActualizarCCI AS ActualizoCCI,
+                   @ActualizarCuentaDetracciones AS ActualizoCuentaDetracciones
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
         );
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId, @CorrelacionId, N'ProveedorHYT',
@@ -175,6 +203,7 @@ BEGIN
     END CATCH
 END;
 GO
+
 
 -- Fuente: StoreProcedure/spu_TrabajadorHYT_Listar.sql
 -- =============================================

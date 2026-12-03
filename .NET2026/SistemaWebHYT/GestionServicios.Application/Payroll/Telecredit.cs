@@ -77,14 +77,14 @@ public static partial class Telecredit
             var name = NormalizeText(payment.Nombre);
             var document = payment.Documento.Trim().ToUpperInvariant();
             var bankIsBcp = IsBcp(payment.Banco);
-            var type = cts ? "A" : bankIsBcp ? payment.TipoCuenta : "B";
+            var type = cts ? "A" : bankIsBcp ? payment.TipoCuenta ?? "A" : "B";
             var account = NormalizeAccount(cts || bankIsBcp ? payment.Cuenta : payment.Cci);
             var issues = new List<string>();
             if (payment.TieneMovimientos) issues.Add("ya tiene movimientos de pago o planilla en el período");
             if (!ValidText(name, 75)) issues.Add("el nombre debe tener hasta 75 caracteres admitidos por BCP");
             if (!ValidIdentity(payment.TipoDocumento, document)) issues.Add("tipo o número de documento de identidad inválido");
             if (!cts && string.IsNullOrWhiteSpace(payment.Banco)) issues.Add("falta el banco de abono");
-            if (payment.Moneda != cargo.Moneda) issues.Add("la cuenta de abono debe estar configurada en soles");
+            if ((payment.Moneda ?? "PEN") != cargo.Moneda) issues.Add("la cuenta de abono debe estar configurada en soles");
             if (cts)
             {
                 if (!bankIsBcp) issues.Add("el formato CTS de Telecrédito requiere una cuenta de destino BCP");

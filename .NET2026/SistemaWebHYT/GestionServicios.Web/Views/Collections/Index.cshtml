@@ -1,0 +1,109 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Listado, filtros, impresión y selección para cobro masivo. Separa los parámetros de impresión y paginación. Aplica el aviso verde a las confirmaciones de guardado y renombra el acceso a la ficha como Consultar. *@
+@using GestionServicios.Web.ViewModels.Billing
+@using GestionServicios.Web.ViewModels.Reporting
+@model CollectionList
+@{
+    ViewData["Title"] = "Cobranza";
+    ViewData["Wide"] = true;
+    var rows = Model.Data.GetProperty("Facturas").EnumerateArray().ToArray();
+    var total = Model.Data.GetProperty("Total").GetInt64();
+    var canSelect = Model.CanEdit && rows.Any(row => row.GetProperty("PuedeCobrar").GetBoolean());
+    Dictionary<string, string> FilterRoute() => new()
+    {
+        ["desde"] = Model.Filter.From?.ToString("yyyy-MM-dd") ?? "", ["hasta"] = Model.Filter.To?.ToString("yyyy-MM-dd") ?? "",
+        ["buscar"] = Model.Filter.Search ?? "", ["estado"] = Model.Filter.Status ?? "", ["medio"] = Model.Filter.Method ?? ""
+    };
+}
+<header class="hyt-page-header">
+    <h1>Cobranza</h1>
+    @if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+    {
+        <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@FilterRoute()" asp-route-print="true" target="_blank" rel="noopener">Imprimir listado</a>
+    }
+</header>
+@if (TempData["CollectionNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
+@if (TempData["CollectionError"] is string error) { <p role="alert" class="hyt-validation">@error</p> }
+
+<form method="get" asp-action="Index" class="hyt-filters">
+    <partial name="_DatePicker" model='@(new DatePickerModel("desde", "Emisión desde", Model.Filter.From))' />
+    <partial name="_DatePicker" model='@(new DatePickerModel("hasta", "Emisión hasta", Model.Filter.To))' />
+    <div class="hyt-field"><label for="collection-search">Cliente, RUC o factura</label><input id="collection-search" name="buscar" type="search" maxlength="150" value="@Model.Filter.Search" /></div>
+    <div class="hyt-field">
+        <label for="collection-status">Estado</label>
+        <select id="collection-status" name="estado">
+            <option value="">Todos</option>
+            @foreach (var status in CollectionPage.Statuses) { <option value="@status" selected="@(status == Model.Filter.Status)">@CollectionPage.Status(status)</option> }
+        </select>
+    </div>
+    <div class="hyt-field">
+        <label for="collection-method">Medio de pago</label>
+        <select id="collection-method" name="medio">
+            <option value="">Todos</option>
+            @foreach (var method in CollectionPage.DirectMethods.Append("FACTORING")) { <option value="@method" selected="@(method == Model.Filter.Method)">@CollectionPage.Method(method)</option> }
+        </select>
+    </div>
+    <div class="hyt-filters-actions"><button class="hyt-button-primary" type="submit">Consultar</button><a class="hyt-button-secondary" asp-action="Index">Restablecer</a></div>
+</form>
+
+<section class="hyt-panel" aria-label="Facturas de venta">
+    <form method="get" asp-action="New">
+        @if (canSelect)
+        {
+            <div class="hyt-form-actions">
+                <button class="hyt-button-primary" type="submit">Cobrar seleccionadas</button>
+                <span>Selecciona facturas de esta página del mismo cliente y moneda.</span>
+            </div>
+        }
+        <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Facturas de venta">
+            <table class="hyt-table">
+                <thead><tr>
+                    @if (canSelect) { <th scope="col">Selección</th> }
+                    <th scope="col">Factura</th><th scope="col">Cliente</th><th scope="col">Emisión</th><th scope="col">Vencimiento</th>
+                    <th scope="col">Moneda</th><th scope="col" class="hyt-money">Importe</th><th scope="col" class="hyt-money">Cobrado</th>
+                    <th scope="col" class="hyt-money">Saldo</th><th scope="col">Estado</th><th scope="col">Medio de pago</th><th scope="col">Acciones</th>
+                </tr></thead>
+                <tbody>
+                @if (rows.Length == 0) { <tr><td colspan="11">No se encontraron facturas para los filtros seleccionados.</td></tr> }
+                @foreach (var row in rows)
+                {
+                    var id = row.GetProperty("ComprobanteId").GetInt64();
+                    var invoice = ListingReport.Text(row,"Factura");
+                    var eligible = Model.CanEdit && row.GetProperty("PuedeCobrar").GetBoolean();
+                    var factoring = ListingReport.Text(row,"EstadoFactoring");
+                    <tr>
+                        @if (canSelect)
+                        {
+                            <td>@if (eligible) { <input type="checkbox" name="facturas" value="@id" aria-label="Seleccionar factura @invoice" /> }</td>
+                        }
+                        <td>@invoice</td><td>@ListingReport.Text(row,"Cliente")</td>
+                        <td>@ListingReport.Date(row,"Fecha")</td><td>@ListingReport.Date(row,"FechaVencimiento")</td>
+                        <td>@ListingReport.Text(row,"Moneda")</td>
+                        <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(row,"Importe"))</td>
+                        <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(row,"Cobrado"))</td>
+                        <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(row,"Saldo"))</td>
+                        <td>@CollectionPage.Status(ListingReport.Text(row,"Estado"))
+                            @if (factoring is "REGISTRADO" or "ACEPTADO") { <small>· Factoring en proceso</small> }
+                        </td>
+                        <td>@CollectionPage.Method(ListingReport.Text(row,"Medio"))</td>
+                        <td><div class="hyt-grid-actions">
+                            <a class="hyt-button-secondary hyt-action-button" data-hyt-record-action="consult" asp-action="Details" asp-route-id="@id">Consultar</a>
+                            @if (eligible) { <a class="hyt-button-secondary hyt-action-button" asp-action="New" asp-route-facturas="@id">Registrar cobro</a> }
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </form>
+    <nav class="hyt-pagination" aria-label="Paginación">
+        <span>Página @Model.Filter.Page · @total facturas</span>
+        @if (Model.Filter.Page > 1)
+        {
+            <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@FilterRoute()" asp-route-pagina="@(Model.Filter.Page - 1)">Anterior</a>
+        }
+        @if (Model.Filter.Page * 20L < total)
+        {
+            <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@FilterRoute()" asp-route-pagina="@(Model.Filter.Page + 1)">Siguiente</a>
+        }
+    </nav>
+</section>

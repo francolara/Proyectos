@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.PersonalPaymentsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Estado de cuenta, movimientos de personal y registro de cese. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y cantidades en la grilla. *@
@@ -27,7 +28,7 @@
     <button class="hyt-button-secondary" type="submit">Consultar</button>
     <span>@(account.Cerrado ? "Mes cerrado" : "Mes abierto")</span>
 </form>
-@if (TempData["PersonalPaymentMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["PersonalPaymentMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["PersonalPaymentError"] is string error) { <p role="alert">@error</p> }
 
 <h2>Saldos por moneda</h2>

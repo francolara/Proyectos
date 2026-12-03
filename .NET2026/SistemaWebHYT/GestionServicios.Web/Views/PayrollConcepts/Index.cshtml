@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Presenta la acción Consultar para cada concepto de planilla. *@
 @model GestionServicios.Web.Controllers.PayrollConceptsPage
 @* Firma: FRANCO LARA - 10/11/2026 | Listado de conceptos de planilla con búsqueda, filtros y paginación. *@
 @{ ViewData["Title"] = "Conceptos de planilla"; }
@@ -30,7 +31,7 @@
                 <td>@(concept.Calculo == "IMPORTE" ? "Importe" : "Porcentaje")</td>
                 <td>@(concept.Valor is not decimal value ? "—" : concept.Calculo == "IMPORTE" ? $"S/ {value:N2}" : $"{value:0.####}%")</td>
                 <td>@(concept.Activo ? "Activo" : "Inactivo")</td>
-                <td><a asp-action="Details" asp-route-id="@concept.ConceptoId" class="hyt-button-secondary">@(Model.CanEdit ? "Editar" : "Ver")</a></td>
+                <td><a asp-action="Details" asp-route-id="@concept.ConceptoId" class="hyt-button-secondary" data-hyt-record-action="consult">Consultar</a></td>
             </tr>
         }
         @if (Model.Concepts.Count == 0) { <tr><td colspan="6" class="hyt-grid-message">No se encontraron conceptos.</td></tr> }

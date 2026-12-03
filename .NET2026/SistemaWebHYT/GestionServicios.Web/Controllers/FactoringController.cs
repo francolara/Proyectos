@@ -68,6 +68,7 @@ public sealed class FactoringController(IFactoringRepository repository, TimePro
             try
             {
                 var id = await repository.SaveFactoringAsync(Actor, input.ToLot(), ct);
+                TempData["FactoringNotice"] = "Lote de factoring guardado.";
                 return RedirectToAction(nameof(Details), new { id });
             }
             catch (MaintenanceException error) { ModelState.AddModelError("", error.Message); }
@@ -88,12 +89,15 @@ public sealed class FactoringController(IFactoringRepository repository, TimePro
 
     [HttpPost("{id:long}/Estado")]
     [Authorize(Policy = "perm:FACTORING.EDITAR")]
-    public async Task<IActionResult> ChangeStatus(long id, string estado, CancellationToken ct)
+    public async Task<IActionResult> ChangeStatus(long id, string estado, decimal? importeDesembolsado, DateOnly? fechaDesembolso, CancellationToken ct)
     {
         if (!ModelState.IsValid || id <= 0 || estado is not ("ACEPTADO" or "CERRADO")) return BadRequest();
         try
         {
-            await repository.ChangeFactoringStatusAsync(Actor, id, estado, ct);
+            if (fechaDesembolso > Today || importeDesembolsado is decimal amount &&
+                (amount <= 0 || amount != decimal.Round(amount, 2)))
+                throw new MaintenanceException("Revisa la fecha y el importe del desembolso. Usa hasta dos decimales.");
+            await repository.ChangeFactoringStatusAsync(Actor, id, estado, ct, importeDesembolsado, fechaDesembolso);
             TempData["FactoringNotice"] = "Estado del lote actualizado.";
         }
         catch (MaintenanceException error)

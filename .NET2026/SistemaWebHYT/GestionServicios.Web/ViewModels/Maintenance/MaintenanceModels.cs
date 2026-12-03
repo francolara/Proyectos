@@ -13,6 +13,7 @@ public sealed class MaintenanceListModel
     public string Search { get; init; } = "";
     public long? ParentId { get; init; }
     public bool CanEdit { get; init; }
+    public bool CanPrint { get; init; }
 }
 public sealed class MaintenanceEditInput
 {

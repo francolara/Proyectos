@@ -1,0 +1,72 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Muestra abonos y cancelacion por factoring en el historial de la factura. Aplica el aviso verde a las confirmaciones de guardado y etiqueta el acceso al lote como Consultar lote. *@
+@using System.Text.Json
+@using GestionServicios.Web.ViewModels.Billing
+@using GestionServicios.Web.ViewModels.Reporting
+@model JsonElement
+@{
+    var invoice = Model.GetProperty("Facturas")[0];
+    var id = invoice.GetProperty("ComprobanteId").GetInt64();
+    var currency = ListingReport.Text(invoice,"Moneda");
+    var movements = Model.GetProperty("Movimientos").EnumerateArray().ToArray();
+    var hasFactoring = Model.TryGetProperty("Factoring", out var factoring) && factoring.ValueKind == JsonValueKind.Object;
+    ViewData["Title"] = "Cobranza " + ListingReport.Text(invoice,"Factura");
+}
+<header class="hyt-page-header">
+    <div><h1>@ViewData["Title"]</h1><p>@ListingReport.Text(invoice,"Cliente")</p></div>
+    <div class="hyt-grid-actions">
+        @if (ViewData["CanEdit"] is true && invoice.GetProperty("PuedeCobrar").GetBoolean())
+        { <a class="hyt-button-primary" asp-action="New" asp-route-facturas="@id">Registrar cobro</a> }
+        <a class="hyt-button-secondary" asp-action="Index">Volver a Cobranza</a>
+    </div>
+</header>
+@if (TempData["CollectionNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
+<section class="hyt-panel" aria-label="Saldo de la factura">
+    <dl class="hyt-master-fields">
+        <div><dt>Estado</dt><dd>@CollectionPage.Status(ListingReport.Text(invoice,"Estado"))</dd></div>
+        <div><dt>Importe de factura</dt><dd>@currency @ListingReport.Money(ListingReport.Amount(invoice,"Importe"))</dd></div>
+        <div><dt>Detracción</dt><dd>@currency @ListingReport.Money(ListingReport.Amount(invoice,"DetraccionDocumento"))</dd></div>
+        <div><dt>Notas de crédito</dt><dd>@currency @ListingReport.Money(ListingReport.Amount(invoice,"NotaCreditoAplicada"))</dd></div>
+        <div><dt>Importe cobrado</dt><dd>@currency @ListingReport.Money(ListingReport.Amount(invoice,"Cobrado"))</dd></div>
+        <div><dt>Saldo pendiente</dt><dd>@currency @ListingReport.Money(ListingReport.Amount(invoice,"Saldo"))</dd></div>
+    </dl>
+</section>
+<section class="hyt-panel" aria-labelledby="collection-movements">
+    <h2 id="collection-movements">Historial de cobros</h2>
+    <div class="hyt-table-wrap">
+        <table class="hyt-table">
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Medio de pago</th><th scope="col">Operación</th><th scope="col" class="hyt-money">Aplicado (@currency)</th><th scope="col">Registrado por</th></tr></thead>
+            <tbody>
+            @foreach (var movement in movements)
+            {
+                <tr><td>@ListingReport.Date(movement,"Fecha")</td><td>@CollectionPage.Method(ListingReport.Text(movement,"Medio"))</td>
+                    <td>@ListingReport.Text(movement,"Referencia") · <a asp-action="Operation" asp-route-id="@ListingReport.Text(movement,"CobranzaId")">Cobro @ListingReport.Text(movement,"CobranzaId")</a></td>
+                    <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(movement,"Importe"))</td><td>@ListingReport.Text(movement,"Usuario")</td></tr>
+            }
+            @if (hasFactoring && ListingReport.Text(factoring,"Estado") == "CERRADO")
+            {
+                <tr><td>@(ListingReport.Text(factoring,"FechaDesembolso").Length > 0 ? ListingReport.Date(factoring,"FechaDesembolso") : "—")</td>
+                    <td>Factoring</td><td>Lote @ListingReport.Text(factoring,"LoteId") · @ListingReport.Text(factoring,"Referencia")</td>
+                    <td class="hyt-money">@ListingReport.Money(ListingReport.Amount(invoice,"AplicadoFactoring"))</td><td>—</td></tr>
+            }
+            @if (movements.Length == 0 && (!hasFactoring || ListingReport.Text(factoring,"Estado") != "CERRADO"))
+            { <tr><td colspan="5">Todavía no hay cobros aplicados.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+@if (hasFactoring)
+{
+    <section class="hyt-panel" aria-labelledby="collection-factoring">
+        <h2 id="collection-factoring">Factoring</h2>
+        <dl class="hyt-master-fields">
+            <div><dt>Lote</dt><dd>@ListingReport.Text(factoring,"LoteId")</dd></div>
+            <div><dt>Financiera</dt><dd>@ListingReport.Text(factoring,"Financiera")</dd></div>
+            <div><dt>Estado</dt><dd>@CommercialPage.FactoringStatus(ListingReport.Text(factoring,"Estado"))</dd></div>
+            <div><dt>Desembolso neto del lote</dt><dd>@(ListingReport.Amount(factoring,"ImporteDesembolsado") is decimal deposit ? $"{currency} {ListingReport.Money(deposit)}" : "Sin registrar")</dd></div>
+        </dl>
+        @if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "FACTORING.CONSULTAR"))
+        {
+            <a asp-controller="Factoring" asp-action="Details" asp-route-id="@ListingReport.Text(factoring,"LoteId")" class="hyt-button-secondary" data-hyt-record-action="consult">Consultar lote</a>
+        }
+    </section>
+}

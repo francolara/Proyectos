@@ -14,6 +14,17 @@ static class MaintenanceRevisionChecks
         await client.PostAsync("/Acceso",new FormUrlEncodedContent(new Dictionary<string,string>{["UserName"]="operador",["Password"]=repository.Password,["__RequestVerificationToken"]=await Token("/Acceso")}));
         var globalList=await client.GetStringAsync("/Tarifarios?search=MAT");
         check(globalList.Contains("MAT-000001")&&globalList.Contains("Material de prueba")&&globalList.Contains("100.00"),"Tarifarios muestra los mismos precios y material que la ficha");
+        var tariffConsultLink = Regex.Match(globalList, """<a(?=[^>]*data-hyt-record-action="consult")[^>]*href="([^"]+)"[^>]*>Consultar</a>""").Groups[1].Value;
+        check(tariffConsultLink == "/Tarifarios/1/1/Editar" && !Regex.IsMatch(globalList, ">(Ver|Editar)</a>") &&
+            (await client.GetStringAsync(tariffConsultLink)).Contains("Guardar tarifario"),
+            "Consultar tarifario usa una sola acción y abre la ficha lista para guardar");
+        var tariffEditor = repository.Account;
+        repository.Account = tariffEditor with { Permissions = ["MATERIALES.CONSULTAR", "TARIFARIOS.CONSULTAR"] };
+        var readOnlyTariffList = await client.GetStringAsync("/Tarifarios");
+        check(Regex.IsMatch(readOnlyTariffList, """<a(?=[^>]*href="/Tarifarios/1/1")[^>]*>Consultar</a>""") &&
+            !(await client.GetStringAsync("/Tarifarios/1/1")).Contains("Guardar tarifario"),
+            "Consultar tarifario sin permiso de edición abre en solo lectura");
+        repository.Account = tariffEditor;
         check((await client.GetAsync("/Maestros/tarifarios")).StatusCode==HttpStatusCode.Redirect,"Menú anterior redirige al listado unificado");
         var globalForm=await client.GetStringAsync("/Tarifarios/Nuevo");
         check(globalForm.Contains("data-open-lookup")&&globalForm.Contains("selectedMaterialId")&&!globalForm.Contains("VersionId"),"Nuevo tarifario permite elegir material mediante ayuda sin versiones");

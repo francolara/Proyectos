@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y permite consultar el comprobante de la detracción. Muestra la cuenta de Banco de la Nación con permiso bancario. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Muestra el nombre y porcentaje después del importe de detracción y retira la fecha del último pago del listado. *@
 @* Firma: FRANCO LARA - 12/11/2026 | Agrega la impresión del listado con los filtros de la consulta. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Detracciones pendientes y pagadas con filtros y pago en diálogo y datos de la última operación. *@
@@ -18,7 +19,7 @@
            asp-route-estado="@Model.State" asp-route-proveedor="@Model.Supplier" asp-route-buscar="@Model.Search" target="_blank" rel="noopener">Imprimir listado</a>
     }
 </header>
-@if (TempData["WithholdingNotice"] is string notice) { <p role="status">@notice</p> }
+@if (TempData["WithholdingNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 <form method="get" asp-action="Index" class="hyt-filters">
     <div class="hyt-field"><label for="withholding-state">Estado</label>
         <select id="withholding-state" name="estado">
@@ -33,9 +34,9 @@
 <section class="hyt-panel" aria-label="Detracciones">
     <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Listado de detracciones">
         <table class="hyt-table">
-            <thead><tr><th>Emisión</th><th>Comprobante</th><th>Proveedor</th><th>RUC</th><th>Moneda</th><th>Detracción</th><th>Nombre de la detracción</th><th>%</th><th>Pagado</th><th>Saldo</th><th>N.º de operación</th><th>Estado</th><th>Acción</th></tr></thead>
+            <thead><tr><th>Emisión</th><th>Comprobante</th><th>Proveedor</th><th>RUC</th><th>Moneda</th><th>Detracción</th><th>Nombre de la detracción</th><th>%</th><th>Pagado</th><th>Saldo</th><th>N.º de operación</th><th>Estado</th>@if (Model.CanSeeAccount) { <th>Cuenta de detracciones</th> }<th>Acción</th></tr></thead>
             <tbody>
-            @if (rows.Length == 0) { <tr><td colspan="13" class="hyt-grid-message">No hay detracciones para los filtros seleccionados.</td></tr> }
+            @if (rows.Length == 0) { <tr><td colspan="@(Model.CanSeeAccount ? 14 : 13)" class="hyt-grid-message">No hay detracciones para los filtros seleccionados.</td></tr> }
             @foreach (var row in rows)
             {
                 var balance = CommercialPage.Amount(row, "Saldo");
@@ -50,10 +51,20 @@
                     <td>@CommercialPage.Money(balance)</td>
                     <td>@(CommercialPage.Text(row,"UltimaOperacion") is { Length: > 0 } operation ? operation : "—")</td>
                     <td>@(balance <= 0 ? "Pagada" : CommercialPage.Amount(row,"Pagado") > 0 ? "Pago parcial" : "Pendiente")</td>
-                    <td>@if (Model.CanPay && balance > 0) {
-                        <a class="hyt-button-secondary hyt-action-button" asp-action="Payment" asp-route-id="@CommercialPage.Text(row,"ComprobanteId")"
-                           asp-route-retorno="@returnUrl" data-document-open>Registrar pago</a>
-                    }</td>
+                    @if (Model.CanSeeAccount)
+                    {
+                        <td>@(CommercialPage.Text(row, "CuentaDetracciones") is { Length: > 0 } account ? account : "—")</td>
+                    }
+                    <td><div class="hyt-grid-actions">
+                        <a class="hyt-button-secondary hyt-action-button hyt-record-action" data-hyt-record-action="consult"
+                           asp-controller="CommercialDocuments" asp-action="Details" asp-route-scope="compras"
+                           asp-route-id="@CommercialPage.Text(row,"ComprobanteId")">Consultar</a>
+                        @if (Model.CanPay && balance > 0)
+                        {
+                            <a class="hyt-button-secondary hyt-action-button" asp-action="Payment" asp-route-id="@CommercialPage.Text(row,"ComprobanteId")"
+                               asp-route-retorno="@returnUrl" data-document-open>Registrar pago</a>
+                        }
+                    </div></td>
                 </tr>
             }
             </tbody>

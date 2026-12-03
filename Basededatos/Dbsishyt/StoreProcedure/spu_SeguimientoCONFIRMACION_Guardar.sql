@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige una ejecución terminada antes de registrar la confirmación.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -78,6 +79,11 @@ BEGIN
                 OR @RepresentanteCliente IS DISTINCT FROM JSON_VALUE(@Anterior,N'$.RepresentanteCliente')
                 OR @Observacion IS DISTINCT FROM JSON_VALUE(@Anterior,N'$.Observacion'))
             THROW 51412,N'[HYT_VALIDACION] En un expediente facturado solo puedes agregar o retirar adjuntos. Retira el marcado facturado para cambiar otros datos.',1;
+        IF @Id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM dbo.Ejecucion AS ejecucion WITH (HOLDLOCK)
+            WHERE ejecucion.PresupuestoId=@PresupuestoId AND ejecucion.Estado<>N'CANCELADA'
+                AND (ejecucion.FechaTerminoReal IS NOT NULL OR ejecucion.Estado=N'TERMINADA'))
+            THROW 51416,N'[HYT_VALIDACION] Registra el término de la ejecución del presupuesto antes de confirmar la OC.',1;
         IF @Id IS NULL AND EXISTS (SELECT 1 FROM dbo.ConfirmacionFacturacion AS documento WITH (UPDLOCK,HOLDLOCK) WHERE documento.OrdenCompraId=@PadreId AND documento.Vigente=1) THROW 51413,N'[HYT_VALIDACION] Ya existe este registro. Ábrelo para consultar o modificar.',1;
         IF @Estado=N'RETIRADA' THROW 51415,N'[HYT_VALIDACION] La confirmación retirada se conserva como historial. Registra una nueva.',1;
         IF @Id IS NULL

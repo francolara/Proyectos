@@ -22,12 +22,15 @@ public sealed class AccessService(IAccessRepository repository, IPasswordHasher<
         }
         catch (FormatException) { /* Hash inválido: rechazar sin mostrar detalles. */ }
         if (account is null) return new(false, null);
-        var valid = result != PasswordVerificationResult.Failed && account.Active &&
-            !string.IsNullOrWhiteSpace(account.SecurityStamp) &&
-            (account.LockoutEnd is null || account.LockoutEnd <= clock.GetUtcNow());
+        var credentialsAreValid = result != PasswordVerificationResult.Failed && account.Active &&
+            !string.IsNullOrWhiteSpace(account.SecurityStamp);
+        DateTimeOffset? lockedUntil = credentialsAreValid && account.LockoutEnd is { } lockoutEnd && lockoutEnd > clock.GetUtcNow()
+            ? lockoutEnd
+            : null;
+        var valid = credentialsAreValid && lockedUntil is null;
         var upgrade = valid && result == PasswordVerificationResult.SuccessRehashNeeded ? hasher.HashPassword(account, password) : null;
         var completed = await repository.CompleteAttemptAsync(account.Id, account.SecurityStamp, valid, upgrade, Guid.NewGuid(), cancellationToken);
-        return new(completed && valid, completed && valid ? account : null);
+        return new(completed && valid, completed && valid ? account : null, lockedUntil);
     }
 
     public static ClaimsPrincipal Principal(AccessAccount account, long expiresUtcTicks)

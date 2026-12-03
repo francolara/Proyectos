@@ -127,7 +127,7 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
         try
         {
             await documents.DeleteAsync(Actor,scope=="ventas",id,version,ct);
-            TempData["CommercialNotice"]="Registro eliminado.";
+            TempData["SuccessMessage"]="Registro eliminado.";
             return RedirectToAction(nameof(Index),new{scope});
         }
         catch(MaintenanceException error)
@@ -286,7 +286,7 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
         try
         {
             await documents.LinkOrderAsync(Actor, id, ordenCompraId, ct);
-            return Notice(scope, id, "Orden de compra actualizada.");
+            return Notice(scope, id, "Orden de compra actualizada.", success: true);
         }
         catch (MaintenanceException error)
         {
@@ -340,10 +340,10 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
             if (files.Count == 1)
             {
                 var saved = await documents.SaveAsync(Actor, sales, files[0].Document, id, ct);
-                return RedirectToAction(nameof(Details), new { scope, id = saved });
+                return Notice(scope, saved, "Comprobante importado.", success: true);
             }
             await documents.ImportBatchAsync(Actor, sales, files, ct);
-            return Notice(scope, null, $"Se importaron {files.Count} comprobantes.");
+            return Notice(scope, null, $"Se importaron {files.Count} comprobantes.", success: true);
         }
         catch (MaintenanceException error)
         {
@@ -394,7 +394,7 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
             }
             Validate(document);
             var id = await documents.SaveAsync(Actor, sales, document, editingId, ct);
-            return RedirectToAction(nameof(Details), new { scope, id });
+            return Notice(scope, id, "Comprobante guardado.", success: true);
         }
         catch (Exception error) when (error is FormatException or MaintenanceException or OverflowException)
         {
@@ -416,10 +416,10 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
             await documents.LinkAsync(Actor, scope == "ventas", id, ids, presupuestoId, descripcion?.Trim(), importe, ct, operacionId);
             if (popup)
             {
-                TempData["CommercialNotice"] = "Vínculos registrados.";
+                TempData["SuccessMessage"] = "Vínculos registrados.";
                 return Json(new { redirect = LocalReturn(scope, retorno) });
             }
-            return Notice(scope, id, "Vínculo registrado.");
+            return Notice(scope, id, "Vínculo registrado.", success: true);
         }
         catch (MaintenanceException error)
         {
@@ -437,14 +437,14 @@ public sealed class CommercialDocumentsController(ICommercialDocumentRepository 
         try
         {
             await documents.PayAsync(Actor, id, detraccion, fecha, importe, referencia.Trim(), ct);
-            return Notice(scope, id, "Pago registrado.");
+            return Notice(scope, id, "Pago registrado.", success: true);
         }
         catch (MaintenanceException error) { return Notice(scope, id, error.Message); }
     }
 
-    private IActionResult Notice(string scope, long? id, string message)
+    private IActionResult Notice(string scope, long? id, string message, bool success = false)
     {
-        TempData["CommercialNotice"] = message;
+        TempData[success ? "SuccessMessage" : "CommercialNotice"] = message;
         return id.HasValue ? RedirectToAction(nameof(Details), new { scope, id }) : RedirectToAction(nameof(Index), new { scope });
     }
 

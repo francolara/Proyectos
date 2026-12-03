@@ -12,8 +12,12 @@
     "sha256": "d736ce295aea5ca288cc4506b935d318ef96cec4f0fc02b637572e2f93462d5f"
   },
   {
+    "path": "Script/086_CorrelativosMaestrosHYT.sql",
+    "sha256": "0480cde2aae934746196dc9d20d235db84d7a029fe6507c7f55e9b04904f642a"
+  },
+  {
     "path": "StoreProcedure/spu_MantTarifario_Guardar.sql",
-    "sha256": "94412628266c4d746fbdd0e1e2670ba1635d09e0edf4ccb3f011c027c56e1867"
+    "sha256": "646b06fe632d9f02be7171746de9b726bfa0e5def081f81b02330dc787a74251"
   },
   {
     "path": "StoreProcedure/spu_MantTarifarioVersion_Listar.sql",
@@ -45,7 +49,7 @@
   },
   {
     "path": "StoreProcedure/spu_MaterialTarifa_Guardar.sql",
-    "sha256": "1192bd2910c8609c4dae44a65ab7a4c42cb33a40079c546382391dc5d5390c2e"
+    "sha256": "fffff462b89315a6004038d47eef188d8b63caeb6880a7ce40eaaab5c57a7f60"
   },
   {
     "path": "StoreProcedure/spu_MantTarifarioVersion_Publicar.sql",
@@ -69,6 +73,6 @@
   },
   {
     "path": "ETAPA_4_HYT.sql",
-    "sha256": "814e2880cd1b6cb10dd56848a046644754886051c4dbd25ada064de3770d8a38"
+    "sha256": "91b2e595d20c67ae9e1426d224826388c6b1f3d39ed62b0f83a8c5d4fe8348ce"
   }
 ]

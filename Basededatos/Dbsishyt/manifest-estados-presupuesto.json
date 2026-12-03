@@ -1,0 +1,21 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Script/089_FechaEnvioPresupuesto.sql",
+    "Script/090_HoraEnvioPresupuesto.sql",
+    "Funciones/fn_OrdenCompraCliente_Estado.sql",
+    "Funciones/fn_Presupuesto_Estado.sql",
+    "StoreProcedure/spu_SeguimientoOC_Listar.sql",
+    "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
+    "StoreProcedure/spu_Presupuesto_Listar.sql",
+    "StoreProcedure/spu_Presupuesto_Obtener.sql",
+    "StoreProcedure/spu_SeguimientoGUIA_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoOC_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoGUIA_Obtener.sql",
+    "StoreProcedure/spu_SeguimientoOC_Obtener.sql",
+    "StoreProcedure/spu_SeguimientoEJECUCION_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoEJECUCION_Obtener.sql",
+    "StoreProcedure/spu_Reporte_Listar.sql",
+    "StoreProcedure/spu_Dashboard_Obtener.sql"
+  ]
+}

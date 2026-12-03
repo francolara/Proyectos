@@ -50,10 +50,13 @@ sealed class TestSecurityAdministration(TestAccessRepository access) : ISecurity
     public Task UserActionAsync(string actor, string id, string version, string action, string? hash, string reason, CancellationToken ct) => throw new NotSupportedException();
     public Task SaveRoleAsync(string actor, SecurityRoleCommand input, CancellationToken ct) => throw new NotSupportedException();
 
-    private static readonly JsonElement UserFixture = JsonSerializer.SerializeToElement(new
+    public DateTimeOffset? UserLockedUntil { get; set; }
+
+    private JsonElement UserFixture => JsonSerializer.SerializeToElement(new
     {
         Id = "test-account", Nombres = "Operador", Apellidos = "HYT", Email = "prueba@example.test",
-        Activo = true, Situacion = "DISPONIBLE", Perfil = "Consulta", PerfilId = "consulta", ConcurrencyStamp = "version"
+        Activo = true, Situacion = UserLockedUntil.HasValue ? "BLOQUEADO" : "DISPONIBLE", LockoutEnd = UserLockedUntil,
+        Perfil = "Consulta", PerfilId = "consulta", ConcurrencyStamp = "version"
     });
 
     private static readonly JsonElement RoleFixture = JsonSerializer.SerializeToElement(new

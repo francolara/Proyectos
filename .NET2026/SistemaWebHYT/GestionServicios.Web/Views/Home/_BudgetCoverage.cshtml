@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Incluye presupuestos listos y facturados en la cobertura de aceptados.
 @using System.Globalization
 @using System.Text.Json
 @model JsonElement
@@ -6,7 +7,7 @@
 @{
     var total = Model.GetProperty("Presupuestos").GetInt64();
     var accepted = Model.GetProperty("EstadosPresupuesto").EnumerateArray()
-        .Where(row => row.GetProperty("Estado").GetString() == "APROBADO")
+        .Where(row => row.GetProperty("Estado").GetString() is "APROBADO" or "LISTA_FACTURAR" or "FACTURADA")
         .Sum(row => row.GetProperty("Cantidad").GetInt64());
     var coverage = Model.TryGetProperty("CoberturaPresupuesto", out var value) ? value : default;
     long? Count(string name) => coverage.ValueKind == JsonValueKind.Object &&

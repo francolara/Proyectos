@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Unifica el acceso en Consultar para compras y emisión de comprobantes. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Ofrece edición de comprobantes de venta y compra y unifica el tamaño de las acciones y ofrece eliminar registros sin pagos ni factoring. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Muestra el estado del lote y el saldo de ventas después de aplicar factoring o notas de crédito. *@
 @* Firma: FRANCO LARA - 12/11/2026 | Agrega la impresión del listado con los filtros de la consulta. *@
@@ -92,10 +93,9 @@ else
 {
 <td>@currency @CommercialPage.Money(paid)</td><td>@(det>0?$"{dc} {CommercialPage.Money(dp)} / {CommercialPage.Money(det)}":"—")</td>
 <td>@(CommercialPage.Text(row,"Tipo")=="07"?"Nota de crédito":balance<=0&&dp>=det?"Pagado":paid>0||dp>0?"Pago parcial":"Pendiente")</td>}
-<td><div class="hyt-grid-actions hyt-commercial-actions"><a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-action="Details" asp-route-scope="@Model.Scope" asp-route-id="@id">Ver</a>
-@if(Model.CanEdit){
-<a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-action="Edit" asp-route-scope="@Model.Scope" asp-route-id="@id">Editar</a>
-}
+<td><div class="hyt-grid-actions hyt-commercial-actions">
+    <a class="hyt-button-secondary hyt-action-button hyt-record-action" data-hyt-record-action="consult"
+       asp-action="@(Model.CanEdit ? "Edit" : "Details")" asp-route-scope="@Model.Scope" asp-route-id="@id">Consultar</a>
 @if(canLink){
 <a class="hyt-button-secondary hyt-action-button" asp-action="LinkForm" asp-route-scope="@Model.Scope" asp-route-id="@id"
    asp-route-retorno="@returnUrl" data-document-open>@(Model.Sales ? "Vincular presupuestos" : "Vincular trabajos")</a>

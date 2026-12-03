@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Explica el requisito de envío al intentar registrar una OC o guía desde Seguimiento. Exige la aceptación al abrir un alta de Ejecución. Usa el avance documental para filtrar la OC del cliente y mostrar solo el siguiente paso disponible. Unifica el acceso a Guía y OC del cliente con Consultar según el permiso. Agrega la leyenda de estados de OC en el encabezado. Abre la guía desde la OC en el modo permitido por el perfil.
 // Firma: FRANCO LARA - 17/11/2026 | Abre en la OC el diálogo Facturado para referencias manuales y de Emisión.
 // Firma: FRANCO LARA - 10/11/2026 | Abre el comprobante emitido vinculado desde la acción Facturado de OC.
 // Firma: FRANCO LARA - 06/11/2026 | OC enlazada automáticamente a la revisión de presupuesto asociada, sin selector editable. Listado OC sin columnas de registro, actualización ni responsable/fecha del marcado facturado. Consulta de comprobante y adjuntos OC/confirmación/Guía desde celdas. Estado OC en pop-up con trazabilidad y tarjetas enlazadas a presupuesto/Guía. Confirmación compacta en una sola columna abre consulta con fecha, datos y adjuntos. Nuevas cargas en carpetas de tipo y número de documento. Columna Facturado retirada; borde de confirmación/facturado según registro vigente. Guía compacta Sí/- abre consulta de registro y adjuntos. Guía sin estados, misma ficha en consulta bloqueada y edición. KPI OC y filtros de pendientes; adjuntos de Guía consultables desde grilla. Retira botón duplicado Ver confirmación, conservando consulta en la celda del número. Guía/Ejecución reutilizan ficha de consulta y edición en popup; consulta permite abrir edición.
@@ -7,6 +8,7 @@ using GestionServicios.Application.Budgets;
 using GestionServicios.Application.Followup;
 using GestionServicios.Application.Maintenance;
 using GestionServicios.Web.Security;
+using GestionServicios.Web.ViewModels.Budgets;
 using GestionServicios.Web.ViewModels.Followup;
 using GestionServicios.Web.ViewModels.Shared;
 using GestionServicios.Web.ViewModels.Reporting;
@@ -23,19 +25,18 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
     private string Actor=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private DocumentKind? Allowed(string key)=>DocumentKind.All.FirstOrDefault(item=>item.Key==key&&User.HasClaim(AccessService.PermissionClaim,item.Permission+".CONSULTAR"));
     [HttpGet("")]
-    public async Task<IActionResult> Index(string kind,string? search,DateOnly? from,DateOnly? to,int page=1,bool? confirmed=null,string? client=null,string? store=null,string? state=null,bool pendingConfirmation=false,bool pendingInvoice=false,CancellationToken ct=default,bool print=false)
+    public async Task<IActionResult> Index(string kind,string? search,DateOnly? from,DateOnly? to,int page=1,string? client=null,string? store=null,string? state=null,CancellationToken ct=default,bool print=false)
     {
         var definition=Allowed(kind);if(definition is null)return Forbid();
-        if(pendingInvoice&&!User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR"))return Forbid();
-        if(definition.Code!="OC"&&(pendingInvoice||pendingConfirmation))return BadRequest("Revisa los filtros del listado.");
         var lima=TimeZoneInfo.FindSystemTimeZoneById("America/Lima");var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),lima).DateTime);
         var first=from??today.AddMonths(-1);var last=to??today;
         if(definition.Code=="GUIA"&&!string.IsNullOrEmpty(state))return BadRequest("La guía no utiliza estados.");
         if(!ModelState.IsValid||client?.Length>200||store?.Length>200||state?.Length>40||page is <1 or >100000000||search?.Length>200||first>last||last==DateOnly.MaxValue)return BadRequest("Revisa los filtros.");
+        if(definition.Code=="OC" && state is not (null or "CANCELADA") && !ReportDisplay.States("OC_CLIENTE").ContainsKey(state)) return BadRequest("Estado de OC no válido.");
         var start=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(first.ToDateTime(TimeOnly.MinValue),lima));
         var end=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(last.AddDays(1).ToDateTime(TimeOnly.MinValue),lima));
         Task<DocumentPage> Load(int number) => repository.ListAsync(definition,Actor,start,end,search,number,state,
-            definition.Code=="OC"?confirmed:null,ct,client,store,pendingConfirmation,pendingInvoice);
+            null,ct,client,store);
         DocumentPage data;
         try
         {
@@ -52,9 +53,6 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
                 if (state is not null) summary.Add(ListingReport.Filter("Estado", ReportDisplay.State(state)));
                 if (client is not null) summary.Add(ListingReport.Filter("Cliente", client));
                 if (store is not null) summary.Add(ListingReport.Filter("Tienda", store));
-                if (definition.Code == "OC" && confirmed is bool confirmation) summary.Add(confirmation ? "Confirmadas" : "Sin confirmar");
-                if (pendingConfirmation) summary.Add("Pendiente de confirmación");
-                if (pendingInvoice) summary.Add("Pendiente de facturar");
                 var table = DocumentReport(definition, rows);
                 if (definition.Code == "GUIA")
                     return View("ListingReport", new ListingReport(definition.Title, summary, rows.Count, table));
@@ -68,14 +66,20 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
             data = await Load(page);
         }
         catch (MaintenanceException error) { return Conflict(error.Message); }
-        var states=definition.Code switch{"OC"=>new[]{"REGISTRADA","TRABAJO_COMPLETADO","CERRADA_OPERATIVAMENTE","CANCELADA"},"GUIA"=>["REGISTRADA","ENVIADA","OBSERVADA","ACEPTADA","ANULADA"],"EJECUCION"=>["PENDIENTE","PROGRAMADA","EN_EJECUCION","TERMINADA","CANCELADA"],_=>["VIGENTE","RETIRADA"]};
-        var stateFilter=new FilterSelect("state","Estado",state??"",new[]{new FilterChoice("","Todos")}.Concat(states.Select(value=>new FilterChoice(value,value.Replace('_',' ').ToLowerInvariant()))).ToArray());
-        var query=new Dictionary<string,string>{["pendingConfirmation"]=pendingConfirmation.ToString().ToLowerInvariant(),["pendingInvoice"]=pendingInvoice.ToString().ToLowerInvariant(),["client"]=client??"",["store"]=store??"",["state"]=state??"",["kind"]=kind,["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd"),["confirmed"]=confirmed?.ToString().ToLowerInvariant()??""};
+        var orderStates=ReportDisplay.States("OC_CLIENTE");
+        var states=definition.Code switch{"OC"=>orderStates.Keys.ToArray(),"GUIA"=>[],"EJECUCION"=>["PENDIENTE","PROGRAMADA","EN_EJECUCION","TERMINADA","CANCELADA"],_=>["VIGENTE","RETIRADA"]};
+        var stateFilter=new FilterSelect("state","Estado",state??"",new[]{new FilterChoice("","Todos")}
+            .Concat(states.Select(value=>new FilterChoice(value,definition.Code=="OC"?orderStates[value]:value.Replace('_',' ').ToLowerInvariant()))).ToArray());
+        var query=new Dictionary<string,string>{["client"]=client??"",["store"]=store??"",["state"]=state??"",["kind"]=kind,["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd")};
         return View(new DocumentListModel(definition,new GridModel{
             Label=definition.Title,Controller="Followup",Page=page,TotalRecords=data.Total,Query=query,RowQuery=new(){["kind"]=kind},
             Headers=GridHeaders(definition),
+            HeaderPartials=definition.Code=="OC"?new Dictionary<int,string>{[4]="_OrderStatusLegend"}:null,
             Rows=data.Rows.Select(row=>BuildRow(definition,row)).ToArray()
-        },new FilterModel{Texts=definition.Code is "OC" or "GUIA"?[]:[new("client","Cliente (nombre)",client??""),new("store","Tienda (nombre)",store??"")],Checks=definition.Code=="OC"?new[]{new FilterCheck("pendingConfirmation","Pendiente de confirmación del cliente",pendingConfirmation)}.Concat(User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR")?[new FilterCheck("pendingInvoice","Pendiente de facturar",pendingInvoice)]:[]).ToArray():[],Controller="Followup",WithDates=true,From=first,To=last,Search=search??"",Placeholder="Número, presupuesto, cliente o tienda",Selects=definition.Code=="OC"?[stateFilter,new("confirmed","Confirmación del cliente",confirmed?.ToString().ToLowerInvariant()??"",[new("","Todas"),new("true","Confirmadas"),new("false","Sin confirmar")])]:(definition.Code=="GUIA"?[]:[stateFilter])},definition.Code=="OC"?new[]{("REGISTRADA","Registrada"),("TRABAJO_COMPLETADO","Trabajo completado"),("CERRADA_OPERATIVAMENTE","Cerrada operativamente"),("CANCELADA","Cancelada")}.Select(item=>new StateKpi(item.Item1,item.Item2,data.StateCounts?.GetValueOrDefault(item.Item1)??0)).ToArray():[]));
+        },new FilterModel{Texts=definition.Code is "OC" or "GUIA"?[]:[new("client","Cliente (nombre)",client??""),new("store","Tienda (nombre)",store??"")],
+            Controller="Followup",WithDates=true,From=first,To=last,Search=search??"",Placeholder="Número, presupuesto, cliente o tienda",
+            Selects=definition.Code=="GUIA"?[]:[stateFilter]},
+            definition.Code=="OC"?orderStates.Select(item=>new StateKpi(item.Key,item.Value,data.StateCounts?.GetValueOrDefault(item.Key)??0)).ToArray():[]));
     }
     private ListingTable DocumentReport(DocumentKind kind, IReadOnlyList<System.Text.Json.JsonElement> rows)
     {
@@ -146,7 +150,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         {
             var record=await repository.GetAsync(definition,Actor,id,null,auditPage,ct);
             if(record is null)return NotFound();
-            if(definition.Code is "GUIA" or "EJECUCION")return Prepare(definition,record,record.Data.GetProperty("PadreId").GetInt64(),returnUrl,popup,true);
+            if(definition.Code is "GUIA" or "EJECUCION" || (definition.Code=="OC" && popup))return Prepare(definition,record,record.Data.GetProperty("PadreId").GetInt64(),returnUrl,popup,true);
             return View(new DocumentDetailsModel(definition,record,auditPage));
         }
         catch(MaintenanceException error){return Conflict(error.Message);}
@@ -169,6 +173,12 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
             var record=await repository.GetAsync(definition,Actor,null,parentId,1,ct);if(record is null)return NotFound();
             var exists = record.Data.TryGetProperty("Documento", out var document) && document.ValueKind == System.Text.Json.JsonValueKind.Object;
             if (!Has(definition, exists ? "MODIFICAR" : "CREAR")) return Forbid();
+            if (!exists && definition.Code is ("OC" or "GUIA") && BudgetRecord.Text(record.Data,"EstadoPresupuesto")=="BORRADOR")
+                return Conflict("Marca el presupuesto como Enviada e indica la fecha de envío antes de registrar este documento.");
+            if (!exists && definition.Code=="EJECUCION" && !BudgetStates.CanRegisterExecution(BudgetRecord.Text(record.Data,"EstadoPresupuesto")))
+                return Conflict("Registra la ejecución después de la aceptación y antes de facturar el presupuesto.");
+            if (!exists && definition.Code=="CONFIRMACION" && BudgetRecord.Text(record.Data,"AvanceEjecucion")!="EJECUTADO")
+                return Conflict("Registra el término de la ejecución del presupuesto antes de confirmar la OC.");
             return Prepare(definition,record,parentId,returnUrl,popup);
         }
         catch(MaintenanceException error){return Conflict(error.Message);}
@@ -235,6 +245,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
                 }
                 validated.Values["RetirarAdjuntos"]=input.RemovedFiles.Distinct().ToArray();
                 var saved=await repository.SaveAsync(definition,Actor,input.ParentId,parentVersion,System.Text.Json.JsonSerializer.Serialize(validated.Values),input.OperationId,input.Id,originalVersion,ct);
+                TempData["SuccessMessage"] = "Documento guardado.";
                 if(popup)return Json(new{redirect=input.ReturnUrl});
                 return RedirectToAction(nameof(Details),new{kind,id=saved.Id});
             }
@@ -248,16 +259,34 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
     }    private IReadOnlyList<GridAction> RowActions(DocumentKind kind,System.Text.Json.JsonElement row)
     {
         var id=BudgetRecord.Text(row,"Id");var actions=new List<GridAction>();
-        if(kind.Code is "GUIA" or "EJECUCION")actions.Add(new("Ver",Url.Action(nameof(Details),new{kind=kind.Key,id,returnUrl=Request.Path+Request.QueryString,popup=true})!,true));
-        if(kind.Code=="OC")actions.Add(new(Has(kind,"CAMBIAR_ESTADO")?"Cambiar estado":"Consultar estado",Url.Action(nameof(StatePopup),new{kind=kind.Key,id,returnUrl=Request.Path+Request.QueryString})!,true));
-        if(CanEdit(kind))actions.Add(new("Editar",Url.Action(nameof(Edit),new{kind=kind.Key,id,returnUrl=Request.Path+Request.QueryString,popup=true})!,true));
-        var hasConfirmation = long.TryParse(BudgetRecord.Text(row,"ConfirmacionId"),out _);
-        if(kind.Code=="OC"&&User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")&&User.HasClaim(AccessService.PermissionClaim,hasConfirmation?"CONFIRMACIONES.MODIFICAR":"CONFIRMACIONES.CREAR"))
-            actions.Add(new("Confirmación del cliente",Url.Action(nameof(Register),new{kind="confirmaciones",parentId=id,returnUrl=Request.Path+Request.QueryString,popup=true})!,true,HasRecord:long.TryParse(BudgetRecord.Text(row,"ConfirmacionId"),out _)));
-        if(kind.Code=="OC"&&User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR"))
+        var returnUrl=Request.Path+Request.QueryString;
+        if(kind.Code is "GUIA" or "OC")
+            actions.Add(new("Consultar",Url.Action(CanEdit(kind)?nameof(Edit):nameof(Details),new{kind=kind.Key,id,returnUrl,popup=true})!,true));
+        else
         {
-            actions.Add(new("Facturado",Url.Action("Index","InvoiceMark",new{orderId=id,returnUrl=Request.Path+Request.QueryString,popup=true})!,true,
-                HasRecord:row.TryGetProperty("Facturado",out var marked)&&marked.ValueKind==System.Text.Json.JsonValueKind.Object));
+            if(kind.Code=="EJECUCION")actions.Add(new("Ver",Url.Action(nameof(Details),new{kind=kind.Key,id,returnUrl,popup=true})!,true));
+            if(CanEdit(kind))actions.Add(new("Editar",Url.Action(nameof(Edit),new{kind=kind.Key,id,returnUrl,popup=true})!,true));
+        }
+        if(kind.Code!="OC") return actions;
+
+        var state=BudgetRecord.Text(row,"Estado");
+        if(state=="REGISTRADA" && User.HasClaim(AccessService.PermissionClaim,"EJECUCION.CONSULTAR"))
+        {
+            var hasExecution=long.TryParse(BudgetRecord.Text(row,"EjecucionId"),out _);
+            if(User.HasClaim(AccessService.PermissionClaim,hasExecution?"EJECUCION.MODIFICAR":"EJECUCION.CREAR"))
+                actions.Add(new("Ejecutar",Url.Action(nameof(Register),new{kind="ejecucion",parentId=BudgetRecord.Text(row,"PresupuestoId"),returnUrl,popup=true})!,true,HasRecord:hasExecution));
+        }
+        if(state=="EJECUTADO" && User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")
+            && User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CREAR"))
+            actions.Add(new("Confirmación del cliente",Url.Action(nameof(Register),new{kind="confirmaciones",parentId=id,returnUrl,popup=true})!,true));
+
+        if(User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR"))
+        {
+            var billed=state=="FACTURADO";
+            var canBill=state=="CONFIRMADO" && row.TryGetProperty("GuiaVigente",out var guide)
+                && guide.ValueKind==System.Text.Json.JsonValueKind.True && User.HasClaim(AccessService.PermissionClaim,"FACTURADO.EDITAR");
+            if(billed || canBill)
+                actions.Add(new(billed?"Facturado":"Pendiente de facturar",Url.Action("Index","InvoiceMark",new{orderId=id,returnUrl,popup=true})!,true,HasRecord:billed));
         }
         return actions;
     }    [HttpGet("Archivos/{fileId:long}")]
@@ -280,7 +309,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         if(definition.Code=="GUIA")return BadRequest("La guía no utiliza estados.");
         var parent=Version(parentVersion);var original=Version(originalVersion);
         if(!ModelState.IsValid||id<=0||parentId<=0||parent is null||original is null||operationId==Guid.Empty||eventDate is null||string.IsNullOrWhiteSpace(state)||state.Length>40||string.IsNullOrWhiteSpace(responsible)||responsible.Length>150||reason?.Length>2000)return BadRequest("Revisa la fecha, responsable y estado seleccionado.");
-        try{await repository.ChangeStateAsync(definition,Actor,id,parentId,parent,original,operationId,state,eventDate.Value,responsible.Trim(),reason?.Trim(),ct);TempData["DocumentNotice"]="Cambio de estado registrado.";}
+        try{await repository.ChangeStateAsync(definition,Actor,id,parentId,parent,original,operationId,state,eventDate.Value,responsible.Trim(),reason?.Trim(),ct);TempData["SuccessMessage"]="Cambio de estado registrado.";}
         catch(MaintenanceException error){if(popup)return Conflict(error.Message);TempData["DocumentNotice"]=error.Message;}
         if(popup)return Json(new{redirect=Back(definition,returnUrl)});
         return RedirectToAction(nameof(Details),new{kind,id});
@@ -290,6 +319,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         var cells=new[]{"NumeroInterno","NumeroDocumento","PresupuestoNumero","ClienteNombre","Estado","FechaDocumento","FechaRegistro","UsuarioRegistro","FechaActualizacion","UsuarioActualizacion","Adjuntos"}.Where(name=>(kind.Code!="OC"||name is not ("FechaRegistro" or "UsuarioRegistro" or "FechaActualizacion" or "UsuarioActualizacion"))&&(kind.Code!="GUIA"||name!="Estado")).Select(name=>name=="ClienteNombre"?BudgetRecord.Text(row,name)+" / "+BudgetRecord.Text(row,"TiendaNombre"):DocumentDetailsModel.Display(row,name)).ToList();
         if(kind.Code=="OC")
         {
+            cells[4]=ReportDisplay.State(BudgetRecord.Text(row,"Estado"));
             if(User.HasClaim(AccessService.PermissionClaim,"PRESUPUESTOS.CONSULTAR")&&long.TryParse(BudgetRecord.Text(row,"PresupuestoId"),out var budgetId))
                 cellActions[2]=new(Url.Action("Details","Budget",new{id=budgetId})!,Label:"Abrir presupuesto",Navigate:true);
             cells.Add(DocumentDetailsModel.Display(row,"CodigoMoneda"));cells.Add(DocumentDetailsModel.Display(row,"Importe"));
@@ -297,11 +327,18 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
             if(long.TryParse(BudgetRecord.Text(row,"Adjuntos"),out var ocFiles)&&ocFiles>0)
                 cellActions[6]=new(Url.Action(nameof(Attachments),new{kind="oc-cliente",id=BudgetRecord.Text(row,"Id")})!,Label:"Ver adjuntos de la OC");
             if(User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")&&long.TryParse(BudgetRecord.Text(row,"ConfirmacionId"),out var confirmationId))
-                cellActions[cells.Count-1]=new(Url.Action(nameof(Attachments),new{kind="confirmaciones",id=confirmationId})!,Label:"Ver confirmación y adjuntos");
+            {
+                var canEditConfirmation=BudgetRecord.Text(row,"Estado")=="CONFIRMADO" && User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.MODIFICAR");
+                cellActions[cells.Count-1]=canEditConfirmation
+                    ? new(Url.Action(nameof(Edit),new{kind="confirmaciones",id=confirmationId,returnUrl=Request.Path+Request.QueryString,popup=true})!,Label:"Consultar confirmación")
+                    : new(Url.Action(nameof(Attachments),new{kind="confirmaciones",id=confirmationId})!,Label:"Ver confirmación y adjuntos");
+            }
             var hasGuide=long.TryParse(BudgetRecord.Text(row,"GuiaId"),out var guideId)&&guideId>0;
             cells.Add(hasGuide?"Sí":"-");
             if(hasGuide&&User.HasClaim(AccessService.PermissionClaim,"GUIAS.CONSULTAR"))
-                cellActions[cells.Count-1]=new(Url.Action(nameof(Attachments),new{kind="guias",id=guideId})!,Label:"Ver registro de guía y adjuntos");
+                cellActions[cells.Count-1]=User.HasClaim(AccessService.PermissionClaim,"GUIAS.MODIFICAR")
+                    ?new(Url.Action(nameof(Edit),new{kind="guias",id=guideId,returnUrl=Request.Path+Request.QueryString,popup=true})!,Label:"Consultar guía y adjuntos")
+                    :new(Url.Action(nameof(Attachments),new{kind="guias",id=guideId})!,Label:"Ver registro de guía y adjuntos");
         }
         if(kind.Code=="GUIA"&&long.TryParse(BudgetRecord.Text(row,"Adjuntos"),out var filesCount)&&filesCount>0)
             cellActions[cells.Count-1]=new(Url.Action(nameof(Attachments),new{kind="guias",id=BudgetRecord.Text(row,"Id")})!,Label:"Ver adjuntos de la guía");

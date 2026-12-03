@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el correlativo propio del maestro.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -55,7 +56,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoEspecialidad;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'ESP-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Especialidad AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;

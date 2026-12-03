@@ -23,6 +23,6 @@ public interface ICommercialDocumentRepository
     Task LinkAsync(string actor, bool sales, long id, IReadOnlyList<long> ids, long? budgetId,
         string? description, decimal? amount, CancellationToken ct, Guid? operationId = null);
     Task LinkOrderAsync(string actor, long id, long? orderId, CancellationToken ct);
-    Task<JsonElement> ReadWithholdingsAsync(string actor, string state, string? supplier, string? search, int page, CancellationToken ct);
+    Task<JsonElement> ReadWithholdingsAsync(string actor, string state, string? supplier, string? search, int page, CancellationToken ct, bool includeAccount = false);
     Task PayAsync(string actor, long id, bool withholding, DateOnly date, decimal amount, string reference, CancellationToken ct);
 }

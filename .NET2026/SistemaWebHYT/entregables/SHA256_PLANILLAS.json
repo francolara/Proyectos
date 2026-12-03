@@ -7,11 +7,15 @@
   "Tablas/VacacionesHYT.sql": "6bbf9b4be661fdc7ab7cb80dd963b9411233fd2e01136bcad976dc51f131b037",
   "Tablas/JornadaHYT.sql": "89ff4d1408475103c46ea95d9285a810dfac63fcd245c9caf58252dbc84ba02e",
   "StoreProcedure/spu_CostoProveedor_Registrar.sql": "e313e5a4cc8ddc56f1031d41227c0e55961f0a500e9e8b86e4704a7189d03af9",
-  "StoreProcedure/spu_PagoProveedor_Registrar.sql": "2a59587f1e7f8bc38e99e435688eb859e65ce60cfc52fc7714bc555087b2f1fc",
-  "StoreProcedure/spu_CostoProveedor_Listar.sql": "96e8ac9a23b86db3f8b149487039a3950057a05122768f2cbf8c313d267aac05",
-  "StoreProcedure/spu_ProveedorHYT_Listar.sql": "d64027d1ac72568380b924da4a69f0ce19ab6c07200778caecd66efbdcd70c56",
-  "StoreProcedure/spu_ProveedorHYT_Guardar.sql": "a430134bb20db9a63920a51c4a931022cb2eaf003d96018695d24bbbefe6a996",
-  "StoreProcedure/spu_PagoProveedor_Listar.sql": "ed3cf8c34fd2723bd266f42f0ca351c1f6695ae955d338537bdd11b22ab74e3e",
+  "Script/088_AnulacionPagoProveedorHYT.sql": "148f05df8bbdcd29ccbdba186585013d81be26ef3ba753d6898b87a92d094145",
+  "StoreProcedure/spu_PagoProveedor_Anular.sql": "cd7a4bf3e8f726017a3535bb851b40ee531efb8e7ce3a0cf9514622081cad4e8",
+  "StoreProcedure/spu_PagoProveedor_Registrar.sql": "823de51b2522067cee8f6fe04bf4120a3803638a207a6035f8463781d4b49984",
+  "StoreProcedure/spu_CostoProveedor_Listar.sql": "dc610397c6ae60ea00b78623820d6a32062c72362e6e09d085638a0a6c3cf8b5",
+  "Script/043_CuentaInterbancariaHYT.sql": "42ede13e936fc1e38803cb68c9b8f0d1105f717320d891abdf561c93b34a6b58",
+  "Script/087_CuentaDetraccionesProveedorHYT.sql": "183e63cbbbedc7decdfbc6088e4c9f621fab35bb79705488b08ab4d3be5080dc",
+  "StoreProcedure/spu_ProveedorHYT_Listar.sql": "8c96651ae27f111ceb3ad3cffed66e6502e2cb597f48db6a6ef4ff6d3f4bb3f7",
+  "StoreProcedure/spu_ProveedorHYT_Guardar.sql": "34348ea405ab2d23cdd266a69aa82420ad7f0976e7ee11c88dafb4db377c9abd",
+  "StoreProcedure/spu_PagoProveedor_Listar.sql": "da3278613d716d1f67f2611c9985c46c8c1e59f21dc1e653b6cdb73e8c4a7d1f",
   "StoreProcedure/spu_TrabajadorHYT_Listar.sql": "7ab5e63b677a86ec4f1dc50a192653760d7d6bb5231515c6e136f6465cbbc844",
   "StoreProcedure/spu_TrabajadorHYT_Guardar.sql": "da621f11454770f942dfddc961d7798b2d8a004c4db00dd4fb9ee813ca970713",
   "StoreProcedure/spu_VacacionesHYT_Consultar.sql": "3189fcc1ba7ece2fd51458381e94db3f6841de4afad6afe154f6ca79bd37b76e",
@@ -20,5 +24,5 @@
   "StoreProcedure/spu_JornadaHYT_Listar.sql": "5ce8b1a506ef9a17016797bd7da1e3e958f334304c04a278dc6fecc0ea3e865f",
   "StoreProcedure/spu_JornadaHYT_Guardar.sql": "fa6234ea55834fbb60e54f8de2350de4cacbcf1ba3cdb4bb4393f385cbeefc6f",
   "Script/033_PermisosPlanillas.sql": "227a8aed53c1946881c46d4461205be7016ee11f864848bd94d1d9083290c854",
-  "PLANILLAS_HYT.sql": "7d457b4959e0190698ebcdc67067255759faec1bb67dd389fb1129f87a5f064c"
+  "PLANILLAS_HYT.sql": "d19531677f3247aced0497d872b5df90b033e3954fabf4d30973dc6c22834d4b"
 }

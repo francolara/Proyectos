@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using GestionServicios.Application.Payroll;
+using GestionServicios.Application.Maintenance;
+using GestionServicios.Web.ViewModels.Reporting;
 using GestionServicios.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +10,7 @@ using Microsoft.Data.SqlClient;
 
 namespace GestionServicios.Web.Controllers;
 
+// Firma: FRANCO LARA - 02/12/2026 | Identifica la ruta POST de la ficha de proveedores y guarda la cuenta de detracciones con permiso bancario. Agrega el reporte de proveedores.
 // Firma: FRANCO LARA - 11/11/2026 | Separa consulta y edición del proveedor y conserva el retorno al listado.
 [Authorize(Policy = "perm:PROVEEDORES.CONSULTAR")]
 [Route("Proveedores")]
@@ -19,12 +22,50 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
     private bool CanSeeAccount => User.HasClaim(AccessService.PermissionClaim, "PROVEEDORES.CUENTA");
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(string? search, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search, int page = 1, CancellationToken ct = default, bool print = false)
     {
         if (!ModelState.IsValid || page < 1 || search?.Length > 180) return BadRequest();
 
+        if (print)
+        {
+            if (!User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR")) return Forbid();
+            try { return await SupplierListingReport(search, ct); }
+            catch (MaintenanceException error) { return Conflict(error.Message); }
+        }
+
         var suppliers = await repository.SuppliersAsync(Actor, null, search, false, page, ct);
         return View(new SuppliersList(suppliers, search, page, CanEdit));
+    }
+
+    private async Task<IActionResult> SupplierListingReport(string? search, CancellationToken ct)
+    {
+        var suppliers = await ListingReport.AllAsync(async page =>
+        {
+            var data = await repository.SuppliersAsync(Actor, null, search, false, page, ct);
+            return (data, data.FirstOrDefault()?.Total ?? 0);
+        }, supplier => supplier.Id);
+
+        string[] headers = CanSeeAccount
+            ? ["RUC", "Razón social", "Banco de abonos", "Número de cuenta", "CCI", "Cuenta de detracciones (Banco de la Nación)", "Estado"]
+            : ["RUC", "Razón social", "Banco de abonos", "Cuenta", "Estado"];
+        var rows = new List<string[]>(suppliers.Count);
+        foreach (var supplier in suppliers)
+        {
+            var status = supplier.Active ? "Activo" : "Inactivo";
+            if (!CanSeeAccount)
+            {
+                rows.Add([supplier.TaxId, supplier.Name, supplier.Bank ?? "", supplier.MaskedAccount ?? "", status]);
+                continue;
+            }
+
+            var details = (await repository.SuppliersAsync(Actor, supplier.Id, null, false, 1, ct)).SingleOrDefault()
+                ?? throw new MaintenanceException("Un proveedor cambió mientras se preparaba el reporte. Vuelve a generarlo.");
+            rows.Add([details.TaxId, details.Name, details.Bank ?? "", details.Account ?? "", details.Cci ?? "",
+                details.WithholdingAccount ?? "", details.Active ? "Activo" : "Inactivo"]);
+        }
+
+        return View("ListingReport", new ListingReport("Proveedores", [ListingReport.Filter("Buscar", search)], rows.Count,
+            new ListingTable(null, headers, rows)));
     }
 
     [HttpGet("Ficha/{id:long?}")]
@@ -51,11 +92,12 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
             Id = supplier.Id, TaxId = supplier.TaxId, Name = supplier.Name, Active = supplier.Active,
             Bank = supplier.Bank, Account = CanSeeAccount ? supplier.Account : supplier.MaskedAccount,
             Cci = CanSeeAccount ? supplier.Cci : null,
+            WithholdingAccount = CanSeeAccount ? supplier.WithholdingAccount : null,
             Version = Convert.ToBase64String(supplier.Version)
         }, editing, returnUrl);
     }
 
-    [HttpPost("Ficha/{id:long?}")]
+    [HttpPost("Ficha/{id:long?}", Name = "GuardarProveedor")]
     [Authorize(Policy = "perm:PROVEEDORES.EDITAR")]
     public async Task<IActionResult> Save(long? id, SupplierForm input, string? returnUrl, CancellationToken ct)
     {
@@ -82,7 +124,9 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
                 var savedId = await repository.SaveSupplierAsync(Actor,
                     new(id, input.TaxId, input.Name, input.Active, version, CanSeeAccount,
                         CanSeeAccount ? input.Bank : null, CanSeeAccount ? input.Account : null,
-                        CanSeeAccount ? input.Cci : null, CanSeeAccount), ct);
+                        CanSeeAccount ? input.Cci : null, CanSeeAccount,
+                        CanSeeAccount && input.EditWithholdingAccount ? input.WithholdingAccount : null,
+                        CanSeeAccount && input.EditWithholdingAccount), ct);
                 TempData["SupplierSaved"] = "Proveedor guardado.";
                 return RedirectToAction(nameof(Details), new { id = savedId, returnUrl = LocalReturn(returnUrl) });
             }
@@ -100,6 +144,7 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
         {
             input.Account = null;
             input.Cci = null;
+            input.WithholdingAccount = null;
             input.Bank = null;
         }
 
@@ -135,6 +180,11 @@ public sealed class SupplierForm
 
     [RegularExpression("[0-9]{20}", ErrorMessage = "El CCI debe tener 20 dígitos.")]
     public string? Cci { get; set; }
+
+    public bool EditWithholdingAccount { get; set; }
+
+    [RegularExpression("[0-9]{11}", ErrorMessage = "La cuenta de detracciones debe tener 11 dígitos.")]
+    public string? WithholdingAccount { get; set; }
 
     public bool Active { get; set; }
 }

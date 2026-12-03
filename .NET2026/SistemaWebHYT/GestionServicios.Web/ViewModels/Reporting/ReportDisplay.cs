@@ -6,8 +6,13 @@ using GestionServicios.Web.ViewModels.Budgets;
 namespace GestionServicios.Web.ViewModels.Reporting;
 public static class ReportDisplay
 {
-    public static IReadOnlyDictionary<string,string> States(string kind)=>kind=="PRESUPUESTO"?new Dictionary<string,string>{{"BORRADOR","Registrado"},{"ENVIADO","Enviado"},{"OBSERVADO","Observado"},{"APROBADO","Aceptada"},{"RECHAZADO","Rechazada"},{"CANCELADO","Cancelado"}}:new Dictionary<string,string>{{"REGISTRADA","Registrada"},{"TRABAJO_COMPLETADO","Completado"},{"CERRADA_OPERATIVAMENTE","Cerrada operativamente"},{"CANCELADA","Cancelada"}};
-    public static string State(string code,bool budget=false)=>budget?BudgetStates.Label(code):States("OC_CLIENTE").GetValueOrDefault(code,code);
+    private static readonly IReadOnlyDictionary<string,string> OrderStates = new Dictionary<string,string>
+    {
+        ["REGISTRADA"]="Registrado", ["EJECUTADO"]="Ejecutado", ["CONFIRMADO"]="Confirmado", ["FACTURADO"]="Facturado"
+    };
+
+    public static IReadOnlyDictionary<string,string> States(string kind)=>kind=="PRESUPUESTO"?BudgetStates.Labels:OrderStates;
+    public static string State(string code,bool budget=false)=>budget?BudgetStates.Label(code):OrderStates.GetValueOrDefault(code,code=="CANCELADA"?"Cancelada":code);
     public static string Date(JsonElement row,string key)=>DateTimeOffset.TryParse(BudgetRecord.Text(row,key),CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var date)?TimeZoneInfo.ConvertTime(date,ReportingDates.Lima).ToString("dd/MM/yyyy HH:mm"):"—";
     public static string BusinessDate(JsonElement row,string key)=>DateOnly.TryParse(BudgetRecord.Text(row,key).Split('T')[0],out var date)?date.ToString("dd/MM/yyyy"):"—";
     public static Dictionary<string,string> Query(ReportModel model,int? page=null)

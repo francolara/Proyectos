@@ -1,12 +1,52 @@
 using System.Text.Json;
 using GestionServicios.Application.Billing;
 
-public sealed class TestCommercialDocumentRepository : ICommercialDocumentRepository, IFactoringRepository
+public sealed class TestCommercialDocumentRepository : ICommercialDocumentRepository, IFactoringRepository, ICollectionRepository
 {
     public IReadOnlyList<long> LinkedIds { get; private set; } = [];
     public FactoringLot? SavedFactoring { get; private set; }
     public bool WithoutFactoring { get; private set; }
     public bool? HasFactoring { get; private set; }
+    public CollectionOperation? SavedCollection { get; private set; }
+
+    public Task<JsonElement> ReadCollectionsAsync(string actor, CollectionFilter filter, CancellationToken ct,
+        long? invoiceId = null, IReadOnlyList<long>? selection = null, long? operationId = null)
+    {
+        var invoiceCount = filter.Search == "prueba-paginacion" ? 42 : 3;
+        var invoices = Enumerable.Range(1, invoiceCount).Select(id => (long)id).Select(id => new
+        {
+            ComprobanteId = id, Factura = $"F001-{id}", ClienteId = 1, Cliente = "Cliente de cobranza",
+            Fecha = "2026-11-10", FechaVencimiento = "2026-11-30", Moneda = "PEN", Importe = 100m,
+            DetraccionDocumento = 0m, NotaCreditoAplicada = 0m, Cobrado = id == 3 ? 100m : 0m,
+            Saldo = id == 3 ? 0m : 100m, Estado = id == 3 ? "CANCELADA" : "PENDIENTE",
+            Medio = id == 3 ? "FACTORING" : null, EstadoFactoring = id == 3 ? "CERRADO" : null,
+            AplicadoFactoring = id == 3 ? 100m : 0m, PuedeCobrar = id != 3
+        }).Where(row => (invoiceId is null || row.ComprobanteId == invoiceId) &&
+            (selection is null || selection.Contains(row.ComprobanteId)) &&
+            (filter.Status is null || filter.Status == row.Estado) && (filter.Method is null || filter.Method == row.Medio)).ToArray();
+        return Task.FromResult(JsonSerializer.SerializeToElement(new
+        {
+            Total = invoices.Length, Facturas = invoices.Skip((filter.Page - 1) * 20).Take(20),
+            Movimientos = Array.Empty<object>(),
+            Operacion = operationId == 1 && SavedCollection is { } operation ? new
+            {
+                CobranzaId = 1, Fecha = operation.Date, Medio = operation.Method, Referencia = operation.Reference, Moneda = "PEN",
+                Usuario = "Operador", Aplicaciones = operation.Invoices.Select(item => new
+                {
+                    item.ComprobanteId, Factura = $"F001-{item.ComprobanteId}", Cliente = "Cliente de cobranza", item.Importe
+                })
+            } : null,
+            Factoring = invoiceId == 3 ? new { LoteId = 1, Financiera = "Financiera de prueba", Estado = "CERRADO",
+                FechaDesembolso = "2026-11-11", Referencia = "OP-FACTOR", ImporteDesembolsado = 90m } : null
+        }));
+    }
+
+    public Task<long> SaveCollectionAsync(string actor, CollectionOperation operation, CancellationToken ct)
+    {
+        SavedCollection = operation;
+        return Task.FromResult(1L);
+    }
+
     private string factoringStatus = "REGISTRADO";
     public long? LinkedOrderId { get; private set; }
     public long? SavedDocumentId { get; private set; }
@@ -80,7 +120,8 @@ public sealed class TestCommercialDocumentRepository : ICommercialDocumentReposi
     public Task<long> SaveFactoringAsync(string actor,FactoringLot lot,CancellationToken ct)
     { SavedFactoring=lot;return Task.FromResult(1L); }
 
-    public Task ChangeFactoringStatusAsync(string actor, long id, string status, CancellationToken ct)
+    public Task ChangeFactoringStatusAsync(string actor, long id, string status, CancellationToken ct,
+        decimal? deposited = null, DateOnly? depositedOn = null)
     {
         factoringStatus = status;
         return Task.CompletedTask;
@@ -101,10 +142,11 @@ public sealed class TestCommercialDocumentRepository : ICommercialDocumentReposi
         { LinkedIds=ids; return Task.CompletedTask; }
     public Task LinkOrderAsync(string actor, long id, long? orderId, CancellationToken ct)
     { LinkedOrderId = orderId; return Task.CompletedTask; }
-    public Task<JsonElement> ReadWithholdingsAsync(string actor,string state,string? supplier,string? search,int page,CancellationToken ct)
+    public Task<JsonElement> ReadWithholdingsAsync(string actor,string state,string? supplier,string? search,int page,CancellationToken ct, bool includeAccount = false)
         => Task.FromResult(JsonSerializer.SerializeToElement(new[]{new{ComprobanteId=1L,Serie="F001",Numero="123",
             Fecha="2026-11-10",NombreTercero="Proveedor de prueba",DocumentoTercero="20600000001",ImporteDetraccion=12m,MonedaDetraccion="PEN",
-            NombreDetraccion="Servicios de prueba",PorcentajeDetraccion=4m,Pagado=0m,Saldo=12m,TotalFilas=1}}));
+            NombreDetraccion="Servicios de prueba",PorcentajeDetraccion=4m,Pagado=0m,Saldo=12m,TotalFilas=1,
+            CuentaDetracciones=includeAccount?"00012345678":null}}));
     public Task PayAsync(string actor,long id,bool withholding,DateOnly date,decimal amount,string reference,CancellationToken ct)
         => Task.CompletedTask;
 }

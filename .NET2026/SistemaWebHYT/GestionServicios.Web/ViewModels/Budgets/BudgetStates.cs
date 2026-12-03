@@ -1,25 +1,42 @@
+// Firma: FRANCO LARA - 02/12/2026 | Centraliza los seis estados comerciales y las dos transiciones manuales.
 // Firma: FRANCO LARA - 06/11/2026 | Nombres visibles y opciones de estado; compatibilidad con códigos históricos.
+using System.Globalization;
 using GestionServicios.Application.Budgets;
 namespace GestionServicios.Web.ViewModels.Budgets;
 
 public static class BudgetStates
 {
-    public static string Label(string state)=>state switch
+    public static IReadOnlyDictionary<string, string> Labels { get; } = new Dictionary<string, string>
     {
-        "BORRADOR"=>"Registrado", "ENVIADO"=>"Enviado", "OBSERVADO"=>"Observado",
-        "APROBADO"=>"Aceptada", "RECHAZADO"=>"Rechazada", "CANCELADO"=>"Cancelado",
-        "VENCIDO"=>"Vencido (histórico)", _=>state
+        ["BORRADOR"] = "Registrado",
+        ["ENVIADO"] = "Enviada",
+        ["APROBADO"] = "Aceptada",
+        ["LISTA_FACTURAR"] = "Lista para Facturar",
+        ["FACTURADA"] = "Facturada",
+        ["CANCELADO"] = "No Ganada"
     };
-    public static bool NeedsReason(string state)=>state is "OBSERVADO" or "RECHAZADO" or "CANCELADO";
-    public static string[] Next(string state,bool hasOrder=false,bool emergency=false)=>hasOrder
-        ? emergency ? state switch { "BORRADOR"=>["ENVIADO"],"ENVIADO"=>["APROBADO"],_=>[] } : []
-        : state switch
-        {
-            "BORRADOR" or "OBSERVADO"=>["ENVIADO","CANCELADO"],
-            "ENVIADO"=>["OBSERVADO","APROBADO","RECHAZADO","CANCELADO"],
-            "APROBADO" or "RECHAZADO" or "VENCIDO"=>["CANCELADO"], _=>[]
-        };
-    public static string[] Next(BudgetRecord record)=>Next(BudgetRecord.Text(record.Revision,"Estado"),
-        record.Text("OrdenCompraId")!="",record.Text("TipoAtencion")=="EMERGENCIA"&&record.Text("EstadoOC")!="CANCELADA"&&record.Text("RevisionOC")==BudgetRecord.Text(record.Revision,"RevisionId"));
+
+    public static string Label(string state) => Labels.GetValueOrDefault(state, state switch
+    {
+        "OBSERVADO" => "Observado (histórico)",
+        "RECHAZADO" => "Rechazada (histórico)",
+        "VENCIDO" => "Vencido (histórico)",
+        _ => state
+    });
+
+    public static bool CanRegisterExecution(string state) => state is "APROBADO" or "LISTA_FACTURAR";
+
+    public static string FormatSendDate(DateOnly date, TimeOnly? time) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+        + (time is { } hour ? " " + hour.ToString("HH:mm", CultureInfo.InvariantCulture) : "");
+
+    public static string? Next(string state) => state switch
+    {
+        "BORRADOR" => "ENVIADO",
+        "ENVIADO" => "CANCELADO",
+        _ => null
+    };
+
+    public static string Current(BudgetRecord record) => record.Text("EstadoComercial") is { Length: > 0 } state
+        ? state : BudgetRecord.Text(record.Revision, "Estado");
 }
-public sealed record BudgetStateModel(BudgetStateInput Input,string Number,string CurrentState,IReadOnlyList<string> Options,string? Error=null);
+public sealed record BudgetStateModel(BudgetStateInput Input, string Number, string CurrentState);

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Devuelve la cuenta de detracciones solo en la ficha con permiso bancario.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -31,7 +32,9 @@ BEGIN
                     THEN proveedor.NumeroCuenta END AS NumeroCuenta,
                CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
                     THEN proveedor.CuentaInterbancaria END AS CuentaInterbancaria,
-               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total
+               proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total,
+               CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
+                    THEN proveedor.CuentaDetracciones END AS CuentaDetracciones
         FROM dbo.ProveedorHYT AS proveedor
         WHERE (@ProveedorId IS NULL OR proveedor.ProveedorId = @ProveedorId)
           AND (@SoloActivos = 0 OR proveedor.Activo = 1)

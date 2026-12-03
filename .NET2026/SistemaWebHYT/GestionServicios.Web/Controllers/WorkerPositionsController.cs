@@ -29,11 +29,11 @@ public sealed class WorkerPositionsController(IWorkersRepository repository) : C
             CanEdit, search, page, matches.Length));
     }
 
+    // Firma: FRANCO LARA - 02/12/2026 | Permite consultar cargos existentes según el permiso del listado.
     [HttpGet("Ficha/{id:long?}")]
-    [Authorize(Policy = "perm:TRABAJADORES.EDITAR")]
     public async Task<IActionResult> Details(long? id, CancellationToken ct)
     {
-        if (id is null) return View(new WorkerPositionForm());
+        if (id is null) return CanEdit ? View(new WorkerPositionForm()) : Forbid();
 
         var positions = await repository.PositionsAsync(Actor, ct);
         var selected = positions.FirstOrDefault(position => position.Id == id);

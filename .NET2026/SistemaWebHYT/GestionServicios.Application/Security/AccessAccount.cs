@@ -5,7 +5,7 @@ public sealed record AccessAccount(
     string SecurityStamp, bool Active, DateTimeOffset? LockoutEnd,
     IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions, bool MustChangePassword = false);
 
-public sealed record AccessResult(bool Succeeded, AccessAccount? Account);
+public sealed record AccessResult(bool Succeeded, AccessAccount? Account, DateTimeOffset? LockedUntil = null);
 
 // UsuarioId siempre procede de la identidad autenticada o del resultado de búsqueda,
 // nunca de un campo editable del formulario de acceso.

@@ -66,7 +66,10 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
             await using var reader=await command.ExecuteReaderAsync(ct);var rows=new List<BudgetListItem>();
             while(await reader.ReadAsync(ct)) rows.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetInt64(4),reader.GetInt64(5),reader.GetInt64(6),reader.GetInt32(7),
                 reader.GetString(8),reader.GetString(9),reader.GetString(10),reader.GetString(11),Money(reader,12),Money(reader,13),Money(reader,14),reader.IsDBNull(15)?null:DateOnly.FromDateTime(reader.GetDateTime(15)),
-                Timestamp(reader,16),reader.GetString(17),reader.IsDBNull(18)?null:Timestamp(reader,18),Text(reader,19),Id(reader,20),Text(reader,21),Id(reader,22),Text(reader,23),Text(reader,24),reader.GetInt64(25),Id(reader,26),reader.FieldCount>27&&reader.GetBoolean(27),reader.FieldCount>28?Text(reader,28):null));
+                Timestamp(reader,16),reader.GetString(17),reader.IsDBNull(18)?null:Timestamp(reader,18),Text(reader,19),Id(reader,20),Text(reader,21),Id(reader,22),Text(reader,23),Text(reader,24),reader.GetInt64(25),Id(reader,26),reader.FieldCount>27&&reader.GetBoolean(27),reader.FieldCount>28?Text(reader,28):null,
+                reader.FieldCount>29&&!reader.IsDBNull(29)?DateOnly.FromDateTime(reader.GetDateTime(29)):null,
+                reader.FieldCount>30&&!reader.IsDBNull(30)?TimeOnly.FromTimeSpan(reader.GetTimeSpan(30)):null,
+                reader.FieldCount>31&&reader.GetBoolean(31)));
             await reader.NextResultAsync(ct);await reader.ReadAsync(ct);var total=reader.GetInt64(0);
             var counts=new Dictionary<string,long>();
             if(await reader.NextResultAsync(ct))while(await reader.ReadAsync(ct))counts[reader.GetString(0)]=reader.GetInt64(1);
@@ -96,11 +99,12 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
             await using var reader=await command.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
             return new BudgetVersion(reader.GetInt64(0),reader.GetInt64(1),reader.GetString(2),reader.GetInt32(3),(byte[])reader.GetValue(4),(byte[])reader.GetValue(5));
         },ct);
-    public async Task ChangeStateAsync(string actor,BudgetVersion original,string newState,DateOnly eventDate,string responsible,string? reason,CancellationToken ct)
+    public async Task ChangeStateAsync(string actor,BudgetVersion original,string newState,DateOnly eventDate,string responsible,string? reason,CancellationToken ct,TimeOnly? sentTime=null)
         => _=await Execute("dbo.spu_Presupuesto_CambiarEstado",actor,p=>
         {
             Original(p,original);p.Add("@CorrelacionId",SqlDbType.UniqueIdentifier).Value=Guid.NewGuid();
             p.Add("@NuevoEstado",SqlDbType.NVarChar,20).Value=newState;p.Add("@FechaEvento",SqlDbType.Date).Value=eventDate.ToDateTime(TimeOnly.MinValue);
+            if(sentTime is { } time) p.Add("@HoraEnvio",SqlDbType.Time).Value=time.ToTimeSpan();
             p.Add("@Responsable",SqlDbType.NVarChar,150).Value=responsible;p.Add("@Motivo",SqlDbType.NVarChar,2000).Value=(object?)reason??DBNull.Value;
         },async command=>{await command.ExecuteNonQueryAsync(ct);return true;},ct);
     public Task<TariffChoicePage> TariffsAsync(string actor,long clientId,DateOnly date,string currency,string? search,int page,CancellationToken ct,long? materialId=null,long? tariffLineId=null)

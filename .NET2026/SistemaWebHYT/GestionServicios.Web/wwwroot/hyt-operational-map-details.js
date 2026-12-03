@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 02/12/2026 | Incorpora Cobranza y su vinculo con facturas emitidas y lotes de factoring.
 export const details = {
     operacion: {
         configuracion: {
@@ -104,7 +105,7 @@ export const details = {
             ],
             validation: 'Si HYT bloquea el marcado, registra la confirmación en la OC o la Guía en el expediente según el requisito pendiente. Para el trabajo completado, revisa la OC o la ejecución terminada en expedientes históricos.',
             result: 'El marcado conserva fecha, tipo, serie y número del comprobante externo. Corregirlo o retirarlo exige motivo. Continúa a Emisión de comprobantes para gestionar la venta vinculada.',
-            modules: ['emision-comprobantes']
+            modules: ['emision-comprobantes', 'cobranza']
         },
         reportes: {
             summary: 'Consulta el expediente por Presupuesto u OC del cliente.',
@@ -127,6 +128,17 @@ export const details = {
             result: 'Una factura o boleta numerada y vinculada se refleja como facturada en el expediente. Una factura elegible puede pasar a Factoring.',
             modules: ['emision-comprobantes']
         },
+        cobranza: {
+            summary: 'Consulta facturas emitidas, sus cobros y saldos pendientes.',
+            rules: [
+                'Un abono parcial deja la factura pendiente. Cuando el saldo llega a cero, queda cancelada.',
+                'Para un cobro masivo, agrupa facturas del mismo cliente y moneda.',
+                'Registra fecha, medio de pago, número de operación e importe por factura.'
+            ],
+            validation: 'Revisa el saldo antes de confirmar. Las facturas vinculadas a un lote de factoring se gestionan desde ese lote.',
+            result: 'El historial muestra los abonos directos y lo aplicado por factoring. Si se registró el desembolso neto del lote, se muestra por separado.',
+            modules: ['cobranza']
+        },
         factoring: {
             summary: 'Agrupa facturas numeradas en lotes de negociación.',
             rules: [
@@ -134,8 +146,18 @@ export const details = {
                 'La fecha de desembolso por sí sola no acredita el pago.'
             ],
             validation: 'Si una factura no está disponible, verifica que esté numerada, que coincida con la moneda y que aún no pertenezca a otro lote.',
-            result: 'La venta muestra su vínculo con el lote. Consulta allí la negociación y la fecha de desembolso si se registró.',
-            modules: ['factoring']
+            result: 'Al cerrar el lote, Cobranza aplica el saldo de las facturas vinculadas y muestra el desembolso neto si se registró.',
+            modules: ['factoring', 'cobranza']
+        },
+        utilitario: {
+            summary: 'Une varios PDF en el orden elegido desde el navegador.',
+            rules: [
+                'Selecciona al menos dos PDF con un máximo de 50 MB en total.',
+                'Puedes reordenarlos arrastrando o usando Subir y Bajar.'
+            ],
+            validation: 'Si un archivo está protegido o no se puede leer, retíralo o selecciona una copia válida.',
+            result: 'Unir y descargar genera un PDF con todas las páginas. Los archivos se procesan en el navegador.',
+            modules: ['unir-pdf']
         },
         controles: {
             summary: 'Administra usuarios, perfiles y trazabilidad.',

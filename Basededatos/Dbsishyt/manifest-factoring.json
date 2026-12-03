@@ -2,6 +2,7 @@
   "scripts": [
     "Tablas/FactoringLoteHYT.sql",
     "Tablas/FactoringFacturaHYT.sql",
+    "Script/085_DesembolsoFactoringHYT.sql",
     "Script/049_PermisosFactoringHYT.sql",
     "StoreProcedure/spu_ComprobanteHYT_FactoringConsultar.sql",
     "StoreProcedure/spu_ComprobanteHYT_FactoringGuardar.sql",

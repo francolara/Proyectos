@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 02/12/2026 | Incluye enlaces separados para visualizar o descargar adjuntos en Reportes de Planillas.
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using GestionServicios.Application.Payroll;
 using GestionServicios.Web.Security;
 using GestionServicios.Web.ViewModels.Billing;
 using GestionServicios.Web.ViewModels.Reporting;
+using GestionServicios.Web.ViewModels.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -62,7 +64,7 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
         }
 
         List<string> summary = [ListingReport.Range(from, to), ListingReport.Filter("Estado", StatusLabel(filter.Status))];
-        var attachments = new List<ReportFile[]>();
+        var attachments = new List<PaymentDocumentLinks[]>();
         ListingReport report;
         string[] entities = [];
         if (filter.Kind == "PENSIONES")
@@ -79,8 +81,8 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
                 && (entity is null || row.Tipo == "AFP" && string.Equals(row.Entidad, entity, StringComparison.OrdinalIgnoreCase))
                 && MatchesStatus(filter.Status, row.FechaPago is not null)).ToArray();
             foreach (var row in rows)
-                attachments.Add(Files(row.AdjuntosPago, index => Url.Action("PaymentDocument", "PayrollObligations",
-                    new { id = row.ObligacionId, month = filter.Month, index })!));
+                attachments.Add(Files(row.AdjuntosPago, "PayrollObligations", index =>
+                    new { id = row.ObligacionId, month = filter.Month, index }));
 
             var partial = data.Obligaciones.Any(row => row.FechaPago is null) && data.Obligaciones.Any(row => row.FechaPago is not null);
             if (partial) summary.Add(ListingReport.Filter("Estado del período", "Pago parcial"));
@@ -99,8 +101,8 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
                 filter.Kind == "PLANILLA" ? filter.Frequency : null, Clean(filter.Search), ct);
             var rows = plans.Where(row => MatchesStatus(filter.Status, row.FechaPago is not null)).ToArray();
             foreach (var row in rows)
-                attachments.Add(Files(row.AdjuntosPago, index => Url.Action("PaymentDocument", "PayPlanning",
-                    new { frequency = row.Frecuencia, from = row.Desde.ToString("yyyy-MM-dd"), index })!));
+                attachments.Add(Files(row.AdjuntosPago, "PayPlanning", index =>
+                    new { frequency = row.Frecuencia, from = row.Desde.ToString("yyyy-MM-dd"), index }));
 
             report = new ListingReport(title, summary, rows.Length,
                 new(null, ["Correlativo", "Período", "Trabajadores", "Importe (S/)", "Estado", "Fecha de pago", "N.º de operación", "Observación"],
@@ -167,7 +169,7 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
     }
 
     private IActionResult Present(string title, OperationalReportFilter filter, IReadOnlyDictionary<string, string> kinds,
-        ListingReport report, IReadOnlyList<ReportFile[]> attachments, string[] entities, bool payroll, bool print) =>
+        ListingReport report, IReadOnlyList<PaymentDocumentLinks[]> attachments, string[] entities, bool payroll, bool print) =>
         print ? View("~/Views/Shared/ListingReport.cshtml", report) :
             View("Index", new OperationalReportPage(title, filter, kinds, report, attachments, entities, payroll, CanPrint));
 
@@ -191,8 +193,10 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
         from is null && to is null || DateOnly.TryParse(ListingReport.Text(row, "Fecha"), CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var date) && (from is null || date >= from) && (to is null || date <= to);
 
-    private static ReportFile[] Files(GestionServicios.Application.Followup.DocumentAttachment[]? documents, Func<int, string> url) =>
-        (documents ?? []).Select((document, index) => new ReportFile(document.NombreOriginal, url(index))).ToArray();
+    private PaymentDocumentLinks[] Files(GestionServicios.Application.Followup.DocumentAttachment[]? documents,
+        string controller, Func<int, object> routeValues) =>
+        (documents ?? []).Select((document, index) =>
+            PaymentDocumentLinks.Create(Url, controller, document.NombreOriginal, routeValues(index))).ToArray();
 }
 
 public sealed class OperationalReportFilter
@@ -228,6 +232,5 @@ public sealed class OperationalReportFilter
     }
 }
 
-public sealed record ReportFile(string Name, string Url);
 public sealed record OperationalReportPage(string Title, OperationalReportFilter Filter, IReadOnlyDictionary<string, string> Kinds,
-    ListingReport Report, IReadOnlyList<ReportFile[]> Attachments, string[] Entities, bool Payroll, bool CanPrint);
+    ListingReport Report, IReadOnlyList<PaymentDocumentLinks[]> Attachments, string[] Entities, bool Payroll, bool CanPrint);

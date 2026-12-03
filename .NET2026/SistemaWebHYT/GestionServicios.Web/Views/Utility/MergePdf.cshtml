@@ -1,0 +1,35 @@
+@* Firma: FRANCO LARA - 03/12/2026 | Permite ordenar varios PDF y descargar el resultado desde el navegador. Agrupa las acciones a la derecha de cada archivo. *@
+@{ ViewData["Title"] = "Unir PDF"; }
+<header class="hyt-page-header">
+    <div>
+        <h1>Unir PDF</h1>
+        <p>Selecciona al menos dos archivos y ordénalos antes de unirlos.</p>
+    </div>
+</header>
+<section class="hyt-panel hyt-pdf-merge" data-pdf-merge data-worker-url="@Url.Content("~/hyt-pdf-merge-worker.js")">
+    <div class="hyt-field">
+        <label for="pdf-merge-files">Seleccionar archivos PDF</label>
+        <input id="pdf-merge-files" type="file" accept=".pdf,application/pdf" multiple aria-describedby="pdf-merge-help" disabled />
+        <small id="pdf-merge-help">Hasta 50 MB en total. Los archivos se procesan en tu navegador.</small>
+    </div>
+    <ol class="hyt-pdf-files" aria-label="Orden de los archivos PDF" hidden></ol>
+    <template>
+        <li class="hyt-pdf-file">
+            <div class="hyt-pdf-file-content">
+                <span class="hyt-pdf-file-name"></span>
+                <div class="hyt-pdf-file-actions">
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="up">Subir</button>
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="down">Bajar</button>
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="remove">Quitar</button>
+                </div>
+            </div>
+        </li>
+    </template>
+    <p class="hyt-validation" role="alert" data-pdf-error hidden></p>
+    <p role="status" data-pdf-status></p>
+    <button type="button" class="hyt-button-primary" data-pdf-download disabled>Unir y descargar</button>
+    <noscript><p>Activa JavaScript en tu navegador para unir los archivos.</p></noscript>
+</section>
+@section Scripts {
+    <script src="~/hyt-pdf-merge.js" asp-append-version="true" defer></script>
+}

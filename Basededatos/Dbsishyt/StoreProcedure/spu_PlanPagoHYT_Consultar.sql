@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Precarga la base semanal con la cuarta parte del sueldo mensual.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Admite evidencia de pago y periodos semestrales de CTS y Gratificaciones.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -87,7 +88,8 @@ BEGIN
             INSERT INTO @Trabajadores(TrabajadorId,Nombre,Cargo,Tipo,Regimen,AdministradoraAFP,Sueldo,Base,Banco,Cuenta)
             SELECT trabajador.TrabajadorId,trabajador.NombreCompleto,cargo.Nombre,trabajador.Tipo,trabajador.RegimenPrevisional,
                 trabajador.AdministradoraAFP,sueldo.Mensual,
-                CASE WHEN @Beneficio=1 THEN 0 WHEN @Quincena=1 THEN ROUND(sueldo.Mensual/2,2)
+                CASE WHEN @Beneficio=1 THEN 0 WHEN @Frecuencia='SEMANAL' THEN ROUND(sueldo.Mensual/4,2)
+                    WHEN @Quincena=1 THEN ROUND(sueldo.Mensual/2,2)
                     WHEN @Quincena=2 THEN sueldo.Mensual-ROUND(sueldo.Mensual/2,2) ELSE sueldo.Mensual END,
                 CASE WHEN @VerCuenta=1 THEN trabajador.Banco END,
                 CASE WHEN @VerCuenta=1 THEN CASE

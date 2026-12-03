@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Registra y muestra el desembolso neto del lote para Cobranza. Aplica el aviso verde a las confirmaciones de guardado. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Gestiona la aceptación y el cierre. Incluye estado y saldos en la ficha y el reporte. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Consulta del lote e impresión HTML con exportación CSV. *@
 @using System.Text.Json
@@ -28,6 +29,17 @@
             {
                 <form method="post" asp-action="ChangeStatus" asp-route-id="@id">
                     <input type="hidden" name="estado" value="@nextStatus" />
+                    @if (nextStatus == "CERRADO")
+                    {
+                        <div class="hyt-field">
+                            <label for="factoring-close-date">Fecha de desembolso</label>
+                            <input id="factoring-close-date" name="fechaDesembolso" type="date" value="@CommercialPage.Text(Model,"FechaDesembolso")" />
+                        </div>
+                        <div class="hyt-field">
+                            <label for="factoring-deposit">Desembolso neto (@currency), si se conoce</label>
+                            <input id="factoring-deposit" name="importeDesembolsado" type="number" min="0.01" step="0.01" inputmode="decimal" data-hyt-money />
+                        </div>
+                    }
                     <button class="hyt-button-primary" type="submit">@(nextStatus == "ACEPTADO" ? "Aceptar lote" : "Cerrar lote")</button>
                 </form>
             }
@@ -35,13 +47,16 @@
         </div>
     }
 </header>
-@if (!print && TempData["FactoringNotice"] is string notice) { <p role="status">@notice</p> }
+@if (!print && TempData["FactoringNotice"] is string notice) { <p class="hyt-success-notice" role="status">@notice</p> }
 @if (!print && TempData["FactoringError"] is string error) { <p class="hyt-errors" role="alert">@error</p> }
 <section class="@(print ? "hyt-panel" : "hyt-panel hyt-master-form")" aria-label="Datos de la negociación">
     <table class="hyt-table">
         <tbody>
             <tr><th scope="row">Entidad financiera</th><td>@CommercialPage.Text(Model,"Financiera")</td><th scope="row">Referencia</th><td>@CommercialPage.Text(Model,"Referencia")</td></tr>
             <tr><th scope="row">Fecha de negociación</th><td>@CommercialPage.Date(CommercialPage.Text(Model,"FechaNegociacion"))</td><th scope="row">Fecha de desembolso</th><td>@CommercialPage.Date(CommercialPage.Text(Model,"FechaDesembolso"))</td></tr>
+            <tr><th scope="row">Desembolso neto del lote</th>
+                <td colspan="3">@(GestionServicios.Web.ViewModels.Reporting.ListingReport.Amount(Model,"ImporteDesembolsado") is decimal deposit
+                    ? $"{currency} {CommercialPage.Money(deposit)}" : "Sin registrar")</td></tr>
             <tr><th scope="row">Estado</th><td colspan="3">@CommercialPage.FactoringStatus(status)</td></tr>
             <tr><th scope="row">Porcentaje negociado</th><td>@CommercialPage.Amount(Model,"Porcentaje").ToString("0.####")%</td><th scope="row">Moneda</th><td>@currency</td></tr>
         </tbody>

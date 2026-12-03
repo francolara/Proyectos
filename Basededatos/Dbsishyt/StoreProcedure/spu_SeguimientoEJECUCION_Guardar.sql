@@ -4,6 +4,7 @@
 -- Description:   Guarda Ejecución del trabajo con idempotencia, concurrencia, archivos y auditoría.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Distingue entre permisos de registro y edición del documento.
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige aceptación y mantiene el bloqueo de facturación al registrar la ejecución.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_SeguimientoEJECUCION_Guardar
@@ -54,14 +55,18 @@ BEGIN
             SELECT @Resultado AS Id,@ArchivoId AS ArchivoId;
             RETURN;
         END;
-        DECLARE @PresupuestoId BIGINT,@TipoAtencion NVARCHAR(20),@EstadoPresupuesto NVARCHAR(20),@Moneda NVARCHAR(3),@Estado NVARCHAR(40)=N'PENDIENTE',@Anterior NVARCHAR(MAX),@Nuevo NVARCHAR(MAX);
+        DECLARE @PresupuestoId BIGINT,@TipoAtencion NVARCHAR(20),@EstadoPresupuesto NVARCHAR(20),@FechaEnvio DATE,@Moneda NVARCHAR(3),@Estado NVARCHAR(40)=N'PENDIENTE',@Anterior NVARCHAR(MAX),@Nuevo NVARCHAR(MAX);
         SET @PresupuestoId=@PadreId;
         SELECT @TipoAtencion=p.TipoAtencion FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId;
         IF @TipoAtencion IS NULL THROW 51410,N'[HYT_VALIDACION] El presupuesto no existe.',1;
         IF NOT EXISTS (SELECT 1 FROM dbo.Presupuesto AS p WHERE p.PresupuestoId=@PadreId AND p.VersionFila=@VersionPadre)
             THROW 51411,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a consultarlo.',1;
-        SELECT TOP (1) @EstadoPresupuesto=r.Estado FROM dbo.PresupuestoRevision AS r WITH (HOLDLOCK) WHERE r.PresupuestoId=@PresupuestoId ORDER BY r.NumeroRevision DESC;
+        SELECT TOP (1) @EstadoPresupuesto=r.Estado,@FechaEnvio=r.FechaEnvio FROM dbo.PresupuestoRevision AS r WITH (HOLDLOCK) WHERE r.PresupuestoId=@PresupuestoId ORDER BY r.NumeroRevision DESC;
         IF @EstadoPresupuesto IS NULL OR @EstadoPresupuesto=N'CANCELADO' THROW 51412,N'[HYT_VALIDACION] El presupuesto no admite este registro.',1;
+        IF @Id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM dbo.fn_Presupuesto_Estado(@PresupuestoId,@EstadoPresupuesto,@FechaEnvio) AS flujo
+            WHERE flujo.Estado IN (N'APROBADO',N'LISTA_FACTURAR'))
+            THROW 51416,N'[HYT_VALIDACION] Registra la ejecución después de la aceptación y antes de facturar el presupuesto.',1;
         IF EXISTS (SELECT 1 FROM dbo.OrdenCompraCliente AS oc INNER JOIN dbo.ReferenciaComprobanteExterno AS referencia ON referencia.OrdenCompraId=oc.OrdenCompraId AND referencia.Vigente=1 WHERE oc.PresupuestoId=@PresupuestoId)
             THROW 51412,N'[HYT_VALIDACION] Retira primero el marcado facturado antes de modificar documentos del expediente.',1;
         IF @Id IS NOT NULL

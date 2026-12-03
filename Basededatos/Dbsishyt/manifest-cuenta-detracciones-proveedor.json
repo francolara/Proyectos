@@ -1,0 +1,8 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Script/087_CuentaDetraccionesProveedorHYT.sql",
+    "StoreProcedure/spu_ProveedorHYT_Listar.sql",
+    "StoreProcedure/spu_ProveedorHYT_Guardar.sql"
+  ]
+}

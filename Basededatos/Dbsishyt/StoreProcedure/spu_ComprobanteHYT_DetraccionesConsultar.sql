@@ -1,10 +1,11 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la cuenta de detracciones del proveedor en consultas con permiso bancario.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Listado de detracciones por estado, proveedor y comprobante, con fecha y operación del último pago.
 -- Firma: FRANCO LARA | Create date: 14/11/2026 | Agrega el nombre y porcentaje de detracción para el listado y el reporte.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ComprobanteHYT_DetraccionesConsultar
     @UsuarioId NVARCHAR(128),@Estado NVARCHAR(20)=N'PENDIENTE',@Proveedor NVARCHAR(150)=NULL,
-    @Busqueda NVARCHAR(150)=NULL,@Pagina INT=1
+    @Busqueda NVARCHAR(150)=NULL,@Pagina INT=1,@IncluirCuentaDetracciones BIT=0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -13,14 +14,17 @@ BEGIN
             THROW 51600,N'[HYT_PERMISO] No tiene permiso para consultar detracciones.',1;
         IF @Estado IS NULL OR @Estado NOT IN(N'TODOS',N'PENDIENTE',N'PAGADA') OR @Pagina NOT BETWEEN 1 AND 100000
             THROW 51601,N'[HYT_VALIDACION] Revisa los filtros del listado.',1;
+        DECLARE @VerCuenta BIT = dbo.fn_HYTPermiso(@UsuarioId, N'PROVEEDORES.CUENTA');
         SELECT COALESCE((
             SELECT c.ComprobanteId,c.Serie,c.Numero,c.Fecha,c.NombreTercero,c.DocumentoTercero,
                 c.ImporteDetraccion,c.MonedaDetraccion,c.CodigoDetraccion,catalogo.Nombre AS NombreDetraccion,
                 COALESCE(c.PorcentajeDetraccion,catalogo.Porcentaje) AS PorcentajeDetraccion,
                 COALESCE(pago.Importe,0) AS Pagado,c.ImporteDetraccion-COALESCE(pago.Importe,0) AS Saldo,
                 ultimo.Fecha AS FechaUltimoPago,ultimo.Referencia AS UltimaOperacion,
+                CASE WHEN @IncluirCuentaDetracciones=1 AND @VerCuenta=1 THEN proveedor.CuentaDetracciones END AS CuentaDetracciones,
                 COUNT_BIG(1) OVER() AS TotalFilas
             FROM dbo.ComprobanteHYT AS c
+            LEFT JOIN dbo.ProveedorHYT AS proveedor ON proveedor.ProveedorId=c.ProveedorId
             LEFT JOIN dbo.DetraccionCatalogoHYT AS catalogo ON catalogo.Codigo=c.CodigoDetraccion
             OUTER APPLY(SELECT SUM(p.Importe) AS Importe FROM dbo.ComprobanteHYTPago AS p WHERE p.ComprobanteId=c.ComprobanteId AND p.EsDetraccion=1) AS pago
             OUTER APPLY(SELECT TOP (1) pagoReciente.Fecha,pagoReciente.Referencia

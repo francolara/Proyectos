@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Muestra el avance documental de la OC en la ficha. Muestra los formatos de adjuntos disponibles en Guía. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Número de presupuesto en tarjeta derecha y estado informativo en lugar del selector de revisión OC; fechas OC al ancho de su columna; retira el botón Ver registro y estados; Guía/Ejecución comparten campos en consulta y edición; consulta permite Editar registro según permiso dentro del popup. *@
@@ -18,6 +19,13 @@
 <input type="hidden" name="OperationId" value="@input.OperationId" /><input type="hidden" name="ReturnUrl" value="@input.ReturnUrl" />
 <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
 <header class="hyt-document-context"><p>@BudgetRecord.Text(Model.Record.Data,"ClienteNombre") / @BudgetRecord.Text(Model.Record.Data,"TiendaNombre")</p><div class="hyt-internal-code"><span>Número de presupuesto</span><output>@BudgetRecord.Text(Model.Record.Data,"PresupuestoNumero")</output></div></header>
+@if (Model.Kind.Code=="OC" && input.Id.HasValue && BudgetRecord.Text(Model.Record.Data,"EstadoComercialOC") is { Length: > 0 } orderState)
+{
+    <div class="hyt-field">
+        <label for="document-order-state">Estado de la OC</label>
+        <output id="document-order-state" class="hyt-document-budget-state">@GestionServicios.Web.ViewModels.Reporting.ReportDisplay.State(orderState)</output>
+    </div>
+}
 <fieldset class="hyt-document-fields" disabled="@Model.ReadOnly"><div class="hyt-master-fields">
 @foreach(var field in DocumentFields.For(Model.Kind))
 {
@@ -48,7 +56,7 @@
 </fieldset>
 @if(Model.Kind.Code!="EJECUCION")
 {
-@if(!Model.ReadOnly){<div class="hyt-field"><label for="document-attachment">Adjuntar documento</label><input id="document-attachment" type="file" name="Attachment" accept="@(Model.Kind.Code=="GUIA"?".pdf":".pdf,.png,.jpg,.jpeg")" /><small>@(Model.Kind.Code=="GUIA"?"PDF escaneado":"PDF, PNG o JPG") · Máximo 15 MB. Si hay errores al guardar, vuelve a seleccionar el archivo.</small></div>}
+@if(!Model.ReadOnly){<div class="hyt-field"><label for="document-attachment">Adjuntar documento</label><input id="document-attachment" type="file" name="Attachment" accept=".pdf,.png,.jpg,.jpeg" /><small>PDF, PNG o JPG · Máximo 15 MB. Si hay errores al guardar, vuelve a seleccionar el archivo.</small></div>}
 <partial name="_Attachments" model="Model" />
 }
 <div class="hyt-form-actions">@if(!Model.ReadOnly){<button type="submit" class="hyt-button-primary">Guardar registro</button>}

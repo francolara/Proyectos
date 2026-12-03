@@ -37,6 +37,7 @@ public sealed class ModuleController(IAuthorizationService authorization) : Cont
         if (entry.Code == "obligaciones-planillas") return RedirectToAction("Index", "PayrollObligations");
         if (entry.Code == "sctr") return RedirectToAction("Sctr", "PayrollObligations");
         if (code == "pago-detracciones") return RedirectToAction("Index", "WithholdingPayments");
+        if (code == "cobranza") return RedirectToAction("Index", "Collections");
         if (code == "factoring") return RedirectToAction("Index", "Factoring");
         if (code == "usuarios") return RedirectToAction("Index", "Users");
         if (code == "auditoria") return RedirectToAction("Index", "Audit");

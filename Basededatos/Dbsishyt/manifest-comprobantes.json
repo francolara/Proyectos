@@ -24,6 +24,10 @@
     "Tablas/MotivoNotaCreditoHYT.sql",
     "Script/062_MotivosNotaCreditoHYT.sql",
     "Script/063_EstadoFactoringHYT.sql",
+    "Tablas/CobranzaOperacionHYT.sql",
+    "Tablas/CobranzaAplicacionHYT.sql",
+    "Script/084_PermisosCobranzaHYT.sql",
+    "Script/085_DesembolsoFactoringHYT.sql",
     "Funciones/fn_ComprobanteHYT_SaldoVenta.sql",
     "Tablas/ReferenciaComprobanteHistorial.sql",
     "Script/065_ReferenciaComprobanteEmitido.sql",
@@ -39,10 +43,15 @@
     "StoreProcedure/spu_SerieComprobanteHYT_Guardar.sql",
     "Script/067_VersionComprobanteHYT.sql",
     "StoreProcedure/spu_ComprobanteHYT_Consultar.sql",
+    "Script/086_CorrelativosMaestrosHYT.sql",
     "StoreProcedure/spu_ComprobanteHYT_Guardar.sql",
     "StoreProcedure/spu_ComprobanteHYT_Eliminar.sql",
     "StoreProcedure/spu_ComprobanteHYT_Vincular.sql",
     "StoreProcedure/spu_ComprobanteHYT_Pago.sql",
+    "Script/089_FechaEnvioPresupuesto.sql",
+    "Script/090_HoraEnvioPresupuesto.sql",
+    "Funciones/fn_Presupuesto_Estado.sql",
+    "Funciones/fn_OrdenCompraCliente_Estado.sql",
     "StoreProcedure/spu_Presupuesto_Listar.sql",
     "StoreProcedure/spu_Presupuesto_Obtener.sql",
     "StoreProcedure/spu_Reporte_Listar.sql",
@@ -50,6 +59,9 @@
     "StoreProcedure/spu_Facturado_Guardar.sql",
     "StoreProcedure/spu_Facturado_Obtener.sql",
     "StoreProcedure/spu_SeguimientoOC_Listar.sql",
-    "StoreProcedure/spu_ComprobanteHYT_DetraccionesConsultar.sql"
+    "Script/087_CuentaDetraccionesProveedorHYT.sql",
+    "StoreProcedure/spu_ComprobanteHYT_DetraccionesConsultar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_CobranzaConsultar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_CobranzaGuardar.sql"
   ]
 }

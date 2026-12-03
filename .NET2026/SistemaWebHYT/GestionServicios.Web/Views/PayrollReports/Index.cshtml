@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.PayrollReportPage
 @* Firma: FRANCO LARA - 09/11/2026 | Reporte mensual, exportación y cierre del personal. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y cantidades en la grilla. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Separa reportes por tipo con filtros, vista previa e impresión horizontal. *@
@@ -15,7 +16,7 @@
            target="_blank" rel="noopener">Imprimir reporte</a>
     }
 </header>
-@if (TempData["PayrollReportMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["PayrollReportMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["PayrollReportError"] is string error) { <p role="alert">@error</p> }
 @if (filter.Kind is null)
 {

@@ -5,7 +5,7 @@ public sealed record BudgetVersion(long BudgetId,long RevisionId,string Number,i
 public sealed record BudgetListItem(long BudgetId,string Number,string Description,string Type,long ClientId,long StoreId,long RevisionId,int RevisionNumber,
     string ClientName,string StoreName,string State,string Currency,decimal? Net,decimal? Tax,decimal? Total,DateOnly? ApprovedOn,
     DateTimeOffset CreatedAt,string CreatedBy,DateTimeOffset? UpdatedAt,string? UpdatedBy,long? PurchaseOrderId,string? CustomerOrderNumber,
-    long? GuideId,string? GuideNumber,string? GuideState,long GuideAttachments,long? ExecutionId=null,bool Invoiced=false,string? InvoiceReferences=null);
+    long? GuideId,string? GuideNumber,string? GuideState,long GuideAttachments,long? ExecutionId=null,bool Invoiced=false,string? InvoiceReferences=null,DateOnly? SentOn=null,TimeOnly? SentTime=null,bool ExecutionCompleted=false);
 public sealed record BudgetPage(IReadOnlyList<BudgetListItem> Rows,long Total,int Page,IReadOnlyDictionary<string,long>? StateCounts=null);
 public sealed record BudgetAudit(long Id,string Action,string? PreviousState,string? NewState,DateTimeOffset RecordedAt,DateOnly? EventDate,string User,string? Reason,string? Changes,string? Entity=null)
 {
@@ -26,7 +26,7 @@ public interface IBudgetRepository
     Task<BudgetRecord?> GetAsync(string actor,long id,long? revisionId,int auditPage,CancellationToken ct);
     Task<BudgetVersion> SaveAsync(string actor,string payload,BudgetVersion? original,bool newRevision,CancellationToken ct);
     Task SetSignatureAsync(string actor,long budgetId,long revisionId,byte[] version,long signatureId,CancellationToken ct);
-    Task ChangeStateAsync(string actor,BudgetVersion original,string newState,DateOnly eventDate,string responsible,string? reason,CancellationToken ct);
+    Task ChangeStateAsync(string actor,BudgetVersion original,string newState,DateOnly eventDate,string responsible,string? reason,CancellationToken ct,TimeOnly? sentTime=null);
     Task<TariffChoicePage> TariffsAsync(string actor,long clientId,DateOnly date,string currency,string? search,int page,CancellationToken ct,long? materialId=null,long? tariffLineId=null);
     Task<JsonElement> DefaultsAsync(string actor,DateOnly date,long? clientId,long? storeId,CancellationToken ct);
 }

@@ -1,14 +1,27 @@
-@model string
+@model GestionServicios.Web.Controllers.PaymentConfirmationFields
+@* Firma: FRANCO LARA - 02/12/2026 | Muestra el motivo del rechazo y recupera los campos de la confirmación. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Campos compartidos de confirmación de pago. *@
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Unifica el orden de fecha, operación, observación y documentos. *@
+@if (Model.Error is { } error)
+{
+    <div class="hyt-validation validation-summary-errors" role="alert">
+        <p>@error.Message</p>
+        @if (error.HadAttachments) { <p>Vuelve a seleccionar los documentos antes de confirmar.</p> }
+    </div>
+}
 <div class="hyt-master-fields">
     <div class="hyt-field">
-        <label for="@(Model + "-date")">Fecha de pago</label>
-        <input id="@(Model + "-date")" name="Date" type="date" required />
+        <label for="@(Model.Id + "-date")">Fecha de pago</label>
+        <input id="@(Model.Id + "-date")" name="Date" type="date"
+               value="@(Model.Error?.Date?.ToString("yyyy-MM-dd"))" required />
+        @if (Model.FirstDate is DateOnly firstDate)
+        {
+            <small>Fecha mínima del período: @firstDate.ToString("dd/MM/yyyy")</small>
+        }
     </div>
     <div class="hyt-field">
-        <label for="@(Model + "-reference")">N.º de operación</label>
-        <input id="@(Model + "-reference")" name="Reference" maxlength="100" required />
+        <label for="@(Model.Id + "-reference")">N.º de operación</label>
+        <input id="@(Model.Id + "-reference")" name="Reference" maxlength="100" value="@Model.Error?.Reference" required />
     </div>
     <partial name="_PaymentEvidenceFields" model="Model" />
 </div>

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el estado comercial para filtros y totales y devuelve la fecha de envío. Devuelve la hora de envío disponible por revisión. Muestra también el comprobante de la referencia manual vigente de la OC. Devuelve la marca de ejecución terminada.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Para presupuestos con OC, lee el comprobante de la referencia vigente.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Incluye la descripción de las partidas de la última revisión en la búsqueda y la facturación por comprobante vinculado.
 -- =============================================
@@ -28,17 +29,17 @@ BEGIN
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[') + N'%';
         SELECT p.PresupuestoId,p.NumeroPresupuesto AS NumeroInterno,p.Descripcion,p.TipoAtencion,p.ClienteId,p.TiendaId,
-            revision.RevisionId,revision.NumeroRevision,revision.ClienteNombre,revision.TiendaNombre,revision.Estado,
-            revision.CodigoMoneda,revision.Subtotal,revision.Impuesto,revision.Total,revision.FechaAprobacion,
+            revision.RevisionId,revision.NumeroRevision,revision.ClienteNombre,revision.TiendaNombre,flujo.Estado,
+            revision.CodigoMoneda,revision.Subtotal,revision.Impuesto,revision.Total,CASE WHEN flujo.Estado IN (N'APROBADO',N'LISTA_FACTURAR',N'FACTURADA') THEN revision.FechaAprobacion END AS FechaAprobacion,revision.FechaEnvio,revision.HoraEnvio,
             p.FechaRegistro,creador.Nombres AS UsuarioRegistro,p.FechaActualizacion,editor.Nombres AS UsuarioActualizacion,
             oc.OrdenCompraId,oc.NumeroOCCliente,oc.Estado AS EstadoOC,oc.RevisionId AS RevisionOC,guia.GuiaId,guia.NumeroActa,guia.Estado AS EstadoGuia,ejecucion.EjecucionId,
-            CONVERT(BIT,CASE WHEN dbo.fn_HYTPermiso(@UsuarioId,N'FACTURADO.CONSULTAR')=1 AND (
-                (oc.OrdenCompraId IS NULL AND EXISTS(SELECT 1 FROM dbo.ComprobanteHYTPresupuesto AS v INNER JOIN dbo.ComprobanteHYT AS c ON c.ComprobanteId=v.ComprobanteId WHERE v.PresupuestoId=p.PresupuestoId AND c.EsVenta=1 AND c.Tipo IN('01','03') AND c.Serie IS NOT NULL))
-                OR EXISTS(SELECT 1 FROM dbo.ReferenciaComprobanteExterno AS factura WHERE factura.OrdenCompraId=oc.OrdenCompraId AND factura.Vigente=1)) THEN 1 ELSE 0 END) AS Facturado,
+            CONVERT(BIT,CASE WHEN ejecucion.Estado<>N'CANCELADA' AND (ejecucion.FechaTerminoReal IS NOT NULL OR ejecucion.Estado=N'TERMINADA') THEN 1 ELSE 0 END) AS EjecucionTerminada,
+            CONVERT(BIT,CASE WHEN dbo.fn_HYTPermiso(@UsuarioId,N'FACTURADO.CONSULTAR')=1 AND flujo.Estado=N'FACTURADA' THEN 1 ELSE 0 END) AS Facturado,
             (SELECT COUNT_BIG(1) FROM dbo.GuiaArchivo AS vinculo INNER JOIN dbo.ArchivoAdjunto AS archivo ON archivo.ArchivoId=vinculo.ArchivoId AND archivo.Retirado=0 WHERE vinculo.GuiaId=guia.GuiaId) AS AdjuntosGuia
         INTO #Pagina FROM dbo.Presupuesto AS p
-        OUTER APPLY (SELECT TOP (1) r.RevisionId,r.NumeroRevision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.CodigoMoneda,r.Subtotal,r.Impuesto,r.Total,r.FechaAprobacion,r.FechaActualizacion,r.UsuarioActualizacion
+        OUTER APPLY (SELECT TOP (1) r.RevisionId,r.NumeroRevision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.CodigoMoneda,r.Subtotal,r.Impuesto,r.Total,r.FechaAprobacion,r.FechaEnvio,r.HoraEnvio,r.FechaActualizacion,r.UsuarioActualizacion
             FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS revision
+        CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,revision.Estado,revision.FechaEnvio) AS flujo
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id=p.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id=p.UsuarioActualizacion
         LEFT JOIN dbo.OrdenCompraCliente AS oc ON oc.PresupuestoId=p.PresupuestoId
@@ -55,16 +56,21 @@ BEGIN
             CASE WHEN pagina.Facturado=1 THEN (
                 SELECT STRING_AGG(CONVERT(NVARCHAR(MAX), comprobantes.Numero),N', ') WITHIN GROUP (ORDER BY comprobantes.Numero)
                 FROM (
-                    SELECT CONCAT(c.Serie,N'-',c.Numero) AS Numero
+                    SELECT CONCAT(factura.Serie,N'-',factura.Numero) AS Numero
                     FROM dbo.ComprobanteHYTPresupuesto AS vinculo
-                    INNER JOIN dbo.ComprobanteHYT AS c ON c.ComprobanteId=vinculo.ComprobanteId
-                    WHERE pagina.OrdenCompraId IS NULL AND vinculo.PresupuestoId=pagina.PresupuestoId AND c.EsVenta=1 AND c.Tipo IN ('01','03') AND c.Serie IS NOT NULL
+                    CROSS APPLY dbo.fn_ComprobanteHYT_FacturaVigente(vinculo.ComprobanteId) AS factura
+                    WHERE vinculo.PresupuestoId=pagina.PresupuestoId
+                    UNION
+                    SELECT CONCAT(factura.Serie,N'-',factura.Numero)
+                    FROM dbo.ComprobanteHYT AS documento
+                    CROSS APPLY dbo.fn_ComprobanteHYT_FacturaVigente(documento.ComprobanteId) AS factura
+                    WHERE documento.OrdenCompraId=pagina.OrdenCompraId
                     UNION
                     SELECT CONCAT(referencia.Serie,N'-',referencia.NumeroDocumento)
                     FROM dbo.ReferenciaComprobanteExterno AS referencia
-                    WHERE referencia.OrdenCompraId=pagina.OrdenCompraId AND referencia.Vigente=1
+                    WHERE referencia.OrdenCompraId=pagina.OrdenCompraId AND referencia.Vigente=1 AND referencia.ComprobanteId IS NULL
                 ) AS comprobantes
-            ) END AS Comprobantes
+            ) END AS Comprobantes,pagina.FechaEnvio,pagina.HoraEnvio,pagina.EjecucionTerminada
         FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado) ORDER BY pagina.FechaRegistro DESC,pagina.PresupuestoId DESC OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado);
         SELECT pagina.Estado,COUNT_BIG(1) AS Cantidad FROM #Pagina AS pagina GROUP BY pagina.Estado;

@@ -1,5 +1,6 @@
 @* Firma: FRANCO LARA - 19/11/2026 | Integra los mapas de Operación y Obligaciones con fichas y accesos autorizados para configuración documental, planillas y proveedores. *@
 @* Firma: FRANCO LARA - 30/11/2026 | Identifica el mapa de Planillas y logística y enlaza los ajustes de correlativo. *@
+@* Firma: FRANCO LARA - 03/12/2026 | Enlaza el utilitario Unir PDF desde el mapa de Operación. *@
 @using GestionServicios.Web.Navigation
 @using GestionServicios.Web.Security
 @{
@@ -46,6 +47,7 @@
         </div>
     </dialog>
     <template id="hyt-map-module-links">
+        <a class="hyt-button-secondary" data-module="unir-pdf" asp-controller="Utility" asp-action="MergePdf">Unir PDF</a>
         @if (User.HasClaim(AccessService.PermissionClaim, "CONFIGURACION.CONSULTAR"))
         {
             <a class="hyt-button-secondary" data-module="correlativo-presupuestos" asp-controller="Company" asp-action="BudgetNumber">Correlativo de presupuestos</a>

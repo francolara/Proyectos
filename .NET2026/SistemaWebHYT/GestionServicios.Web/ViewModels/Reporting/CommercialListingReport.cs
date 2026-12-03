@@ -60,16 +60,18 @@ internal static class CommercialListingReport
                 paid > 0 || withholdingPaid > 0 ? "Pago parcial" : "Pendiente", Text(row, "TrabajosVinculados")];
     }
 
-    public static ListingReport Withholdings(IReadOnlyList<JsonElement> rows, IReadOnlyList<string> filters)
+    public static ListingReport Withholdings(IReadOnlyList<JsonElement> rows, IReadOnlyList<string> filters, bool includeAccount = false)
         => new("Pago de detracciones", filters, rows.Count,
             new ListingTable(null, ["Emisión", "Comprobante", "Proveedor", "RUC", "Código", "Moneda",
-                "Detracción", "Nombre de la detracción", "%", "Pagado", "Saldo", "Último pago", "N.º de operación", "Estado"],
-                rows.Select(row => new[] { Date(row, "Fecha"), CommercialPage.Number(row), Text(row, "NombreTercero"),
+                "Detracción", "Nombre de la detracción", "%", "Pagado", "Saldo", "Último pago", "N.º de operación", "Estado",
+                .. (includeAccount ? new[] { "Cuenta de detracciones (Banco de la Nación)" } : [])],
+                rows.Select(row => (string[])[Date(row, "Fecha"), CommercialPage.Number(row), Text(row, "NombreTercero"),
                     Text(row, "DocumentoTercero"), Text(row, "CodigoDetraccion"), Text(row, "MonedaDetraccion"),
                     Money(Amount(row, "ImporteDetraccion")), Text(row, "NombreDetraccion"), CommercialPage.WithholdingRate(row),
                     Money(Amount(row, "Pagado")), Money(Amount(row, "Saldo")),
                     Date(row, "FechaUltimoPago"), Text(row, "UltimaOperacion"),
-                    Value(row, "Saldo") <= 0 ? "Pagada" : Value(row, "Pagado") > 0 ? "Pago parcial" : "Pendiente" })),
+                    Value(row, "Saldo") <= 0 ? "Pagada" : Value(row, "Pagado") > 0 ? "Pago parcial" : "Pendiente",
+                    .. (includeAccount ? new[] { Text(row, "CuentaDetracciones") } : [])])),
             new ListingTable("Totales por moneda", ["Moneda", "Detracción", "Pagado", "Saldo"],
                 rows.GroupBy(row => Text(row, "MonedaDetraccion")).OrderBy(group => group.Key)
                     .Select(group => new[] { group.Key, Sum(group, "ImporteDetraccion"), Sum(group, "Pagado"), Sum(group, "Saldo") })));

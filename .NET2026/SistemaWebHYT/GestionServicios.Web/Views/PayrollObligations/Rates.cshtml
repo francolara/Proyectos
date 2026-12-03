@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.PensionRatesPage
 @* Firma: FRANCO LARA - 10/11/2026 | Mantenimiento de porcentajes estimados por entidad previsional. *@
 @{
@@ -7,7 +8,7 @@
     <div><h1>@ViewData["Title"]</h1><p>Porcentajes para estimar nuevas obligaciones.</p></div>
     <a asp-action="Index" asp-route-month="@Model.Month" class="hyt-button-secondary">Volver a obligaciones</a>
 </header>
-@if (TempData["ObligationMessage"] is string message) { <p role="status">@message</p> }
+@if (TempData["ObligationMessage"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (TempData["ObligationError"] is string error) { <p role="alert">@error</p> }
 <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Porcentajes previsionales">
     <table class="hyt-table">

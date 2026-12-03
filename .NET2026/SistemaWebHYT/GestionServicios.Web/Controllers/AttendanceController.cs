@@ -63,7 +63,7 @@ public sealed class AttendanceController(IWorkersRepository repository, TimeProv
         {
             await repository.SaveShiftAsync(Actor, id,
                 new(input.ShiftId, version, input.Entry!.Value, input.Exit, input.ExtraMinutes), ct);
-            TempData["AttendanceMessage"] = "Jornada guardada.";
+            TempData["SuccessMessage"] = "Jornada guardada.";
             return RedirectToAction(nameof(Index), new { id, from, to });
         }
         catch (SqlException error) when (error.Number is 50000 or 2601 or 2627)

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Precarga la base semanal con la cuarta parte del sueldo mensual.
 -- Firma: FRANCO LARA | Create date: 09/11/2026 | Configuracion del trabajador y planificacion de pagos.
 USE [SistemaWebHYT];
 GO
@@ -326,7 +327,8 @@ BEGIN
         ELSE
             SET @Filas = (
                 SELECT trabajador.TrabajadorId, trabajador.NombreCompleto AS Nombre, trabajador.Tipo,
-                       COALESCE(trabajador.SueldoMensual, 0) AS Base, COALESCE(extras.Minutos, 0) AS MinutosExtra,
+                       CASE WHEN @Frecuencia = 'SEMANAL' THEN ROUND(COALESCE(trabajador.SueldoMensual, 0) / 4, 2)
+                            ELSE COALESCE(trabajador.SueldoMensual, 0) END AS Base, COALESCE(extras.Minutos, 0) AS MinutosExtra,
                        0 AS ImporteExtra, 0 AS Descuento
                 FROM dbo.TrabajadorHYT AS trabajador
                 OUTER APPLY (

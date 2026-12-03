@@ -1,0 +1,14 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Script/086_CorrelativosMaestrosHYT.sql",
+    "StoreProcedure/spu_MantCliente_Guardar.sql",
+    "StoreProcedure/spu_MantTienda_Guardar.sql",
+    "StoreProcedure/spu_MantZona_Guardar.sql",
+    "StoreProcedure/spu_MantEspecialidad_Guardar.sql",
+    "StoreProcedure/spu_MantTipoServicio_Guardar.sql",
+    "StoreProcedure/spu_MantTarifario_Guardar.sql",
+    "StoreProcedure/spu_MaterialTarifa_Guardar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_Guardar.sql"
+  ]
+}

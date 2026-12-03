@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Expone banco y cuenta en listados autorizados que los soliciten. Excluye abonos anulados del total pagado.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -16,7 +17,8 @@ CREATE OR ALTER PROCEDURE dbo.spu_CostoProveedor_Listar
     @Desde DATE = NULL,
     @Hasta DATE = NULL,
     @EstadoFiltro VARCHAR(10) = NULL,
-    @Buscar NVARCHAR(180) = NULL
+    @Buscar NVARCHAR(180) = NULL,
+    @IncluirDatosBancarios BIT = 0
 WITH EXECUTE AS OWNER
 AS
 BEGIN
@@ -45,9 +47,9 @@ BEGIN
                COALESCE(presupuesto.NumeroPresupuesto, presupuesto.NumeroInterno) AS NumeroInterno,
                CONVERT(DATE, DATEADD(HOUR, -5, costo.FechaRegistro)) AS FechaCosto,
                costo.ProveedorId, proveedor.RazonSocial, costo.Descripcion, costo.MonedaCodigo,
-               CASE WHEN @CostoProveedorId IS NOT NULL AND @VerPago = 1
+               CASE WHEN @VerPago = 1 AND (@CostoProveedorId IS NOT NULL OR (@IncluirDatosBancarios = 1 AND @VerCuenta = 1))
                     THEN proveedor.Banco END AS Banco,
-               CASE WHEN @CostoProveedorId IS NOT NULL AND @VerPago = 1 AND @VerCuenta = 1
+               CASE WHEN @VerPago = 1 AND @VerCuenta = 1 AND (@CostoProveedorId IS NOT NULL OR @IncluirDatosBancarios = 1)
                     THEN proveedor.NumeroCuenta END AS NumeroCuenta,
                costo.DocumentoSustento, costo.Importe, saldo.Pagado,
                costo.Importe - saldo.Pagado AS Pendiente,
@@ -62,7 +64,7 @@ BEGIN
         OUTER APPLY (
             SELECT CONVERT(DECIMAL(18,2), COALESCE(SUM(pago.Importe), 0)) AS Pagado
             FROM dbo.PagoProveedorHYT AS pago
-            WHERE pago.CostoProveedorId = costo.CostoProveedorId
+            WHERE pago.CostoProveedorId = costo.CostoProveedorId AND pago.FechaAnulacion IS NULL
         ) AS saldo
         WHERE (@PresupuestoId IS NULL OR costo.PresupuestoId = @PresupuestoId)
           AND (@ProveedorId IS NULL OR costo.ProveedorId = @ProveedorId)

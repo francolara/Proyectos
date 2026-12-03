@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Presenta la acción Consultar para cada cargo. Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.WorkerPositionsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Listado de cargos con filtros y enlaces a la ficha independiente. *@
 @{
@@ -5,10 +6,9 @@
     ViewData["Title"] = "Cargos";
     var grid = new GridModel
     {
-        Label = "Cargos", Controller = "WorkerPositions", Headers = ["Cargo", "Estado"],
+        Label = "Cargos", Controller = "WorkerPositions", ConsultEditAction = "Details", Headers = ["Cargo", "Estado"],
         Rows = Model.Positions.Select(position => new GridRow(position.Id.ToString(),
-            [position.Name, position.Active ? "Activo" : "Inactivo"], CanView: false,
-            Actions: Model.CanEdit ? [new("Editar", Url.Action("Details", new { id = position.Id })!)] : [])).ToArray(),
+            [position.Name, position.Active ? "Activo" : "Inactivo"], CanEdit: Model.CanEdit)).ToArray(),
         TotalRecords = Model.Total, Page = Model.Page,
         Query = Model.Search is null ? [] : new() { ["search"] = Model.Search }
     };
@@ -17,7 +17,7 @@
     <div><h1>Cargos</h1><p>Administra los puestos que se pueden asignar a los trabajadores.</p></div>
     @if (Model.CanEdit) { <a asp-action="Details" class="hyt-button-primary">Nuevo cargo</a> }
 </header>
-@if (TempData["PositionSaved"] is string message) { <p role="status">@message</p> }
+@if (TempData["PositionSaved"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 <form method="get" asp-action="Index" class="hyt-filters">
     <div class="hyt-field">
         <label for="position-search">Buscar por cargo</label>

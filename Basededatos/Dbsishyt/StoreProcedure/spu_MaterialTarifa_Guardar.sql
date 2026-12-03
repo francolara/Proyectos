@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el correlativo propio del maestro.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Impide duplicar el tarifario directo de un material bajo el bloqueo de creación.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -59,7 +60,7 @@ BEGIN
                 DECLARE @Codigo NVARCHAR(40),@Numero BIGINT;
                 WHILE 1=1
                 BEGIN
-                    SET @Numero=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                    SET @Numero=NEXT VALUE FOR dbo.SecuenciaCodigoTarifaMaterial;
                     SET @Codigo=N'TAR-MAT-'+CONVERT(NVARCHAR(20),@Numero);
                     IF NOT EXISTS(SELECT 1 FROM dbo.Tarifario AS tarifa WHERE tarifa.Codigo=@Codigo) BREAK;
                 END;

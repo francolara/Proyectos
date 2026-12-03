@@ -1,0 +1,54 @@
+@* Firma: FRANCO LARA | Create date: 02/12/2026 | Captura la operacion y los importes por factura. *@
+@using System.Globalization
+@using GestionServicios.Web.ViewModels.Billing
+@using GestionServicios.Web.ViewModels.Reporting
+@model CollectionForm
+@{
+    ViewData["Title"] = Model.Invoices.Count == 1 ? "Registrar cobro" : "Registrar cobro masivo";
+    var currency = ListingReport.Text(Model.Invoices[0], "Moneda");
+}
+<header class="hyt-page-header">
+    <div><h1>@ViewData["Title"]</h1><p>@ListingReport.Text(Model.Invoices[0], "Cliente") · @currency</p></div>
+    <a class="hyt-button-secondary" asp-action="Index">Volver a Cobranza</a>
+</header>
+<form method="post" asp-action="Save" class="hyt-panel hyt-master-form" data-hyt-save data-collection-form>
+    <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
+    <input type="hidden" name="OperationId" value="@Model.Input.OperationId" />
+    <div class="hyt-master-fields">
+        <div class="hyt-field"><partial name="_DatePicker" model='@(new DatePickerModel("Date", "Fecha de cobro", Model.Input.Date, Required:true, Max:Model.Today))' /></div>
+        <div class="hyt-field">
+            <label for="collection-payment-method">Medio de pago</label>
+            <select id="collection-payment-method" name="Method" required>
+                <option value="">Selecciona</option>
+                @foreach (var method in CollectionPage.DirectMethods) { <option value="@method" selected="@(method == Model.Input.Method)">@CollectionPage.Method(method)</option> }
+            </select>
+        </div>
+        <div class="hyt-field"><label for="collection-reference">Número de operación o referencia</label>
+            <input id="collection-reference" name="Reference" value="@Model.Input.Reference" maxlength="100" required /></div>
+    </div>
+    <div class="hyt-table-wrap">
+        <table class="hyt-table">
+            <thead><tr><th scope="col">Factura</th><th scope="col" class="hyt-money">Saldo (@currency)</th><th scope="col" class="hyt-money">Importe a cobrar (@currency)</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Input.Rows.Count; i++)
+            {
+                var input = Model.Input.Rows[i];
+                var invoice = Model.Invoices.Single(row => row.GetProperty("ComprobanteId").GetInt64() == input.InvoiceId);
+                var number = ListingReport.Text(invoice,"Factura");
+                var balance = ListingReport.Amount(invoice,"Saldo") ?? 0m;
+                <tr>
+                    <td>@number<input type="hidden" name="Rows[@i].InvoiceId" value="@input.InvoiceId" /></td>
+                    <td class="hyt-money">@ListingReport.Money(balance)</td>
+                    <td><input name="Rows[@i].Amount" data-collection-amount data-hyt-money type="number" step="0.01" min="0.01" max="@balance.ToString(CultureInfo.InvariantCulture)"
+                               inputmode="decimal" value="@input.Amount?.ToString("0.00", CultureInfo.InvariantCulture)" aria-label="Importe a cobrar de @number" required /></td>
+                </tr>
+            }
+            </tbody>
+            <tfoot><tr><th scope="row" colspan="2">Total a registrar (@currency)</th><td class="hyt-money"><output data-collection-total>@ListingReport.Money(Model.Input.Rows.Sum(row => row.Amount))</output></td></tr></tfoot>
+        </table>
+    </div>
+    <div class="hyt-form-actions"><button type="submit" class="hyt-button-primary">Confirmar cobro</button><a asp-action="Index" class="hyt-button-secondary">Cancelar</a></div>
+</form>
+@section Scripts {
+    <script src="~/hyt-collections.js" asp-append-version="true" defer></script>
+}

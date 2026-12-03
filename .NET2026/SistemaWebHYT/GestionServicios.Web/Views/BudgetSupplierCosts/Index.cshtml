@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.BudgetSupplierCostsPage
 @* Firma: FRANCO LARA - 09/11/2026 | Listado de costos por presupuesto con alta en pop-up. Alinea importes y cantidades en la grilla. *@
@@ -16,7 +17,7 @@
 </header>
 @if (TempData["SupplierCostSaved"] is string message)
 {
-    <p role="status">@message</p>
+    <p class="hyt-success-notice" role="status">@message</p>
 }
 <h2>Costos registrados</h2>
 @if (Model.Costs.Count == 0)

@@ -1,0 +1,9 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Separa la vista previa de la descarga de un documento de pago. *@
+@model PaymentDocumentLinks
+<li class="hyt-payment-document">
+    <span>@Model.Name</span>
+    <span class="hyt-payment-document-actions">
+        <a href="@Model.PreviewUrl" target="_blank" rel="noopener" aria-label="@($"Visualizar {Model.Name} en una pestaña nueva")">Visualizar</a>
+        <a href="@Model.DownloadUrl" aria-label="@($"Descargar {Model.Name}")">Descargar</a>
+    </span>
+</li>

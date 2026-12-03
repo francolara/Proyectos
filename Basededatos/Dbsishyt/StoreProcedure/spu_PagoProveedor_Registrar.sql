@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Ignora abonos anulados en el saldo y protege el reintento.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -55,6 +56,9 @@ BEGIN
 
         IF @PagoId IS NOT NULL
         BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.PagoProveedorHYT AS pago
+                       WHERE pago.PagoProveedorId = @PagoId AND pago.FechaAnulacion IS NOT NULL)
+                THROW 51000, N'El abono de esta operacion ya fue anulado. Abre un registro nuevo.', 1;
             IF NOT EXISTS (
                 SELECT 1 FROM dbo.PagoProveedorHYT AS pago
                 WHERE pago.PagoProveedorId = @PagoId AND pago.UsuarioRegistro = @UsuarioId
@@ -70,7 +74,7 @@ BEGIN
             DECLARE @Pagado DECIMAL(18,2);
             SELECT @Pagado = COALESCE(SUM(pago.Importe), 0)
             FROM dbo.PagoProveedorHYT AS pago
-            WHERE pago.CostoProveedorId = @CostoProveedorId;
+            WHERE pago.CostoProveedorId = @CostoProveedorId AND pago.FechaAnulacion IS NULL;
 
             IF @Importe > @Costo - @Pagado
                 THROW 51000, N'El importe excede el saldo pendiente.', 1;

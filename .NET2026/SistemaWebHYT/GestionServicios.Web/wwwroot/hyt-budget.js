@@ -1,4 +1,4 @@
-// Firma: FRANCO LARA | Create date: 02/12/2026 | Carga la posicion al seleccionar un material y muestra separadores de miles.
+// Firma: FRANCO LARA | Create date: 02/12/2026 | Carga la posicion al seleccionar un material y muestra separadores de miles. Conserva el firmante y su cargo al actualizar datos sugeridos.
 // Firma: FRANCO LARA - 10/11/2026 | Precarga la tarifa del material y el código SAP del cliente.
 // Firma: FRANCO LARA - 06/11/2026 | Tarifa del material disponible sin cliente; iconos compactos con ayudas accesibles. Selección del nombre del tipo de servicio y títulos SAP; sin aviso al completar cantidades ni confirmación de moneda.
 // Firma: FRANCO LARA - 03/11/2026 | Presupuestos MVC: ayudas, partidas, previsualización y revalorización explícita.
@@ -150,8 +150,6 @@ if(form){
             sapPending=false;
             if(overwrite){
                 for(const [key,value] of Object.entries({ZonaTexto:data.Tienda?.ZonaTexto,ContratoMarco:data.Proveedor?.ContratoMarco}))header(key).value=value??'';
-                if(!header('Firmante').value)header('Firmante').value=data.Empresa?.NombreFirmante??'';
-                if(!header('CargoFirmante').value)header('CargoFirmante').value=data.Empresa?.CargoFirmante??'';
             }
             feedback.textContent=data.Tasa?`IGV vigente en la fecha seleccionada: ${number(data.Tasa.Valor*100)} %. ${overwrite?'Datos sugeridos aplicados. Revisa los campos de impresión.':''}`:'No hay tasa de IGV configurada para esta fecha.';
             schedule();

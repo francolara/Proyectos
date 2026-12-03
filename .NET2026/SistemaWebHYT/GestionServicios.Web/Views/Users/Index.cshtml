@@ -1,8 +1,13 @@
+@* Firma: FRANCO LARA - 02/12/2026 | Ofrece una sola acción Consultar para abrir la ficha según el permiso. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Administración de acceso y trazabilidad HYT. *@
 @using GestionServicios.Web.ViewModels.Security
 @using GestionServicios.Web.Security
 @model UserListModel
-@{ ViewData["Title"] = "Usuarios y permisos"; ViewData["Wide"] = true; }
+@{
+    ViewData["Title"] = "Usuarios y permisos";
+    ViewData["Wide"] = true;
+    var consultAction = User.HasClaim(AccessService.PermissionClaim, "USUARIOS.MODIFICAR") ? "Edit" : "Detail";
+}
 <header class="hyt-page-header">
     <div><h1>Usuarios y permisos</h1><p>Administra las cuentas y sus perfiles de acceso.</p></div>
     @if (User.HasClaim(AccessService.PermissionClaim, "USUARIOS.CREAR"))
@@ -34,9 +39,8 @@
     <tr><td>@SecurityDisplay.Name(row)</td><td>@row.Text("Email")</td><td>@row.Text("Perfil")</td>
         <td>@(row.Flag("Activo") ? "Activo" : "Inactivo")</td><td>@situation</td><td>@row.Date("UltimoIngreso", "Sin ingresos")</td>
         <td class="hyt-actions-column"><div class="hyt-grid-actions">
-            <a class="hyt-button-secondary" asp-action="Detail" asp-route-id="@id">Ver</a>
-            @if (User.HasClaim(AccessService.PermissionClaim, "USUARIOS.MODIFICAR"))
-            { <a class="hyt-button-secondary" asp-action="Edit" asp-route-id="@id">Editar</a> }
+            <a class="hyt-button-secondary hyt-action-button hyt-record-action" data-hyt-record-action="consult"
+               asp-action="@consultAction" asp-route-id="@id">Consultar</a>
         </div></td>
     </tr>
 }

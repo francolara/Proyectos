@@ -1,12 +1,13 @@
 @* Firma: FRANCO LARA | Create date: 24/11/2026 | Observación y documentos del pago en filas de ancho completo. *@
-@model string
+@* Firma: FRANCO LARA - 02/12/2026 | Recupera la observación tras una confirmación rechazada. *@
+@model GestionServicios.Web.Controllers.PaymentConfirmationFields
 <div class="hyt-field hyt-field-wide">
-    <label for="@(Model + "-observation")">Observación</label>
-    <textarea id="@(Model + "-observation")" name="Observation" maxlength="1000" rows="3"></textarea>
+    <label for="@(Model.Id + "-observation")">Observación</label>
+    <textarea id="@(Model.Id + "-observation")" name="Observation" maxlength="1000" rows="3">@Model.Error?.Observation</textarea>
 </div>
 <div class="hyt-field hyt-field-wide">
-    <label for="@(Model + "-attachments")">Adjuntar documentos</label>
-    <input id="@(Model + "-attachments")" name="Attachments" type="file" multiple
-           accept=".pdf,.png,.jpg,.jpeg" aria-describedby="@(Model + "-attachments-help")" />
-    <small id="@(Model + "-attachments-help")">PDF, PNG o JPG. Hasta 15 MB en total.</small>
+    <label for="@(Model.Id + "-attachments")">Adjuntar documentos</label>
+    <input id="@(Model.Id + "-attachments")" name="Attachments" type="file" multiple
+           accept=".pdf,.png,.jpg,.jpeg" aria-describedby="@(Model.Id + "-attachments-help")" />
+    <small id="@(Model.Id + "-attachments-help")">PDF, PNG o JPG. Hasta 15 MB en total.</small>
 </div>

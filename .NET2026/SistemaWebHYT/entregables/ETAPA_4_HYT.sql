@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 02/12/2026 | Instala los correlativos independientes de maestros.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -115,6 +116,26 @@ END;
 GO
 
 
+-- Fuente: Script/086_CorrelativosMaestrosHYT.sql
+USE [SistemaWebHYT];
+GO
+IF OBJECT_ID(N'dbo.SecuenciaCodigoCliente',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoCliente AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTienda',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTienda AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoZona',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoZona AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoEspecialidad',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoEspecialidad AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTipoServicio',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTipoServicio AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTarifario',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTarifario AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+IF OBJECT_ID(N'dbo.SecuenciaCodigoTarifaMaterial',N'SO') IS NULL
+    CREATE SEQUENCE dbo.SecuenciaCodigoTarifaMaterial AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;
+GO
+
+
 -- Fuente: StoreProcedure/spu_MantTarifario_Guardar.sql
 USE [SistemaWebHYT];
 GO
@@ -127,6 +148,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT = 0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'TARIFARIOS.CREAR' ELSE N'TARIFARIOS.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF NOT EXISTS
         (
             SELECT 1 FROM dbo.AspNetUsers AS usuario
@@ -153,6 +176,9 @@ BEGIN
             SELECT @Anterior=(SELECT anterior.Codigo, anterior.Nombre, anterior.ClienteId, anterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.Tarifario AS anterior WITH (UPDLOCK,HOLDLOCK)
             WHERE anterior.TarifarioId=@Id AND anterior.VersionFila=@VersionOriginal;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'TARIFARIOS.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El registro cambió o ya no existe. Vuelve a consultarlo.',1;
         END;
         IF @ClienteId IS NOT NULL AND (@Id IS NULL OR COALESCE(TRY_CONVERT(BIGINT,JSON_VALUE(@Anterior,N'$.ClienteId')),-1)<>@ClienteId) AND NOT EXISTS (SELECT 1 FROM dbo.Cliente AS destino WITH (HOLDLOCK) WHERE destino.ClienteId=@ClienteId AND destino.Activo = 1) THROW 51212,N'[HYT_VALIDACION] Referencia inexistente o no disponible: ClienteId.',1;
@@ -165,7 +191,7 @@ BEGIN
             IF @BloqueoCodigo<0 THROW 51224,N'[HYT_VALIDACION] No se pudo asignar el código interno. Inténtalo nuevamente.',1;
             WHILE 1=1
             BEGIN
-                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                SET @SiguienteCodigo=NEXT VALUE FOR dbo.SecuenciaCodigoTarifario;
                 SET @TextoCodigo=CONVERT(NVARCHAR(20),@SiguienteCodigo);
                 SET @Codigo=N'TAR-'+CASE WHEN LEN(@TextoCodigo)<6 THEN REPLICATE(N'0',6-LEN(@TextoCodigo)) ELSE N'' END+@TextoCodigo;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Tarifario AS existente WITH(UPDLOCK,HOLDLOCK) WHERE existente.Codigo=@Codigo) BREAK;
@@ -651,6 +677,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @Propia BIT=0;
     BEGIN TRY
+        IF dbo.fn_HYTPermiso(@UsuarioId,CASE WHEN @Id IS NULL THEN N'TARIFARIOS.CREAR' ELSE N'TARIFARIOS.MODIFICAR' END) = 0
+            THROW 51700,N'[HYT_PERMISO] No tiene permiso para esta acción.',1;
         IF @@TRANCOUNT<>0 THROW 51202,N'[HYT_VALIDACION] La operación administra su transacción.',1;
         IF EXISTS(SELECT permiso.Codigo FROM (VALUES(N'MATERIALES.CONSULTAR'),(N'TARIFARIOS.CONSULTAR'),(N'TARIFARIOS.EDITAR')) AS permiso(Codigo)
             WHERE NOT EXISTS(SELECT 1 FROM dbo.AspNetUsers AS usuario INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
@@ -674,6 +702,9 @@ BEGIN
             WHERE precio.PartidaId=@Id AND precio.MaterialId=@MaterialId AND precio.VersionFila=@VersionOriginal
               AND (tarifa.EsTarifarioMaterial=1 OR version.Estado=N'BORRADOR');
             IF @Anterior IS NULL THROW 51209,N'[HYT_CONCURRENCIA] El tarifario cambió o no permite edición. Vuelve a consultarlo.',1;
+            IF @Id IS NOT NULL AND @Activo <> TRY_CONVERT(BIT, JSON_VALUE(@Anterior,N'$.Activo'))
+                AND dbo.fn_HYTPermiso(@UsuarioId,N'TARIFARIOS.ACTIVAR') = 0
+                THROW 51700,N'[HYT_PERMISO] No tiene permiso para activar o desactivar este registro.',1;
             UPDATE dbo.TarifarioPartida SET CodigoTipoIGV=@CodigoTipoIGV,PrecioPEN=@PrecioPEN,PrecioUSD=@PrecioUSD,Activo=@Activo,
                 FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE PartidaId=@Id;
         END
@@ -688,7 +719,7 @@ BEGIN
                 DECLARE @Codigo NVARCHAR(40),@Numero BIGINT;
                 WHILE 1=1
                 BEGIN
-                    SET @Numero=NEXT VALUE FOR dbo.SecuenciaCodigoInterno;
+                    SET @Numero=NEXT VALUE FOR dbo.SecuenciaCodigoTarifaMaterial;
                     SET @Codigo=N'TAR-MAT-'+CONVERT(NVARCHAR(20),@Numero);
                     IF NOT EXISTS(SELECT 1 FROM dbo.Tarifario AS tarifa WHERE tarifa.Codigo=@Codigo) BREAK;
                 END;
@@ -699,6 +730,8 @@ BEGIN
             END;
             SELECT @VersionId=version.VersionId FROM dbo.TarifarioVersion AS version WHERE version.TarifarioId=@TarifarioId AND version.NumeroVersion=1;
             IF @VersionId IS NULL THROW 51227,N'[HYT_VALIDACION] No se pudo preparar el tarifario.',1;
+            IF EXISTS(SELECT 1 FROM dbo.TarifarioPartida AS partida WITH(UPDLOCK,HOLDLOCK) WHERE partida.VersionId=@VersionId AND partida.MaterialId=@MaterialId)
+                THROW 51227,N'[HYT_VALIDACION] El material ya tiene un tarifario. Edita el registro existente.',1;
             INSERT INTO dbo.TarifarioPartida(VersionId,MaterialId,CodigoMoneda,CodigoTipoIGV,PrecioPEN,PrecioUSD,CodigoMaterialSAP,Activo,UsuarioRegistro)
             VALUES(@VersionId,@MaterialId,N'PEN',@CodigoTipoIGV,@PrecioPEN,@PrecioUSD,@CodigoSAP,@Activo,@UsuarioId);
             SET @Id=CONVERT(BIGINT,SCOPE_IDENTITY());
