@@ -1,8 +1,9 @@
 @model GestionServicios.Web.Controllers.SupplierCostSupplierLookup
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social en la ayuda de proveedores. *@
 @* Firma: FRANCO LARA - 09/11/2026 | Ayuda de proveedores activos por RUC o razón social. Alinea importes y cantidades en la grilla. *@
 <form method="get" asp-action="ChooseSupplier" asp-route-id="@Model.BudgetId" class="hyt-filters" data-supplier-search>
     <div class="hyt-field">
-        <label for="supplier-lookup-search">RUC o razón social</label>
+        <label for="supplier-lookup-search">RUC, razón social o referencia</label>
         <input id="supplier-lookup-search" type="search" name="search" value="@Model.Search" maxlength="180" />
     </div>
     <button type="submit" class="hyt-button-primary">Buscar</button>
@@ -18,9 +19,9 @@
         @foreach (var supplier in Model.Suppliers)
         {
             <tr>
-                <td>@supplier.TaxId</td><td>@supplier.Name</td>
+                <td>@supplier.TaxId</td><td>@supplier.DisplayName</td>
                 <td><button type="button" class="hyt-button-secondary" data-supplier-select="@supplier.Id"
-                    data-supplier-name="@supplier.Name (@supplier.TaxId)" aria-label="Seleccionar @supplier.Name">Seleccionar</button></td>
+                    data-supplier-name="@supplier.DisplayName (@supplier.TaxId)" aria-label="Seleccionar @supplier.DisplayName">Seleccionar</button></td>
             </tr>
         }
         </tbody>

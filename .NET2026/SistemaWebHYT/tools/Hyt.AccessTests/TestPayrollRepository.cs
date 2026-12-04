@@ -10,6 +10,7 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
         new(2025, 1, 1), null, null, null, true, new byte[8], 1);
     private VacationPeriod? period;
     private VacationEntry? vacation;
+    private readonly List<VacationSchedule> schedule = [];
     private WorkShift? shift;
     private PersonalMovement? movement;
     private PersonalTermination? termination;
@@ -220,7 +221,7 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     {
         supplier = supplier with
         {
-            Name = input.Name, Account = input.Account,
+            Name = input.Name, Account = input.Account, Reference = input.Reference, PaymentDocument = input.PaymentDocument,
             WithholdingAccount = input.UpdateWithholdingAccount ? input.WithholdingAccount : supplier.WithholdingAccount
         };
         return Task.FromResult(1L);
@@ -233,7 +234,8 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     public Task<long> SaveCostAsync(string actor, SupplierCostInput input, CancellationToken ct)
     {
         cost = new(1, input.BudgetId, "PPTO-1", input.SupplierId, supplier.Name, input.Description, input.Currency,
-            input.Document, input.Amount, 0, input.Amount, "PENDIENTE", supplier.Bank, supplier.Account, 1);
+            input.Document, input.Amount, 0, input.Amount, "PENDIENTE", supplier.Bank, supplier.Account, 1,
+            SupplierReference: supplier.Reference);
         return Task.FromResult(1L);
     }
 
@@ -264,7 +266,7 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     }
 
     public Task<IReadOnlyList<Worker>> WorkersAsync(string actor, long? workerId, string? search, string? kind, int page, CancellationToken ct, bool? active = null)
-        => Task.FromResult<IReadOnlyList<Worker>>(active is null || worker.Active == active ? [worker] : []);
+        => Task.FromResult<IReadOnlyList<Worker>>(active is null || worker.Active == active ? [worker with { ScheduledVacations = schedule.Count(item => item.Status == "PROGRAMADA") }] : []);
 
     public Task<IReadOnlyList<WorkerPosition>> PositionsAsync(string actor, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<WorkerPosition>>([new(1, "Supervisor", true, new byte[8])]);
@@ -288,6 +290,32 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     {
         period = new(1, input.From.ToDateTime(TimeOnly.MinValue), input.To.ToDateTime(TimeOnly.MinValue), input.Days, 0, 0, input.Days);
         return Task.FromResult(1L);
+    }
+
+    public Task<IReadOnlyList<VacationSchedule>> VacationScheduleAsync(string actor, long workerId, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<VacationSchedule>>(schedule.OrderBy(item => item.From).ToArray());
+
+    public Task<long> SaveVacationScheduleAsync(string actor, long workerId, VacationScheduleInput input, CancellationToken ct)
+    {
+        var id = input.Id ?? schedule.Select(item => item.Id).DefaultIfEmpty().Max() + 1;
+        schedule.RemoveAll(item => item.Id == id);
+        schedule.Add(new(id, input.From.ToDateTime(TimeOnly.MinValue), input.To.ToDateTime(TimeOnly.MinValue),
+            input.To.DayNumber - input.From.DayNumber + 1, input.Note, new byte[8]));
+        return Task.FromResult(id);
+    }
+
+    public Task<long> CancelVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, string reason, CancellationToken ct)
+    {
+        var index = schedule.FindIndex(item => item.Id == scheduleId);
+        schedule[index] = schedule[index] with { Status = "ANULADA", CancelledAt = DateTime.UtcNow, CancelReason = reason };
+        return Task.FromResult(scheduleId);
+    }
+
+    public Task<long> TakeVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, long periodId, CancellationToken ct)
+    {
+        var index = schedule.FindIndex(item => item.Id == scheduleId);
+        schedule[index] = schedule[index] with { Status = "TOMADA", VacationId = 1, VacationStatus = "APROBADA" };
+        return Task.FromResult(scheduleId);
     }
 
     public Task<long> SaveVacationAsync(string actor, long workerId, VacationInput input, CancellationToken ct)

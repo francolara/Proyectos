@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social del proveedor. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.BudgetSupplierCostsPage
@@ -33,7 +34,7 @@ else
             @foreach (var cost in Model.Costs)
             {
                 <tr>
-                    <td>@cost.SupplierName</td><td>@cost.Description</td><td>@cost.Document</td>
+                    <td>@cost.SupplierDisplayName</td><td>@cost.Description</td><td>@cost.Document</td>
                     <td>@cost.Currency</td><td>@cost.Amount.ToString("N2")</td><td>@cost.Paid.ToString("N2")</td><td>@cost.Balance.ToString("N2")</td>
                 </tr>
             }

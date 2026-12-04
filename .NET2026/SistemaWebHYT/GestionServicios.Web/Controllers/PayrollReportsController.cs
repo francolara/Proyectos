@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 04/12/2026 | Muestra, filtra y exporta la referencia junto a la razón social del proveedor.
 // Firma: FRANCO LARA - 17/11/2026 | Exporta CSV UTF-8 con BOM y conserva tildes en Excel sin la directiva sep.
 using System.Globalization;
 using System.Security.Claims;
@@ -107,7 +108,7 @@ public sealed class PayrollReportsController(IPersonalPaymentsRepository reposit
             ? report with { Personal = report.Personal.Where(row => (filter.Type is null || row.TipoTrabajador == filter.Type)
                 && Matches(row.NombreCompleto, filter.Search)).ToArray() }
             : report with { Proveedores = report.Proveedores.Where(row =>
-                (Matches(row.RazonSocial, filter.Search) || Matches(row.NumeroInterno, filter.Search))
+                (Matches(row.NombreProveedor, filter.Search) || Matches(row.NumeroInterno, filter.Search))
                 && (filter.Status is null || (filter.Status == "PENDIENTE" ? row.Pendiente > 0 : row.Pendiente == 0))).ToArray() };
 
     // Firma: FRANCO LARA - 10/11/2026 | CSV para Excel con título, filtros y columnas del reporte HTML.
@@ -145,7 +146,7 @@ public sealed class PayrollReportsController(IPersonalPaymentsRepository reposit
             AddRow(Cell($"{page.Count} registros"));
             AddRow("Proveedor", "Presupuesto", "Moneda", "Costo", "Pagado en el mes", "Pagado acumulado", "Pendiente");
             foreach (var row in report.Proveedores)
-                AddRow(Cell(row.RazonSocial), Cell(row.NumeroInterno), Cell(row.MonedaCodigo),
+                AddRow(Cell(row.NombreProveedor), Cell(row.NumeroInterno), Cell(row.MonedaCodigo),
                     Amount(row.Costo), Amount(row.PagadoMes), Amount(row.PagadoAcumulado), Amount(row.Pendiente));
         }
 

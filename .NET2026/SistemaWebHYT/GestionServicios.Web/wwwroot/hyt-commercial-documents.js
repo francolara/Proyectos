@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia del proveedor junto a la razón social en la ayuda de terceros; el comprobante guarda solo la razón social.
 // Firma: FRANCO LARA - 17/11/2026 | Muestra guía y OC en la ayuda de presupuestos para ventas. Permite cambiar cliente y presupuestos en la edición sin salir del formulario y filtra las series de emisión por tipo.
 // Firma: FRANCO LARA - 10/11/2026 | Ayudas de terceros, búsqueda de presupuestos y cálculo automático de importes, subtotal, IGV, total y detracción con moneda de depósito en compras.
 import { setDialog } from "./hyt-ui.js";
@@ -310,7 +311,7 @@ if (lookup && form) {
             for (const party of parties) {
                 const row = results.insertRow();
                 row.insertCell().textContent = party.DocumentoTercero;
-                row.insertCell().textContent = party.NombreTercero;
+                row.insertCell().textContent = party.ReferenciaTercero ? `${party.NombreTercero} (${party.ReferenciaTercero})` : party.NombreTercero;
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'hyt-button-secondary hyt-action-button';

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Guarda la referencia libre y el comprobante de pago (factura, recibo por honorarios o libre) con auditoria.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Guarda y valida la cuenta de detracciones por separado con permiso bancario y auditoria.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -19,7 +20,9 @@ CREATE OR ALTER PROCEDURE dbo.spu_ProveedorHYT_Guardar
     @CuentaInterbancaria VARCHAR(100) = NULL,
     @ActualizarCCI BIT = 0,
     @CuentaDetracciones VARCHAR(100) = NULL,
-    @ActualizarCuentaDetracciones BIT = 0
+    @ActualizarCuentaDetracciones BIT = 0,
+    @Referencia NVARCHAR(150) = NULL,
+    @ComprobantePago VARCHAR(20) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -32,6 +35,11 @@ BEGIN
         IF @Ruc IS NULL OR LEN(@Ruc) <> 11 OR @Ruc LIKE '%[^0-9]%'
            OR @RazonSocial IS NULL OR @Activo IS NULL
             THROW 51000, N'Indique un RUC de once digitos y la razon social.', 1;
+
+        SET @Referencia = NULLIF(TRIM(@Referencia), N'');
+        SET @ComprobantePago = NULLIF(TRIM(@ComprobantePago), '');
+        IF @ComprobantePago IS NOT NULL AND @ComprobantePago NOT IN ('FACTURA', 'RECIBO_HONORARIOS', 'LIBRE')
+            THROW 51000, N'Seleccione un comprobante de pago valido.', 1;
 
         SET @Banco = NULLIF(TRIM(@Banco), N'');
         SET @NumeroCuenta = NULLIF(TRIM(@NumeroCuenta), N'');
@@ -65,11 +73,13 @@ BEGIN
         DECLARE @Accion NVARCHAR(60) = N'MODIFICAR';
         IF @ProveedorId IS NULL
         BEGIN
-            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CuentaDetracciones)
+            INSERT INTO dbo.ProveedorHYT (Ruc, RazonSocial, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CuentaDetracciones,
+                                          Referencia, ComprobantePago)
             VALUES (@Ruc, @RazonSocial, CASE WHEN @ActualizarCuenta = 1 THEN @Banco END,
                     CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END,
                     CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo,
-                    CASE WHEN @ActualizarCuentaDetracciones = 1 THEN @CuentaDetracciones END);
+                    CASE WHEN @ActualizarCuentaDetracciones = 1 THEN @CuentaDetracciones END,
+                    @Referencia, @ComprobantePago);
             SET @ProveedorId = SCOPE_IDENTITY();
             SET @Accion = N'CREAR';
         END
@@ -77,6 +87,7 @@ BEGIN
         BEGIN
             UPDATE dbo.ProveedorHYT
             SET Ruc = @Ruc, RazonSocial = @RazonSocial, Activo = @Activo,
+                Referencia = @Referencia, ComprobantePago = @ComprobantePago,
                 Banco = CASE WHEN @ActualizarCuenta = 1 THEN @Banco ELSE Banco END,
                 CuentaInterbancaria = CASE WHEN @ActualizarCuenta = 1 AND @Banco IS NULL THEN NULL
                     WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria ELSE CuentaInterbancaria END,
@@ -92,7 +103,8 @@ BEGIN
         DECLARE @RegistroId NVARCHAR(100) = CONVERT(NVARCHAR(100), @ProveedorId);
         DECLARE @CorrelacionId UNIQUEIDENTIFIER = NEWID();
         DECLARE @Cambios NVARCHAR(MAX) = (
-            SELECT @Ruc AS Ruc, @RazonSocial AS RazonSocial, @Activo AS Activo,
+            SELECT @Ruc AS Ruc, @RazonSocial AS RazonSocial, @Referencia AS Referencia,
+                   @ComprobantePago AS ComprobantePago, @Activo AS Activo,
                    @ActualizarCuenta AS ActualizoCuenta, @ActualizarCCI AS ActualizoCCI,
                    @ActualizarCuentaDetracciones AS ActualizoCuentaDetracciones
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER

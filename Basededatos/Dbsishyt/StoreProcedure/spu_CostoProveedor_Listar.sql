@@ -5,6 +5,7 @@
 -- Description:   Consulta costos, saldos y datos de pago con filtros de fecha, estado y busqueda.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Agrega el comprobante de compra vinculado cuando está disponible el módulo de compras.
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Devuelve la referencia del proveedor al final y busca tambien por ella.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_CostoProveedor_Listar
@@ -56,7 +57,8 @@ BEGIN
                CASE WHEN saldo.Pagado = 0 THEN N'PENDIENTE'
                     WHEN saldo.Pagado = costo.Importe THEN N'PAGADO' ELSE N'PARCIAL' END AS Estado,
                COUNT_BIG(1) OVER () AS Total,
-               CAST(NULL AS NVARCHAR(70)) AS FacturaCompra
+               CAST(NULL AS NVARCHAR(70)) AS FacturaCompra,
+               proveedor.Referencia AS ReferenciaProveedor
         INTO #Pagina
         FROM dbo.CostoProveedorPresupuesto AS costo
         INNER JOIN dbo.Presupuesto AS presupuesto ON presupuesto.PresupuestoId = costo.PresupuestoId
@@ -73,6 +75,7 @@ BEGIN
           AND (@HastaUtc IS NULL OR costo.FechaRegistro < @HastaUtc)
           AND (@Buscar IS NULL
                OR CHARINDEX(@Buscar, proveedor.RazonSocial COLLATE Latin1_General_100_CI_AI) > 0
+               OR CHARINDEX(@Buscar, proveedor.Referencia COLLATE Latin1_General_100_CI_AI) > 0
                OR CHARINDEX(@Buscar, proveedor.Ruc) > 0
                OR CHARINDEX(@Buscar, costo.Descripcion COLLATE Latin1_General_100_CI_AI) > 0
                OR CHARINDEX(@Buscar, presupuesto.NumeroPresupuesto) > 0
@@ -96,7 +99,8 @@ BEGIN
 
         SELECT pagina.CostoProveedorId,pagina.PresupuestoId,pagina.NumeroInterno,pagina.FechaCosto,
             pagina.ProveedorId,pagina.RazonSocial,pagina.Descripcion,pagina.MonedaCodigo,pagina.Banco,pagina.NumeroCuenta,
-            pagina.DocumentoSustento,pagina.Importe,pagina.Pagado,pagina.Pendiente,pagina.Estado,pagina.Total,pagina.FacturaCompra
+            pagina.DocumentoSustento,pagina.Importe,pagina.Pagado,pagina.Pendiente,pagina.Estado,pagina.Total,pagina.FacturaCompra,
+            pagina.ReferenciaProveedor
         FROM #Pagina AS pagina ORDER BY pagina.CostoProveedorId DESC;
         DROP TABLE #Pagina;
     END TRY

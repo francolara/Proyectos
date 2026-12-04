@@ -71,6 +71,7 @@ public static class SecurityDisplay
         "CONFIRMACIONES" or "CONFIRMACIONCLIENTE" => "Confirmación del cliente",
         "EJECUCION" or "EJECUCIONTRABAJO" => "Ejecución del trabajo",
         "FACTURADO" or "REFERENCIAFACTURACION" => "Facturado",
+        "PROGRAMACIONVACACIONESHYT" => "Programación de vacaciones",
         "CONFIGURACION" or "CONFIGURACIONHYT" => "Configuración HYT",
         "AUDITORIA" => "Auditoría",
         "REPORTES" => "Reportes",

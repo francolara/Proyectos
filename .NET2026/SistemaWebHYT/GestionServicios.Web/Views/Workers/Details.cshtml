@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Agrega el acceso a Programación de vacaciones. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y retira los selectores de tipo y moneda de la cuenta de abono. *@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
@@ -29,6 +30,10 @@
         @if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "VACACIONES.CONSULTAR"))
         {
             <a asp-controller="WorkerVacations" asp-action="Index" asp-route-id="@input.Id" class="hyt-button-secondary">Vacaciones</a>
+            @if (input.Kind == "PLANILLA")
+            {
+                <a asp-controller="WorkerVacationSchedule" asp-action="Index" asp-route-id="@input.Id" class="hyt-button-secondary">Programación de vacaciones</a>
+            }
         }
     </div>
 }

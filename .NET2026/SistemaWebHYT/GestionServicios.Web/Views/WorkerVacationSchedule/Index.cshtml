@@ -1,0 +1,154 @@
+@{ ViewData["Wide"] = true; }
+@model GestionServicios.Web.Controllers.WorkerVacationSchedulePage
+@using GestionServicios.Web.Controllers
+@* Firma: FRANCO LARA - 04/12/2026 | Programación de vacaciones del trabajador: registra y edita periodos con inicio, fin, días calendario y observación; los anula con motivo o los marca como tomados registrando la salida en Vacaciones. *@
+@{
+    ViewData["Title"] = "Programación de vacaciones";
+    var editing = Model.Editing;
+    var cancelling = Model.Cancelling;
+    var taking = Model.Taking;
+    var pending = Model.Schedule.Where(item => item.Status == "PROGRAMADA").ToArray();
+    var taken = Model.Schedule.Where(item => item.Status == "TOMADA").ToArray();
+}
+<header class="hyt-page-header">
+    <div><h1>Programación de vacaciones</h1><p>@Model.WorkerName</p></div>
+    <a asp-controller="Workers" asp-action="Details" asp-route-id="@Model.WorkerId" class="hyt-button-secondary">Volver al trabajador</a>
+</header>
+@if (TempData["VacationScheduleMessage"] is string message)
+{
+    <p class="hyt-validation" role="alert">@message</p>
+}
+@if (!Model.OnPayroll)
+{
+    <p class="hyt-panel hyt-grid-message">La programación de vacaciones es solo para trabajadores en planilla.</p>
+}
+else
+{
+    <section class="hyt-panel hyt-payroll-section" aria-labelledby="schedule-summary-title">
+        <h2 id="schedule-summary-title">Resumen</h2>
+        <p class="hyt-vacation-total"><strong>@pending.Sum(period => (long)period.Days).ToString("N0")</strong> días programados por tomar en @pending.Length @(pending.Length == 1 ? "período" : "períodos")</p>
+        <p>@taken.Sum(period => (long)period.Days).ToString("N0") días ya tomados. Los días se cuentan en calendario, desde la fecha de inicio hasta la fecha de fin inclusive.</p>
+    </section>
+    @if (cancelling is not null)
+    {
+        <section class="hyt-panel hyt-payroll-section" aria-labelledby="schedule-cancel-title">
+            <h2 id="schedule-cancel-title">Anular período</h2>
+            <p>Se anulará el período del @cancelling.From.ToString("dd/MM/yyyy") al @cancelling.To.ToString("dd/MM/yyyy") (@cancelling.Days @(cancelling.Days == 1 ? "día" : "días")). El registro se conserva en la programación.</p>
+            <form asp-action="Cancel" asp-route-id="@Model.WorkerId" method="post" class="hyt-payroll-form" data-hyt-save>
+                <input type="hidden" name="scheduleId" value="@cancelling.Id" />
+                <input type="hidden" name="version" value="@Convert.ToBase64String(cancelling.Version)" />
+                <div class="hyt-master-fields">
+                    <div class="hyt-field">
+                        <label for="vacation-schedule-reason">Motivo de la anulación</label>
+                        <input id="vacation-schedule-reason" name="reason" maxlength="300" required />
+                    </div>
+                </div>
+                <div class="hyt-payroll-actions">
+                    <button type="submit" class="hyt-button-primary">Confirmar anulación</button>
+                    <a asp-action="Index" asp-route-id="@Model.WorkerId" class="hyt-button-secondary">Cancelar</a>
+                </div>
+            </form>
+        </section>
+    }
+    else if (taking is not null)
+    {
+        <section class="hyt-panel hyt-payroll-section" aria-labelledby="schedule-take-title">
+            <h2 id="schedule-take-title">Marcar como tomada</h2>
+            <p>Se registrará una salida aprobada en Vacaciones del @taking.From.ToString("dd/MM/yyyy") al @taking.To.ToString("dd/MM/yyyy") por @taking.Days @(taking.Days == 1 ? "día" : "días"), descontada del período de días reconocidos que elijas.</p>
+            @if (Model.Periods.Count == 0)
+            {
+                <p>El trabajador no tiene periodos de días reconocidos. Regístralos primero en <a asp-controller="WorkerVacations" asp-action="Index" asp-route-id="@Model.WorkerId">Vacaciones</a>.</p>
+                <div class="hyt-payroll-actions"><a asp-action="Index" asp-route-id="@Model.WorkerId" class="hyt-button-secondary">Volver</a></div>
+            }
+            else
+            {
+                <form asp-action="Take" asp-route-id="@Model.WorkerId" method="post" class="hyt-payroll-form" data-hyt-save>
+                    <input type="hidden" name="scheduleId" value="@taking.Id" />
+                    <input type="hidden" name="version" value="@Convert.ToBase64String(taking.Version)" />
+                    <div class="hyt-master-fields">
+                        <div class="hyt-field">
+                            <label for="vacation-schedule-period">Días reconocidos</label>
+                            <select id="vacation-schedule-period" name="periodId" required>
+                                <option value="">Selecciona un período</option>
+                                @foreach (var period in Model.Periods)
+                                {
+                                    <option value="@period.Id" selected="@(Model.Periods.Count == 1)">@period.From.ToString("dd/MM/yyyy") a @period.To.ToString("dd/MM/yyyy") · @period.Available disponibles</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="hyt-payroll-actions">
+                        <button type="submit" class="hyt-button-primary">Confirmar como tomada</button>
+                        <a asp-action="Index" asp-route-id="@Model.WorkerId" class="hyt-button-secondary">Cancelar</a>
+                    </div>
+                </form>
+            }
+        </section>
+    }
+    else if (Model.CanEdit)
+    {
+        <section class="hyt-panel hyt-payroll-section" aria-labelledby="schedule-form-title">
+            <h2 id="schedule-form-title">@(editing is null ? "Programar período" : "Editar período")</h2>
+            <p>Registra uno o varios periodos. Las fechas no pueden cruzarse con otro período programado o tomado.</p>
+            <form asp-action="Save" asp-route-id="@Model.WorkerId" method="post" class="hyt-payroll-form" data-hyt-save>
+                @if (editing is not null)
+                {
+                    <input type="hidden" name="ScheduleId" value="@editing.Id" />
+                    <input type="hidden" name="Version" value="@Convert.ToBase64String(editing.Version)" />
+                }
+                <div class="hyt-master-fields">
+                    <div class="hyt-field">
+                        <label for="vacation-schedule-from">Fecha de inicio</label>
+                        <input id="vacation-schedule-from" type="date" name="From" value="@editing?.From.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="hyt-field">
+                        <label for="vacation-schedule-to">Fecha de fin</label>
+                        <input id="vacation-schedule-to" type="date" name="To" value="@editing?.To.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="hyt-field">
+                        <label for="vacation-schedule-note">Observación</label>
+                        <input id="vacation-schedule-note" name="Note" value="@editing?.Note" maxlength="300" />
+                    </div>
+                </div>
+                <div class="hyt-payroll-actions">
+                    <button type="submit" class="hyt-button-primary">@(editing is null ? "Agregar período" : "Guardar cambios")</button>
+                    @if (editing is not null) { <a asp-action="Index" asp-route-id="@Model.WorkerId" class="hyt-button-secondary">Cancelar edición</a> }
+                </div>
+            </form>
+        </section>
+    }
+    <h2>Periodos programados</h2>
+    @if (Model.Schedule.Count == 0)
+    {
+        <p class="hyt-panel hyt-grid-message">Todavía no hay periodos programados.</p>
+    }
+    else
+    {
+        <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Periodos programados">
+            <table class="hyt-table hyt-align-vacation-schedule">
+                <thead><tr><th scope="col">Inicio</th><th scope="col">Fin</th><th scope="col">Días</th><th scope="col">Estado</th><th scope="col">Observación</th>@if (Model.CanEdit) { <th scope="col">Acciones</th> }</tr></thead>
+                <tbody>
+                @foreach (var item in Model.Schedule)
+                {
+                    <tr class="@(item.Status == "ANULADA" ? "hyt-schedule-cancelled" : null)">
+                        <td>@item.From.ToString("dd/MM/yyyy")</td><td>@item.To.ToString("dd/MM/yyyy")</td><td>@item.Days</td>
+                        <td>@WorkerVacationSchedulePage.StatusText(item)</td>
+                        <td>@(item.Note ?? "—")@if (item.CancelReason is not null) { <br /><small>Motivo de anulación: @item.CancelReason</small> }</td>
+                        @if (Model.CanEdit)
+                        {
+                            <td>@if (item.Status == "PROGRAMADA")
+                            {
+                                <div class="hyt-grid-actions">
+                                    <a class="hyt-button-secondary hyt-action-button" asp-action="Index" asp-route-id="@Model.WorkerId" asp-route-scheduleId="@item.Id">Editar</a>
+                                    <a class="hyt-button-secondary hyt-action-button" asp-action="Index" asp-route-id="@Model.WorkerId" asp-route-takeId="@item.Id">Marcar tomada</a>
+                                    <a class="hyt-button-secondary hyt-action-button" asp-action="Index" asp-route-id="@Model.WorkerId" asp-route-cancelId="@item.Id">Anular</a>
+                                </div>
+                            }</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}

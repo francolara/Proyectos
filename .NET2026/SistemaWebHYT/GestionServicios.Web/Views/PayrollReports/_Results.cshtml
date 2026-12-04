@@ -1,4 +1,5 @@
 @model GestionServicios.Web.Controllers.PayrollReportPage
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social del proveedor. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Grilla compartida por la vista previa y la impresión de los tres tipos de reporte. *@
 <section class="hyt-report-summary">
     <h2>@Model.Title</h2>
@@ -44,7 +45,7 @@
                 @if (Model.Count == 0) { <tr><td colspan="7" class="hyt-grid-message">No hay pagos ni costos pendientes para los filtros seleccionados.</td></tr> }
                 @foreach (var row in Model.Report!.Proveedores)
                 {
-                    <tr><td>@row.RazonSocial</td><td class="hyt-numeric">@row.NumeroInterno</td><td>@row.MonedaCodigo</td>
+                    <tr><td>@row.NombreProveedor</td><td class="hyt-numeric">@row.NumeroInterno</td><td>@row.MonedaCodigo</td>
                         <td class="hyt-money">@row.Costo.ToString("N2")</td><td class="hyt-money">@row.PagadoMes.ToString("N2")</td>
                         <td class="hyt-money">@row.PagadoAcumulado.ToString("N2")</td><td class="hyt-money">@row.Pendiente.ToString("N2")</td></tr>
                 }

@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Las acciones de celda admiten una clase de estilo propia. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Permite la acción única Consultar con el modo de ficha según permisos. Admite una ayuda junto al encabezado de una columna. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Botones Ver y Editar con ancho uniforme; acciones informativas en celdas con pop-up y acceso por teclado; tarjetas enlazadas a documentos relacionados; borde rojo identifica acciones con registro existente. *@
 @model GridModel
@@ -11,7 +12,7 @@ else {
     <th scope="col">@Model.Headers[column]@if (Model.HeaderPartials?.TryGetValue(column, out var partial) == true) { <partial name="@partial" /> }</th>
 }<th scope="col">Acciones</th></tr></thead><tbody>
 @if (Model.Rows.Count == 0) { <tr><td colspan="@(Model.Headers.Count + 1)" class="hyt-grid-message">No se encontraron registros con los filtros seleccionados.</td></tr> }
-@foreach (var row in Model.Rows) { <tr>@for(var index=0;index<row.Cells.Count;index++) { <td>@if(row.CellActions?.TryGetValue(index,out var cellAction)==true){if(cellAction.Navigate){<a class="hyt-internal-code hyt-related-code" href="@cellAction.Url" title="@cellAction.Label"><output>@row.Cells[index]</output></a>}else{<a class="hyt-button-secondary hyt-cell-action" href="@cellAction.Url" data-document-open="@(!cellAction.DoubleClick)" data-document-doubleclick="@cellAction.DoubleClick" title="@cellAction.Label" aria-label="@cellAction.Label">@row.Cells[index]</a>}}else{@row.Cells[index]}</td> }<td><div class="hyt-grid-actions">
+@foreach (var row in Model.Rows) { <tr>@for(var index=0;index<row.Cells.Count;index++) { <td>@if(row.CellActions?.TryGetValue(index,out var cellAction)==true){if(cellAction.Navigate){<a class="hyt-internal-code hyt-related-code" href="@cellAction.Url" title="@cellAction.Label"><output>@row.Cells[index]</output></a>}else{<a class="hyt-button-secondary hyt-cell-action @cellAction.CssClass" href="@cellAction.Url" data-document-open="@(!cellAction.DoubleClick)" data-document-doubleclick="@cellAction.DoubleClick" title="@cellAction.Label" aria-label="@cellAction.Label">@row.Cells[index]</a>}}else{@row.Cells[index]}</td> }<td><div class="hyt-grid-actions">
     @if (Model.ConsultEditAction is { } consultEditAction)
     {
         if (row.CanView || row.CanEdit)

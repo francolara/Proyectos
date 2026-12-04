@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 
 namespace GestionServicios.Web.Controllers;
 
+// Firma: FRANCO LARA - 04/12/2026 | Agrega la referencia libre y el comprobante de pago del proveedor; la referencia se muestra junto a la razón social.
 // Firma: FRANCO LARA - 02/12/2026 | Identifica la ruta POST de la ficha de proveedores y guarda la cuenta de detracciones con permiso bancario. Agrega el reporte de proveedores.
 // Firma: FRANCO LARA - 11/11/2026 | Separa consulta y edición del proveedor y conserva el retorno al listado.
 [Authorize(Policy = "perm:PROVEEDORES.CONSULTAR")]
@@ -46,21 +47,21 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
         }, supplier => supplier.Id);
 
         string[] headers = CanSeeAccount
-            ? ["RUC", "Razón social", "Banco de abonos", "Número de cuenta", "CCI", "Cuenta de detracciones (Banco de la Nación)", "Estado"]
-            : ["RUC", "Razón social", "Banco de abonos", "Cuenta", "Estado"];
+            ? ["RUC", "Razón social", "Comprobante de pago", "Banco de abonos", "Número de cuenta", "CCI", "Cuenta de detracciones (Banco de la Nación)", "Estado"]
+            : ["RUC", "Razón social", "Comprobante de pago", "Banco de abonos", "Cuenta", "Estado"];
         var rows = new List<string[]>(suppliers.Count);
         foreach (var supplier in suppliers)
         {
             var status = supplier.Active ? "Activo" : "Inactivo";
             if (!CanSeeAccount)
             {
-                rows.Add([supplier.TaxId, supplier.Name, supplier.Bank ?? "", supplier.MaskedAccount ?? "", status]);
+                rows.Add([supplier.TaxId, supplier.DisplayName, SupplierNames.PaymentDocumentText(supplier.PaymentDocument) ?? "", supplier.Bank ?? "", supplier.MaskedAccount ?? "", status]);
                 continue;
             }
 
             var details = (await repository.SuppliersAsync(Actor, supplier.Id, null, false, 1, ct)).SingleOrDefault()
                 ?? throw new MaintenanceException("Un proveedor cambió mientras se preparaba el reporte. Vuelve a generarlo.");
-            rows.Add([details.TaxId, details.Name, details.Bank ?? "", details.Account ?? "", details.Cci ?? "",
+            rows.Add([details.TaxId, details.DisplayName, SupplierNames.PaymentDocumentText(details.PaymentDocument) ?? "", details.Bank ?? "", details.Account ?? "", details.Cci ?? "",
                 details.WithholdingAccount ?? "", details.Active ? "Activo" : "Inactivo"]);
         }
 
@@ -90,6 +91,7 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
         return Show(new SupplierForm
         {
             Id = supplier.Id, TaxId = supplier.TaxId, Name = supplier.Name, Active = supplier.Active,
+            Reference = supplier.Reference, PaymentDocument = supplier.PaymentDocument,
             Bank = supplier.Bank, Account = CanSeeAccount ? supplier.Account : supplier.MaskedAccount,
             Cci = CanSeeAccount ? supplier.Cci : null,
             WithholdingAccount = CanSeeAccount ? supplier.WithholdingAccount : null,
@@ -126,13 +128,18 @@ public sealed class SuppliersController(ISupplierPaymentsRepository repository) 
                         CanSeeAccount ? input.Bank : null, CanSeeAccount ? input.Account : null,
                         CanSeeAccount ? input.Cci : null, CanSeeAccount,
                         CanSeeAccount && input.EditWithholdingAccount ? input.WithholdingAccount : null,
-                        CanSeeAccount && input.EditWithholdingAccount), ct);
+                        CanSeeAccount && input.EditWithholdingAccount,
+                        string.IsNullOrWhiteSpace(input.Reference) ? null : input.Reference.Trim(), input.PaymentDocument), ct);
                 TempData["SupplierSaved"] = "Proveedor guardado.";
                 return RedirectToAction(nameof(Details), new { id = savedId, returnUrl = LocalReturn(returnUrl) });
             }
             catch (SqlException error) when (error.Number is 2601 or 2627)
             {
                 ModelState.AddModelError(nameof(input.TaxId), "Ya existe un proveedor con este RUC.");
+            }
+            catch (SqlException error) when (error.Number == 50000 && error.Message == "Seleccione un comprobante de pago valido.")
+            {
+                ModelState.AddModelError(nameof(input.PaymentDocument), "Selecciona el comprobante de pago.");
             }
             catch (SqlException error) when (error.Number == 50000)
             {
@@ -171,6 +178,13 @@ public sealed class SupplierForm
 
     [Required(ErrorMessage = "Indica la razón social."), StringLength(180)]
     public string Name { get; set; } = "";
+
+    [StringLength(SupplierNames.ReferenceMaxLength, ErrorMessage = "La referencia admite hasta 150 caracteres.")]
+    public string? Reference { get; set; }
+
+    [Required(ErrorMessage = "Selecciona el comprobante de pago.")]
+    [RegularExpression("FACTURA|RECIBO_HONORARIOS|LIBRE", ErrorMessage = "Selecciona el comprobante de pago.")]
+    public string? PaymentDocument { get; set; }
 
     [StringLength(80)]
     public string? Bank { get; set; }

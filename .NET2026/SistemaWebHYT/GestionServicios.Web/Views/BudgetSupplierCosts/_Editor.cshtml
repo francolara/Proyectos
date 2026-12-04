@@ -1,4 +1,5 @@
 @model GestionServicios.Web.Controllers.SupplierCostEditor
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social del proveedor elegido. *@
 @* Firma: FRANCO LARA - 09/11/2026 | Registro de costo con ayuda de proveedores y referencias de OC y guía. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @{ var input = Model.Input; }
@@ -27,7 +28,7 @@
                 <span id="cost-supplier-heading">Proveedor</span>
                 <input type="hidden" name="SupplierId" value="@input.SupplierId" />
                 <div class="hyt-reference" role="group" aria-labelledby="cost-supplier-heading">
-                    <span data-reference-label data-supplier-label aria-live="polite">@(Model.Supplier is null ? "Sin seleccionar" : $"{Model.Supplier.Name} ({Model.Supplier.TaxId})")</span>
+                    <span data-reference-label data-supplier-label aria-live="polite">@(Model.Supplier is null ? "Sin seleccionar" : $"{Model.Supplier.DisplayName} ({Model.Supplier.TaxId})")</span>
                     <button type="button" class="hyt-button-secondary"
                             data-supplier-open="@Url.Action("ChooseSupplier", new { id = Model.BudgetId })">Buscar proveedor</button>
                 </div>

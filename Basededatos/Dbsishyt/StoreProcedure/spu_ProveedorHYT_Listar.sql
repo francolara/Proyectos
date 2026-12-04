@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Devuelve la referencia y el comprobante de pago del proveedor y busca tambien por referencia.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Devuelve la cuenta de detracciones solo en la ficha con permiso bancario.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -34,11 +35,13 @@ BEGIN
                     THEN proveedor.CuentaInterbancaria END AS CuentaInterbancaria,
                proveedor.Activo, proveedor.VersionFila, COUNT_BIG(1) OVER () AS Total,
                CASE WHEN @ProveedorId IS NOT NULL AND @VerCuenta = 1
-                    THEN proveedor.CuentaDetracciones END AS CuentaDetracciones
+                    THEN proveedor.CuentaDetracciones END AS CuentaDetracciones,
+               proveedor.Referencia, proveedor.ComprobantePago
         FROM dbo.ProveedorHYT AS proveedor
         WHERE (@ProveedorId IS NULL OR proveedor.ProveedorId = @ProveedorId)
           AND (@SoloActivos = 0 OR proveedor.Activo = 1)
           AND (@Buscar IS NULL OR CHARINDEX(@Buscar, proveedor.RazonSocial) > 0
+               OR CHARINDEX(@Buscar, proveedor.Referencia) > 0
                OR CHARINDEX(@Buscar, proveedor.Ruc) > 0)
         ORDER BY proveedor.RazonSocial, proveedor.ProveedorId
         OFFSET (CONVERT(BIGINT, @Pagina) - 1) * 20 ROWS FETCH NEXT 20 ROWS ONLY;

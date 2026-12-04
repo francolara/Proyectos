@@ -1,0 +1,12 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Tablas/ProgramacionVacacionesHYT.sql",
+    "Script/092_EstadoProgramacionVacacionesHYT.sql",
+    "StoreProcedure/spu_ProgramacionVacacionesHYT_Consultar.sql",
+    "StoreProcedure/spu_ProgramacionVacacionesHYT_Guardar.sql",
+    "StoreProcedure/spu_ProgramacionVacacionesHYT_Anular.sql",
+    "StoreProcedure/spu_ProgramacionVacacionesHYT_Tomar.sql",
+    "StoreProcedure/spu_TrabajadorHYT_Listar.sql"
+  ]
+}

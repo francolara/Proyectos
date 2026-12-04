@@ -38,7 +38,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
                 ? JsonSerializer.Deserialize<WorkerConcept[]>(concepts)?.Select(item => item.ConceptoId).ToArray() : null,
             new WorkerTelecredit(OptionalText(reader, "TipoDocumentoBcp"), OptionalText(reader, "DocumentoBcp"),
                 OptionalText(reader, "TipoCuentaBcp"), OptionalText(reader, "MonedaCuentaBcp")),
-            OptionalText(reader, "Nombres"), OptionalText(reader, "Apellidos"), OptionalText(reader, "CuentaCts"), OptionalText(reader, "BancoCts"), OptionalText(reader, "CciCts")), ct);
+            OptionalText(reader, "Nombres"), OptionalText(reader, "Apellidos"), OptionalText(reader, "CuentaCts"), OptionalText(reader, "BancoCts"), OptionalText(reader, "CciCts"),
+            OptionalCount(reader, "ProgramacionVacaciones")), ct);
 
     private sealed record WorkerConcept(long ConceptoId);
 
@@ -163,7 +164,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             reader.GetFieldValue<bool>(reader.GetOrdinal("Activo")),
             reader.GetFieldValue<byte[]>(reader.GetOrdinal("VersionFila")),
             reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalText(reader, "CuentaInterbancaria"),
-            OptionalText(reader, "CuentaDetracciones")), ct);
+            OptionalText(reader, "CuentaDetracciones"), OptionalColumnText(reader, "Referencia"),
+            OptionalColumnText(reader, "ComprobantePago")), ct);
 
     public Task<IReadOnlyList<SupplierCost>> CostsAsync(string actor, long? budgetId, long? supplierId, long? costId, bool pendingOnly, int page, CancellationToken ct, SupplierCostFilters? filters = null)
         => ReadAsync("spu_CostoProveedor_Listar", actor, command =>
@@ -194,7 +196,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             reader.GetFieldValue<string>(reader.GetOrdinal("Estado")),
             OptionalText(reader, "Banco"),
             OptionalText(reader, "NumeroCuenta"),
-            reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalDate(reader, "FechaCosto"), reader.FieldCount > 16 ? OptionalText(reader, "FacturaCompra") : null), ct);
+            reader.GetFieldValue<long>(reader.GetOrdinal("Total")), OptionalDate(reader, "FechaCosto"), reader.FieldCount > 16 ? OptionalText(reader, "FacturaCompra") : null,
+            OptionalColumnText(reader, "ReferenciaProveedor")), ct);
 
     public Task<IReadOnlyList<SupplierPayment>> PaymentsAsync(string actor, long costId, int page, CancellationToken ct, long? paymentId = null)
         => ReadAsync("spu_PagoProveedor_Listar", actor, command =>
@@ -229,6 +232,8 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@ActualizarCCI", SqlDbType.Bit, input.UpdateCci);
             Add(command, "@CuentaDetracciones", SqlDbType.VarChar, input.WithholdingAccount, 100);
             Add(command, "@ActualizarCuentaDetracciones", SqlDbType.Bit, input.UpdateWithholdingAccount);
+            Add(command, "@Referencia", SqlDbType.NVarChar, input.Reference, 150);
+            Add(command, "@ComprobantePago", SqlDbType.VarChar, input.PaymentDocument, 20);
         }, ct);
 
     public Task<long> SaveCostAsync(string actor, SupplierCostInput input, CancellationToken ct)
@@ -349,6 +354,45 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@Estado", SqlDbType.VarChar, input.Status, 10);
             Add(command, "@VacacionesId", SqlDbType.BigInt, input.Id);
             Add(command, "@VersionFila", SqlDbType.Binary, input.Version, 8);
+        }, ct);
+
+    public Task<IReadOnlyList<VacationSchedule>> VacationScheduleAsync(string actor, long workerId, CancellationToken ct)
+        => ReadAsync("spu_ProgramacionVacacionesHYT_Consultar", actor,
+            command => Add(command, "@TrabajadorId", SqlDbType.BigInt, workerId),
+            reader => new VacationSchedule(reader.GetInt64(reader.GetOrdinal("ProgramacionVacacionesId")),
+                reader.GetDateTime(reader.GetOrdinal("FechaInicio")), reader.GetDateTime(reader.GetOrdinal("FechaFin")),
+                reader.GetInt32(reader.GetOrdinal("Dias")), OptionalText(reader, "Observacion"),
+                reader.GetFieldValue<byte[]>(reader.GetOrdinal("VersionFila")), reader.GetString(reader.GetOrdinal("Estado")),
+                OptionalDate(reader, "FechaAnulacion"), OptionalText(reader, "MotivoAnulacion"), reader["VacacionesId"] as long?,
+                OptionalText(reader, "EstadoSalida")), ct);
+
+    public Task<long> SaveVacationScheduleAsync(string actor, long workerId, VacationScheduleInput input, CancellationToken ct)
+        => WriteAsync("spu_ProgramacionVacacionesHYT_Guardar", actor, command =>
+        {
+            Add(command, "@TrabajadorId", SqlDbType.BigInt, workerId);
+            Add(command, "@FechaInicio", SqlDbType.Date, input.From.ToDateTime(TimeOnly.MinValue));
+            Add(command, "@FechaFin", SqlDbType.Date, input.To.ToDateTime(TimeOnly.MinValue));
+            Add(command, "@Observacion", SqlDbType.NVarChar, input.Note, 300);
+            Add(command, "@ProgramacionVacacionesId", SqlDbType.BigInt, input.Id);
+            Add(command, "@VersionFila", SqlDbType.Binary, input.Version, 8);
+        }, ct);
+
+    public Task<long> CancelVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, string reason, CancellationToken ct)
+        => WriteAsync("spu_ProgramacionVacacionesHYT_Anular", actor, command =>
+        {
+            Add(command, "@TrabajadorId", SqlDbType.BigInt, workerId);
+            Add(command, "@ProgramacionVacacionesId", SqlDbType.BigInt, scheduleId);
+            Add(command, "@VersionFila", SqlDbType.Binary, version, 8);
+            Add(command, "@Motivo", SqlDbType.NVarChar, reason, 1000);
+        }, ct);
+
+    public Task<long> TakeVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, long periodId, CancellationToken ct)
+        => WriteAsync("spu_ProgramacionVacacionesHYT_Tomar", actor, command =>
+        {
+            Add(command, "@TrabajadorId", SqlDbType.BigInt, workerId);
+            Add(command, "@ProgramacionVacacionesId", SqlDbType.BigInt, scheduleId);
+            Add(command, "@VersionFila", SqlDbType.Binary, version, 8);
+            Add(command, "@PeriodoVacacionesId", SqlDbType.BigInt, periodId);
         }, ct);
 
     public async Task<PersonalAccount?> AccountAsync(string actor, long workerId, DateOnly month, CancellationToken ct)
@@ -617,6 +661,24 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
     {
         var ordinal = reader.GetOrdinal(column);
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+    }
+
+    // Referencia y comprobante de pago del proveedor llegan con los SP del 04/12/2026; se tolera su ausencia mientras se despliegan.
+    private static string? OptionalColumnText(SqlDataReader reader, string column)
+    {
+        for (var ordinal = 0; ordinal < reader.FieldCount; ordinal++)
+            if (string.Equals(reader.GetName(ordinal), column, StringComparison.OrdinalIgnoreCase))
+                return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+        return null;
+    }
+
+    // La columna llega con spu_TrabajadorHYT_Listar del 04/12/2026; se tolera su ausencia mientras se despliega el SP.
+    private static int? OptionalCount(SqlDataReader reader, string column)
+    {
+        for (var ordinal = 0; ordinal < reader.FieldCount; ordinal++)
+            if (string.Equals(reader.GetName(ordinal), column, StringComparison.OrdinalIgnoreCase))
+                return reader.IsDBNull(ordinal) ? null : reader.GetInt32(ordinal);
+        return null;
     }
 
     private static DateTime? OptionalDate(SqlDataReader reader, string column)

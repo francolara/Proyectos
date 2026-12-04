@@ -3,7 +3,8 @@ namespace GestionServicios.Application.Payroll;
 public sealed record Worker(long Id, string Document, string Name, string Kind, DateTime StartDate,
     string? Bank, string? MaskedAccount, string? Account, bool Active, byte[] Version, long Total,
     long? CargoId = null, string? CargoName = null, decimal? MonthlySalary = null, WorkerPaySettings? PaySettings = null,
-    string? Cci = null, long? PendingVacationDays = null, long[]? Concepts = null, WorkerTelecredit? Telecredit = null, string? GivenNames = null, string? Surnames = null, string? CuentaCts = null, string? BancoCts = null, string? CciCts = null);
+    string? Cci = null, long? PendingVacationDays = null, long[]? Concepts = null, WorkerTelecredit? Telecredit = null, string? GivenNames = null, string? Surnames = null, string? CuentaCts = null, string? BancoCts = null, string? CciCts = null,
+    int? ScheduledVacations = null);
 
 public sealed record WorkerInput(long? Id, string Document, string Name, string Kind, DateOnly StartDate,
     bool Active, byte[]? Version, bool UpdateAccount, string? Bank, string? Account,
@@ -33,4 +34,8 @@ public interface IWorkersRepository
     Task<WorkerVacations> VacationsAsync(string actor, long workerId, DateOnly today, CancellationToken ct);
     Task<long> SaveVacationPeriodAsync(string actor, long workerId, VacationPeriodInput input, CancellationToken ct);
     Task<long> SaveVacationAsync(string actor, long workerId, VacationInput input, CancellationToken ct);
+    Task<IReadOnlyList<VacationSchedule>> VacationScheduleAsync(string actor, long workerId, CancellationToken ct);
+    Task<long> SaveVacationScheduleAsync(string actor, long workerId, VacationScheduleInput input, CancellationToken ct);
+    Task<long> CancelVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, string reason, CancellationToken ct);
+    Task<long> TakeVacationScheduleAsync(string actor, long workerId, long scheduleId, byte[] version, long periodId, CancellationToken ct);
 }

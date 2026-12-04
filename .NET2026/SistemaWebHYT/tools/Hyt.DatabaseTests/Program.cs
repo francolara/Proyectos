@@ -152,12 +152,17 @@ try
             var cciMigration = Path.Combine(sources, "Script/043_CuentaInterbancariaHYT.sql");
             installation.Remove(cciMigration);
             installation.Add(cciMigration);
+            // Firma: FRANCO LARA - 04/12/2026 | La referencia y el comprobante de pago del proveedor se agregan después de crear ProveedorHYT desde el paquete.
+            var supplierReference = Path.Combine(sources, "Script/093_ReferenciaComprobantePagoProveedorHYT.sql");
+            installation.Remove(supplierReference);
+            installation.Add(supplierReference);
             installation.Add(Path.Combine(sources, "StoreProcedure/spu_ProveedorHYT_Listar.sql"));
             installation.Add(Path.Combine(sources, "StoreProcedure/spu_ProveedorHYT_Guardar.sql"));
             installation.AddRange(workerUpgrade);
             installation.AddRange(planningUpgrade);
             installation.AddRange(catalogUpgrade);
             installation.Add(Path.Combine(sources, "StoreProcedure/spu_CostoProveedor_Listar.sql"));
+            installation.Add(Path.Combine(sources, "StoreProcedure/spu_ReportePlanillasHYT_Consultar.sql"));
             Console.WriteLine("Aplicación y reaplicación de los paquetes incrementales de Planillas.");
         }
         foreach (var name in installation)
@@ -207,6 +212,11 @@ try
             AND HAS_PERMS_BY_NAME('dbo.spu_EstimadoPrevisionalHYT_Consultar', 'OBJECT', 'EXECUTE') = 1
             AND HAS_PERMS_BY_NAME('dbo.spu_EntidadPrevisionalHYT_GuardarTasa', 'OBJECT', 'EXECUTE') = 1
             AND HAS_PERMS_BY_NAME('dbo.spu_PlanPagoHYT_ConfirmarPago', 'OBJECT', 'EXECUTE') = 1
+            AND HAS_PERMS_BY_NAME('dbo.spu_ProgramacionVacacionesHYT_Consultar', 'OBJECT', 'EXECUTE') = 1
+            AND HAS_PERMS_BY_NAME('dbo.spu_ProgramacionVacacionesHYT_Guardar', 'OBJECT', 'EXECUTE') = 1
+            AND HAS_PERMS_BY_NAME('dbo.spu_ProgramacionVacacionesHYT_Anular', 'OBJECT', 'EXECUTE') = 1
+            AND HAS_PERMS_BY_NAME('dbo.spu_ProgramacionVacacionesHYT_Tomar', 'OBJECT', 'EXECUTE') = 1
+            AND HAS_PERMS_BY_NAME('dbo.ProgramacionVacacionesHYT', 'OBJECT', 'UPDATE') = 0
             AND HAS_PERMS_BY_NAME('dbo.TrabajadorHYT', 'OBJECT', 'UPDATE') = 0
         THEN 1 ELSE 0 END;
         REVERT;
@@ -270,6 +280,63 @@ try
     vacations = await workers.VacationsAsync(actor, workerId, new(2026, 2, 1), default);
     Check(vacations.Periods.Single().Available == 10 && vacations.Entries.Single().Status == "ANULADA",
         "Anular vacaciones devuelve días al saldo y conserva el registro");
+
+    // Firma: FRANCO LARA - 04/12/2026 | Programación de vacaciones: periodos, cruces, edición, anulación, marcado como tomada, auditoría y contador del listado.
+    Check((await workers.WorkersAsync(actor, workerId, null, null, 1, default)).Single().ScheduledVacations == 0 &&
+        (await workers.WorkersAsync(actor, externalId, null, null, 1, default)).Single().ScheduledVacations is null,
+        "El listado informa cero periodos programados y omite el contador para personal externo");
+    var firstTerm = new VacationScheduleInput(new(2027, 2, 1), new(2027, 2, 15), "  Primer tramo  ", null, null);
+    var firstTermId = await workers.SaveVacationScheduleAsync(actor, workerId, firstTerm, default);
+    await workers.SaveVacationScheduleAsync(actor, workerId, firstTerm with { From = new(2027, 8, 1), To = new(2027, 8, 15), Note = null }, default);
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, workerId, firstTerm with { From = new(2027, 2, 15), To = new(2027, 2, 20) }, default),
+        "se cruzan", "La programación rechaza periodos que se cruzan");
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, workerId, firstTerm with { From = new(2027, 3, 10), To = new(2027, 3, 1) }, default),
+        "no puede ser anterior", "La programación rechaza una fecha de fin anterior a la de inicio");
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, externalId, firstTerm, default),
+        "trabajador en planilla", "La programación rechaza al personal externo");
+    var schedule = await workers.VacationScheduleAsync(actor, workerId, default);
+    Check(schedule.Count == 2 && schedule[0] is { Days: 15, Note: "Primer tramo" } && schedule[1].Note is null &&
+        (await workers.WorkersAsync(actor, workerId, null, null, 1, default)).Single().ScheduledVacations == 2,
+        "La programación lista los periodos con días calendario y el listado cuenta dos periodos");
+    await workers.SaveVacationScheduleAsync(actor, workerId,
+        firstTerm with { To = new(2027, 2, 20), Note = "Ampliado", Id = firstTermId, Version = schedule[0].Version }, default);
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, workerId,
+        firstTerm with { Id = firstTermId, Version = schedule[0].Version }, default), "cambio", "La programación rechaza una versión desactualizada");
+    schedule = await workers.VacationScheduleAsync(actor, workerId, default);
+    Check(schedule[0] is { Days: 20, Note: "Ampliado" }, "La programación actualiza fechas, días y observación");
+    await ExpectFailure(() => workers.CancelVacationScheduleAsync(actor, externalId, firstTermId, schedule[0].Version, "Otro", default),
+        "cambio", "La programación no anula periodos de otro trabajador");
+    await ExpectFailure(() => workers.CancelVacationScheduleAsync(actor, workerId, firstTermId, schedule[0].Version, "   ", default),
+        "motivo", "La anulación exige motivo");
+    await workers.CancelVacationScheduleAsync(actor, workerId, firstTermId, schedule[0].Version, "  Cambio de turno  ", default);
+    schedule = await workers.VacationScheduleAsync(actor, workerId, default);
+    Check(schedule.Count == 2 && schedule[0] is { Status: "ANULADA", CancelReason: "Cambio de turno", CancelledAt: not null } &&
+        (await workers.WorkersAsync(actor, workerId, null, null, 1, default)).Single().ScheduledVacations == 1,
+        "La anulación conserva el período con motivo y deja de contarlo en el listado");
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, workerId,
+        firstTerm with { Id = firstTermId, Version = schedule[0].Version }, default), "cambio", "Un período anulado no se edita");
+    var reusedId = await workers.SaveVacationScheduleAsync(actor, workerId, firstTerm, default);
+    Check(reusedId != firstTermId, "Las fechas de un período anulado se pueden volver a programar");
+    var takenTerm = (await workers.VacationScheduleAsync(actor, workerId, default)).Single(item => item.Id == reusedId);
+    await ExpectFailure(() => workers.TakeVacationScheduleAsync(actor, workerId, reusedId, takenTerm.Version, periodId, default),
+        "exceden", "Marcar como tomada respeta el saldo del período de días reconocidos");
+    var bigPeriodId = await workers.SaveVacationPeriodAsync(actor, workerId, new(new(2026, 1, 1), new(2026, 12, 31), 30), default);
+    await workers.TakeVacationScheduleAsync(actor, workerId, reusedId, takenTerm.Version, bigPeriodId, default);
+    takenTerm = (await workers.VacationScheduleAsync(actor, workerId, default)).Single(item => item.Id == reusedId);
+    var balance = await workers.VacationsAsync(actor, workerId, new(2027, 3, 1), default);
+    Check(takenTerm is { Status: "TOMADA", VacationId: not null, VacationStatus: "APROBADA" } &&
+        balance.Entries.Any(entry => entry.Id == takenTerm.VacationId && entry is { Days: 15, Status: "APROBADA" }) &&
+        balance.Periods.Single(period => period.Id == bigPeriodId).Available == 15,
+        "Marcar como tomada registra la salida aprobada y descuenta el saldo");
+    await ExpectFailure(() => workers.TakeVacationScheduleAsync(actor, workerId, reusedId, takenTerm.Version, bigPeriodId, default),
+        "cambio", "Un período tomado no se vuelve a tomar");
+    await ExpectFailure(() => workers.CancelVacationScheduleAsync(actor, workerId, reusedId, takenTerm.Version, "Tarde", default),
+        "cambio", "Un período tomado no se anula desde la programación");
+    await ExpectFailure(() => workers.SaveVacationScheduleAsync(actor, workerId, firstTerm with { Note = "Encima de tomada" }, default),
+        "se cruzan", "Un período tomado sigue bloqueando cruces");
+    Check(Convert.ToInt32(await Scalar(connection, $"SELECT COUNT(1) FROM dbo.EventoAuditoria WHERE Entidad = N'ProgramacionVacacionesHYT' AND RegistroId = N'{firstTermId}'")) == 3 &&
+        Convert.ToInt32(await Scalar(connection, $"SELECT COUNT(1) FROM dbo.EventoAuditoria WHERE Entidad = N'ProgramacionVacacionesHYT' AND RegistroId = N'{reusedId}' AND Accion = N'TOMAR'")) == 1,
+        "La programación audita alta, edición, anulación y toma");
 
     var shiftInput = new WorkShiftInput(null, null, new(2026, 11, 9, 8, 0, 0), null, 0);
     var shiftId = await workers.SaveShiftAsync(actor, workerId, shiftInput, default);
@@ -655,8 +722,42 @@ try
         supplierUpdate with { WithholdingAccount = "001234567890", UpdateWithholdingAccount = true }, default),
         "once digitos", "SQL rechaza una cuenta de detracciones demasiado larga");
     await payroll.SaveSupplierAsync(actor, supplierUpdate, default);
-    Check((await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single().WithholdingAccount == "00012345678",
+    Check((await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single() is
+        { WithholdingAccount: "00012345678", Reference: null, PaymentDocument: null },
         "Una actualización anterior que omite la cuenta de detracciones la conserva");
+
+    // Firma: FRANCO LARA - 04/12/2026 | Referencia libre y comprobante de pago del proveedor: guardado, búsqueda, auditoría y nombre mostrado.
+    var currentSupplierVersion = (await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single().Version;
+    await ExpectFailure(() => payroll.SaveSupplierAsync(actor, supplierUpdate with
+        { Version = currentSupplierVersion, PaymentDocument = "BOLETA" }, default),
+        "comprobante de pago valido", "SQL rechaza un comprobante de pago fuera de la lista");
+    await payroll.SaveSupplierAsync(actor, supplierUpdate with
+    {
+        Version = (await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single().Version,
+        Reference = "  Obra Lima  ", PaymentDocument = "RECIBO_HONORARIOS"
+    }, default);
+    var referencedSupplier = (await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single();
+    Check(referencedSupplier is { Name: "Proveedor temporal", Reference: "Obra Lima", PaymentDocument: "RECIBO_HONORARIOS",
+            DisplayName: "Proveedor temporal (Obra Lima)", WithholdingAccount: "00012345678" } &&
+        (await payroll.SuppliersAsync(actor, null, "Obra Lima", false, 1, default)).Single().Id == supplierId,
+        "El maestro guarda la referencia sin espacios, el comprobante de pago y busca por referencia");
+    Check(Convert.ToString(await Scalar(connection, $"""
+        SELECT TOP (1) CambiosJson FROM dbo.EventoAuditoria
+        WHERE Entidad = N'ProveedorHYT' AND RegistroId = N'{supplierId}' ORDER BY EventoId DESC;
+        """))!.Contains("RECIBO_HONORARIOS", StringComparison.Ordinal),
+        "La auditoría del proveedor registra el comprobante de pago");
+    await payroll.SaveSupplierAsync(actor, supplierUpdate with
+    {
+        Version = referencedSupplier.Version, Reference = "   ", PaymentDocument = "FACTURA"
+    }, default);
+    Check((await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single() is
+        { Reference: null, PaymentDocument: "FACTURA", DisplayName: "Proveedor temporal" },
+        "Una referencia en blanco se guarda vacía y el nombre mostrado queda sin paréntesis");
+    await payroll.SaveSupplierAsync(actor, supplierUpdate with
+    {
+        Version = (await payroll.SuppliersAsync(actor, supplierId, null, false, 1, default)).Single().Version,
+        Reference = "Obra Lima", PaymentDocument = "FACTURA"
+    }, default);
     var costOperation = Guid.NewGuid();
     var costSql = $"""
         EXEC dbo.spu_CostoProveedor_Registrar N'{actor}', '{costOperation}',
@@ -768,6 +869,10 @@ try
     var supplierReportAfterCancellation = await payroll.ReportAsync(actor, new(2026, 11, 1), supplierId, budget.BudgetId, default);
     Check(supplierReportAfterCancellation.Proveedores.Single() is { PagadoMes: 1201m, Pendiente: 699m },
         "El reporte mensual excluye el abono anulado de los totales");
+    Check(supplierReportAfterCancellation.Proveedores.Single().NombreProveedor == "Proveedor temporal (Obra Lima)" &&
+        (await payroll.CostsAsync(actor, null, supplierId, null, false, 1, default)).All(row => row.SupplierDisplayName == "Proveedor temporal (Obra Lima)") &&
+        (await payroll.CostsAsync(actor, null, null, null, false, 1, default, new(null, null, "TODOS", "Obra Lima"))).Any(row => row.SupplierId == supplierId),
+        "El reporte mensual y los trabajos de proveedores muestran y buscan la referencia del proveedor");
     await ExpectFailure(() => Execute(connection, paymentSql), "ya fue anulado", "Reintentar la operación original no reactiva el abono");
 
     await Execute(connection, "DELETE FROM dbo.RolPermiso WHERE RoleId = N'HYT-ADMIN' AND CodigoPermiso = N'PROVEEDORES.CUENTA';");

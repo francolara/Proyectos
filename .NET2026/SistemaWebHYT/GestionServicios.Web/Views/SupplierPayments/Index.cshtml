@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social del proveedor. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y usa Consultar en los listados de trabajos y pagos. Incluye filtro de estado y enlace al costo después de abonar. Incorpora el banco, la cuenta y la impresión de la bandeja. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Agrega la impresión del listado filtrado. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Actualiza el nombre del apartado Trabajos de Proveedores. Incluye bandeja de saldos pendientes y pago directo. *@
@@ -78,7 +79,7 @@
         Headers = ["Fecha de registro", "Presupuesto", "Proveedor", "Concepto", "Costo", "Pagado", "Saldo", "Estado",
             .. (Model.CanSeeBankDetails ? new[] { "Banco", "Número de cuenta" } : [])],
         Rows = Model.Costs.Select(row => new GridRow(row.Id.ToString(),
-            [row.CostDate?.ToString("dd/MM/yyyy") ?? "—", row.BudgetNumber, row.SupplierName, row.Description, $"{row.Currency} {row.Amount:N2}", row.Paid.ToString("N2"), row.Balance.ToString("N2"), row.Status,
+            [row.CostDate?.ToString("dd/MM/yyyy") ?? "—", row.BudgetNumber, row.SupplierDisplayName, row.Description, $"{row.Currency} {row.Amount:N2}", row.Paid.ToString("N2"), row.Balance.ToString("N2"), row.Status,
                 .. (Model.CanSeeBankDetails ? new[] { row.Bank ?? "—", row.Account ?? "—" } : [])],
             Actions: Model.PendingQueue && Model.CanPay && row.Balance > 0
                 ? [new GridAction("Registrar pago", Url.Action("PayPending", new { id = row.Id, returnUrl = Context.Request.Path + Context.Request.QueryString })!, Popup: true)]

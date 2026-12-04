@@ -164,6 +164,12 @@ form[data-budget-form] .hyt-budget-table .hyt-detail-icon{box-sizing:border-box;
 
 .hyt-table a.hyt-action-registered{border:3px solid var(--hyt-red);background:var(--hyt-hover);font-weight:700}
 .hyt-table a.hyt-action-registered::before{content:"✓";color:var(--hyt-red);font-weight:700}
+/* Firma: FRANCO LARA - 04/12/2026 | Burbuja de vacaciones sin periodos programados: borde punteado y texto atenuado. Periodos anulados atenuados y tachados. Ajusta la alineación del listado de proveedores por la columna Comprobante de pago. */
+.hyt-table a.hyt-schedule-empty{border-style:dashed;color:var(--hyt-muted);font-weight:400;background:transparent}
+.hyt-align-workers .hyt-table a.hyt-cell-action{white-space:nowrap}
+.hyt-align-vacation-schedule tr > :is(th, td):nth-child(-n+4){white-space:nowrap}
+.hyt-align-vacation-schedule tr.hyt-schedule-cancelled > td{color:var(--hyt-muted)}
+.hyt-align-vacation-schedule tr.hyt-schedule-cancelled > td:nth-child(-n+3){text-decoration:line-through}
 
 .hyt-document-fields{border:0;padding:0;margin:0;min-width:0}
 
@@ -426,12 +432,13 @@ input[data-hyt-money] {
 .hyt-numeric,
 .hyt-payroll-form input[type="number"],
 .hyt-align-supplier-payments .hyt-table tr > :is(th, td):nth-child(2),
-.hyt-align-suppliers .hyt-table tr > :is(th, td):is(:first-child, :nth-child(4)),
+.hyt-align-suppliers .hyt-table tr > :is(th, td):is(:first-child, :nth-child(5)),
 .hyt-align-workers .hyt-table tr > :is(th, td):is(:first-child, :nth-child(7), :nth-child(9):not(:last-child)),
 :is(.hyt-align-supplier-lookup, .hyt-align-budget-lookup) tr > :is(th, td):first-child:not([colspan]),
 .hyt-align-payroll-report-suppliers tr > :is(th, td):nth-child(2),
 .hyt-align-sctr-policies tr > :is(th, td):nth-child(2),
-:is(.hyt-align-attendance-hours, .hyt-align-vacation-entries) tr > :is(th, td):nth-child(3),
+:is(.hyt-align-attendance-hours, .hyt-align-vacation-entries, .hyt-align-vacation-schedule) tr > :is(th, td):nth-child(3),
+.hyt-align-workers .hyt-table tr > :is(th, td):nth-child(10):not(:last-child),
 .hyt-align-vacation-balances tr > :is(th, td):nth-child(n+3) {
     text-align: center;
     font-variant-numeric: tabular-nums;

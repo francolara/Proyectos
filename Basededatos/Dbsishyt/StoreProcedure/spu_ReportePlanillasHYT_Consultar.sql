@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Devuelve la referencia del proveedor en la conciliacion de proveedores.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Excluye los abonos anulados de los totales de proveedores.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -52,7 +53,7 @@ BEGIN
                        FOR JSON PATH
                    )) AS Personal,
                    JSON_QUERY((
-                       SELECT costo.ProveedorId, proveedor.RazonSocial, costo.PresupuestoId, presupuesto.NumeroInterno,
+                       SELECT costo.ProveedorId, proveedor.RazonSocial, proveedor.Referencia, costo.PresupuestoId, presupuesto.NumeroInterno,
                               costo.MonedaCodigo, SUM(costo.Importe) AS Costo,
                               SUM(COALESCE(abonos.PagadoMes, 0)) AS PagadoMes,
                               SUM(COALESCE(abonos.PagadoAcumulado, 0)) AS PagadoAcumulado,
@@ -71,7 +72,7 @@ BEGIN
                          AND (costo.FechaRegistro < @HastaUtc OR abonos.PagadoAcumulado IS NOT NULL)
                          AND (@ProveedorId IS NULL OR costo.ProveedorId = @ProveedorId)
                          AND (@PresupuestoId IS NULL OR costo.PresupuestoId = @PresupuestoId)
-                       GROUP BY costo.ProveedorId, proveedor.RazonSocial, costo.PresupuestoId, presupuesto.NumeroInterno, costo.MonedaCodigo
+                       GROUP BY costo.ProveedorId, proveedor.RazonSocial, proveedor.Referencia, costo.PresupuestoId, presupuesto.NumeroInterno, costo.MonedaCodigo
                        HAVING SUM(COALESCE(abonos.PagadoMes, 0)) > 0 OR SUM(costo.Importe) > SUM(COALESCE(abonos.PagadoAcumulado, 0))
                        ORDER BY proveedor.RazonSocial, presupuesto.NumeroInterno, costo.MonedaCodigo
                        FOR JSON PATH

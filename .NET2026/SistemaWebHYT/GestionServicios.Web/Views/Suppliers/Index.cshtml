@@ -1,6 +1,8 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social y el comprobante de pago; la búsqueda incluye la referencia. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Usa una sola acción Consultar por proveedor. Agrega la impresión del listado filtrado. *@
 @{ ViewData["Wide"] = true; }
 @model GestionServicios.Web.Controllers.SuppliersList
+@using GestionServicios.Application.Payroll
 @* Firma: FRANCO LARA - 09/11/2026 | Búsqueda y consulta del maestro de proveedores. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y números en la grilla. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Acciones estándar Ver y Editar con retorno a los filtros del listado. *@
 @{
@@ -23,7 +25,7 @@
 </header>
 <form method="get" asp-action="Index" class="hyt-filters">
     <div class="hyt-field">
-        <label for="suppliers-search-1">RUC o razón social</label>
+        <label for="suppliers-search-1">RUC, razón social o referencia</label>
         <input id="suppliers-search-1" type="search" name="search" value="@Model.Search" maxlength="180" />
     </div>
     <button class="hyt-button-primary" type="submit">Buscar</button>
@@ -37,9 +39,9 @@
         Label = (string)ViewData["Title"]!,
         Controller = "Suppliers",
         ConsultEditAction = "Edit",
-        Headers = ["RUC", "Razón social", "Banco", "Cuenta", "Estado"],
+        Headers = ["RUC", "Razón social", "Comprobante de pago", "Banco", "Cuenta", "Estado"],
         Rows = Model.Suppliers.Select(row => new GridRow(row.Id.ToString(),
-            [row.TaxId, row.Name, row.Bank ?? "—", row.MaskedAccount ?? "—", row.Active ? "Activo" : "Inactivo"], CanEdit: Model.CanEdit)).ToArray(),
+            [row.TaxId, row.DisplayName, SupplierNames.PaymentDocumentText(row.PaymentDocument) ?? "Sin definir", row.Bank ?? "—", row.MaskedAccount ?? "—", row.Active ? "Activo" : "Inactivo"], CanEdit: Model.CanEdit)).ToArray(),
         TotalRecords = Model.Suppliers.FirstOrDefault()?.Total ?? 0,
         Page = Model.Page,
         RowQuery = new() { ["returnUrl"] = returnUrl },

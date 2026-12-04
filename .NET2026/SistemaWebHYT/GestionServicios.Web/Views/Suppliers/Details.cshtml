@@ -1,7 +1,9 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Agrega la referencia libre y el desplegable de comprobante de pago; la referencia se muestra junto a la razón social. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y corrige la ruta del formulario para altas y ediciones. Agrega las pestañas Abonos y Detracciones. *@
 @using System.Security.Claims
 @inject GestionServicios.Application.Payroll.IPayrollCatalogRepository PayrollCatalog
 @model GestionServicios.Web.Controllers.SupplierDetails
+@using GestionServicios.Application.Payroll
 @* Firma: FRANCO LARA - 09/11/2026 | Ficha y edición de proveedores y sus datos bancarios. Aplica el estándar HYT de grillas, filtros y formularios. Incluye CCI opcional. Ayudas de catálogo en pop-up. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Ficha de consulta con acceso a Editar registro y navegación al listado original. *@
 @{
@@ -12,7 +14,7 @@
     ViewData["Title"] = input.Id is null ? "Nuevo proveedor" : Model.Editing ? "Editar proveedor" : "Ficha del proveedor";
 }
 <header class="hyt-page-header">
-    <div><h1>@ViewData["Title"]</h1><p>@input.Name</p></div>
+    <div><h1>@ViewData["Title"]</h1><p>@SupplierNames.Display(input.Name, input.Reference)</p></div>
     <a href="@(Model.ReturnUrl ?? Url.Action("Index"))" class="hyt-button-secondary">Volver al listado</a>
 </header>
 @if (TempData["SupplierSaved"] is string message)
@@ -38,6 +40,22 @@
             <div class="hyt-field">
                 <label for="suppliers-name-1">Razón social</label>
                 <input id="suppliers-name-1" name="Name" value="@input.Name" maxlength="180" required />
+            </div>
+            <div class="hyt-field">
+                <label for="suppliers-reference-1">Referencia</label>
+                <input id="suppliers-reference-1" name="Reference" value="@input.Reference" maxlength="150"
+                       aria-describedby="suppliers-reference-help" />
+                <small id="suppliers-reference-help">Se muestra junto a la razón social: Razón social (Referencia).</small>
+            </div>
+            <div class="hyt-field">
+                <label for="suppliers-payment-document-1">Comprobante de pago</label>
+                <select id="suppliers-payment-document-1" name="PaymentDocument" required>
+                    <option value="">Selecciona</option>
+                    @foreach (var document in SupplierNames.PaymentDocuments)
+                    {
+                        <option value="@document.Code" selected="@(input.PaymentDocument == document.Code)">@document.Text</option>
+                    }
+                </select>
             </div>
             <div class="hyt-field">
                 <label for="suppliers-active-1">Estado</label>
@@ -96,6 +114,8 @@ else
     <section class="hyt-panel hyt-master-form">
     <dl class="hyt-payroll-summary">
         <dt>Razón social</dt><dd>@input.Name</dd>
+        <dt>Referencia</dt><dd>@(string.IsNullOrWhiteSpace(input.Reference) ? "Sin registrar" : input.Reference)</dd>
+        <dt>Comprobante de pago</dt><dd>@(SupplierNames.PaymentDocumentText(input.PaymentDocument) ?? "Sin definir")</dd>
         <dt>RUC</dt><dd>@input.TaxId</dd>
         <dt>Estado</dt><dd>@(input.Active ? "Activo" : "Inactivo")</dd>
         <dt>Banco</dt><dd>@(input.Bank ?? "Sin registrar")</dd>

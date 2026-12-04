@@ -10,6 +10,7 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Devuelve nombres y apellidos y permite buscar en ambos órdenes.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Muestra banco, cuenta y CCI CTS en la ficha con permiso bancario.
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Devuelve la cantidad de periodos de vacaciones programados y pendientes de tomar por trabajador.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_TrabajadorHYT_Listar
@@ -54,6 +55,9 @@ BEGIN
                trabajador.AdministradoraAFP, trabajador.FrecuenciaPago, trabajador.Activo, trabajador.VersionFila,
                CASE WHEN @VerVacaciones = 1 AND trabajador.Tipo = 'PLANILLA'
                     THEN COALESCE(vacaciones.Pendientes, 0) END AS VacacionesPendientes,
+               CASE WHEN @VerVacaciones = 1 AND trabajador.Tipo = 'PLANILLA' THEN (
+                   SELECT COUNT(1) FROM dbo.ProgramacionVacacionesHYT AS programacion
+                   WHERE programacion.TrabajadorId = trabajador.TrabajadorId AND programacion.Estado = 'PROGRAMADA') END AS ProgramacionVacaciones,
                CASE WHEN @TrabajadorId IS NOT NULL THEN (
                    SELECT asignado.ConceptoId FROM dbo.TrabajadorConceptoHYT AS asignado
                    WHERE asignado.TrabajadorId=trabajador.TrabajadorId FOR JSON PATH) END AS Conceptos,

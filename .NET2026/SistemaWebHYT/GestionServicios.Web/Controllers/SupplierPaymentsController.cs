@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 
 namespace GestionServicios.Web.Controllers;
 
+// Firma: FRANCO LARA - 04/12/2026 | Imprime la referencia junto a la razón social del proveedor.
 // Firma: FRANCO LARA - 02/12/2026 | Incluye trabajos pagados en la bandeja y permite consultar el costo después de guardar el abono. Agrega banco y cuenta a la consulta y la impresión autorizadas. Permite anular un abono con motivo.
 // Firma: FRANCO LARA - 11/11/2026 | Imprime los trabajos de proveedores con totales por moneda y filtros del listado.
 [Authorize(Policy = "perm:PAGOS_PROVEEDOR.CONSULTAR")]
@@ -56,11 +57,11 @@ public sealed class SupplierPaymentsController(ISupplierPaymentsRepository repos
                 var summary = new List<string> { ListingReport.Range(from, to), ListingReport.Filter("Buscar", filters.Search),
                     ListingReport.Filter("Estado", status) };
                 if (budgetId.HasValue) summary.Add(ListingReport.Filter("Presupuesto", rows.FirstOrDefault()?.BudgetNumber ?? budgetId.ToString()));
-                if (supplierId.HasValue) summary.Add(ListingReport.Filter("Proveedor", rows.FirstOrDefault()?.SupplierName ?? supplierId.ToString()));
+                if (supplierId.HasValue) summary.Add(ListingReport.Filter("Proveedor", rows.FirstOrDefault()?.SupplierDisplayName ?? supplierId.ToString()));
                 return View("ListingReport", new ListingReport(pendingQueue ? "Pagos a Proveedores" : "Trabajos de proveedores", summary, rows.Count,
                     new(null, ["Fecha", "Proveedor", "Presupuesto", "Trabajo", "Documento de sustento / factura", "Moneda", "Importe", "Pagado", "Saldo", "Estado",
                         .. (canSeeBankDetails ? new[] { "Banco", "Número de cuenta" } : [])],
-                        rows.Select(row => (string[])[ListingReport.Date(row.CostDate), row.SupplierName, row.BudgetNumber, row.Description,
+                        rows.Select(row => (string[])[ListingReport.Date(row.CostDate), row.SupplierDisplayName, row.BudgetNumber, row.Description,
                             string.Join("\n", new[] { row.Document, row.PurchaseInvoice }.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct()), row.Currency, ListingReport.Money(row.Amount), ListingReport.Money(row.Paid),
                             ListingReport.Money(row.Balance), row.Status,
                             .. (canSeeBankDetails ? new[] { row.Bank ?? "", row.Account ?? "" } : [])])),

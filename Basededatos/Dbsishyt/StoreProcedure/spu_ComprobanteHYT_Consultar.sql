@@ -3,6 +3,7 @@
 -- Firma: FRANCO LARA | Create date: 12/11/2026 | Agrega documento del tercero, forma de pago y referencias autorizadas para imprimir los listados.
 -- Firma: FRANCO LARA | Create date: 14/11/2026 | Expone el estado de factoring y el saldo compensado por cierre o por notas de crédito.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Busca por guía u OC y limita la precarga de ventas a presupuestos con OC pendiente de facturar. Filtra las OC pendientes por la referencia vigente y devuelve su ID para precargar la orden. Expone la versión de edición del comprobante. Devuelve las series configuradas para venta. Expone el motivo que bloquea la eliminación por pagos o factoring.
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | La ayuda de proveedores de compras devuelve la referencia del proveedor y busca tambien por ella.
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ComprobanteHYT_Consultar
@@ -163,10 +164,11 @@ BEGIN
                     ORDER BY cliente.Codigo FOR JSON PATH)
                 END,N'[]')) AS OpcionesCliente,
                 JSON_QUERY(COALESCE((
-                    SELECT TOP (30) proveedor.Ruc AS DocumentoTercero,proveedor.RazonSocial AS NombreTercero
+                    SELECT TOP (30) proveedor.Ruc AS DocumentoTercero,proveedor.RazonSocial AS NombreTercero,proveedor.Referencia AS ReferenciaTercero
                     FROM dbo.ProveedorHYT AS proveedor
                     WHERE @EsVenta=0 AND proveedor.Activo=1 AND @Busqueda IS NOT NULL
-                        AND (@Busqueda=N'' OR CHARINDEX(@Busqueda,proveedor.Ruc)>0 OR CHARINDEX(@Busqueda,proveedor.RazonSocial)>0)
+                        AND (@Busqueda=N'' OR CHARINDEX(@Busqueda,proveedor.Ruc)>0 OR CHARINDEX(@Busqueda,proveedor.RazonSocial)>0
+                            OR CHARINDEX(@Busqueda,proveedor.Referencia)>0)
                     ORDER BY proveedor.RazonSocial,proveedor.ProveedorId FOR JSON PATH),N'[]')) AS OpcionesProveedor,
                 JSON_QUERY(CASE WHEN @EsVenta=0 OR @ClienteId IS NULL THEN NULL ELSE (
                     SELECT cliente.ClienteId,cliente.NumeroIdentificacion AS DocumentoTercero,

@@ -24,7 +24,11 @@ public sealed record MonthlyStaffBalance(long TrabajadorId, string NombreComplet
     decimal Pagado, decimal Saldo);
 
 public sealed record MonthlySupplierBalance(long ProveedorId, string RazonSocial, long PresupuestoId,
-    string NumeroInterno, string MonedaCodigo, decimal Costo, decimal PagadoMes, decimal PagadoAcumulado, decimal Pendiente);
+    string NumeroInterno, string MonedaCodigo, decimal Costo, decimal PagadoMes, decimal PagadoAcumulado, decimal Pendiente,
+    string? Referencia = null)
+{
+    public string NombreProveedor => SupplierNames.Display(RazonSocial, Referencia);
+}
 
 public sealed record MonthlyPayrollReport(DateOnly Mes, bool VerPersonal, bool VerProveedores, bool Cerrado,
     MonthlyStaffBalance[] Personal, MonthlySupplierBalance[] Proveedores);

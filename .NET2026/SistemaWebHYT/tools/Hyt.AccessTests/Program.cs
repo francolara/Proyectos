@@ -1272,6 +1272,7 @@ Check(supplierCreateAction.StartsWith("/Proveedores/Ficha?returnUrl=", StringCom
 var supplierFields = new Dictionary<string, string>
 {
     ["TaxId"] = "20000000001", ["Name"] = "Proveedor de prueba", ["Active"] = "true",
+    ["Reference"] = "Obra Lima", ["PaymentDocument"] = "FACTURA",
     ["Bank"] = "Banco", ["Account"] = "000012345",
     ["EditWithholdingAccount"] = "true", ["WithholdingAccount"] = "00012345678"
 };
@@ -1285,6 +1286,18 @@ var invalidWithholdingHtml = WebUtility.HtmlDecode(await invalidWithholdingAccou
 Check(invalidWithholdingAccount.StatusCode == HttpStatusCode.OK && invalidWithholdingHtml.Contains("debe tener 11 dígitos") &&
     invalidWithholdingHtml.Contains("data-bank-error=\"true\""),
     "Un número inválido activa la pestaña Detracciones y muestra el error");
+Check(supplierCreateHtml.Contains("name=\"Reference\"") && supplierCreateHtml.Contains("name=\"PaymentDocument\"") &&
+    supplierCreateHtml.Contains("value=\"FACTURA\"") && supplierCreateHtml.Contains("value=\"RECIBO_HONORARIOS\"") &&
+    supplierCreateHtml.Contains("value=\"LIBRE\""),
+    "La ficha de proveedor ofrece la referencia y el desplegable de comprobante de pago");
+using var missingPaymentDocument = await PayrollPost(supplierCreateAction,
+    new(supplierFields) { ["PaymentDocument"] = "" }, supplierCreateUrl);
+using var invalidPaymentDocument = await PayrollPost(supplierCreateAction,
+    new(supplierFields) { ["PaymentDocument"] = "BOLETA" }, supplierCreateUrl);
+Check(missingPaymentDocument.StatusCode == HttpStatusCode.OK && invalidPaymentDocument.StatusCode == HttpStatusCode.OK &&
+    WebUtility.HtmlDecode(await missingPaymentDocument.Content.ReadAsStringAsync()).Contains("Selecciona el comprobante de pago.") &&
+    WebUtility.HtmlDecode(await invalidPaymentDocument.Content.ReadAsStringAsync()).Contains("Selecciona el comprobante de pago."),
+    "El proveedor exige un comprobante de pago válido");
 using var createdSupplier = await PayrollPost(supplierCreateAction, supplierFields, supplierCreateUrl);
 Check(createdSupplier.StatusCode == HttpStatusCode.Redirect && createdSupplier.Headers.Location?.OriginalString.StartsWith("/Proveedores/Ficha/1?", StringComparison.Ordinal) == true &&
     (await payrollClient.GetStringAsync(createdSupplier.Headers.Location)).Contains("Proveedor guardado."),
@@ -1296,12 +1309,22 @@ var supplierConsult = ConsultLink(supplierList);
 Check(supplierConsult.StartsWith(supplierEditUrl + "?", StringComparison.Ordinal) &&
     !Regex.IsMatch(supplierList, ">(Ver|Editar)</a>"),
     "El listado de proveedores ofrece solamente Consultar y abre en edición");
+var supplierListText = WebUtility.HtmlDecode(supplierList);
+Check(supplierListText.Contains("Proveedor de prueba (Obra Lima)") && supplierListText.Contains("Comprobante de pago") &&
+    supplierListText.Contains(">Factura<"),
+    "El listado de proveedores muestra la referencia junto a la razón social y el comprobante de pago");
 var supplierDetails = await payrollClient.GetStringAsync(supplierDetailsUrl + "?returnUrl=%2FProveedores%3Fsearch%3Dprueba");
+var supplierDetailsText = WebUtility.HtmlDecode(supplierDetails);
+Check(supplierDetailsText.Contains("<p>Proveedor de prueba (Obra Lima)</p>") && supplierDetailsText.Contains("<dd>Obra Lima</dd>") &&
+    supplierDetailsText.Contains("<dd>Factura</dd>") && supplierDetailsText.Contains("<dd>Proveedor de prueba</dd>"),
+    "La ficha del proveedor muestra la razón social sin la referencia, la referencia y el comprobante de pago");
 Check(supplierDetails.Contains("Editar registro") && !supplierDetails.Contains("Guardar proveedor") &&
     supplierDetails.Contains("00012345678") && !supplierList.Contains("00012345678") &&
     supplierDetails.Contains("href=\"/Proveedores?search=prueba\""),
     "Ver proveedor abre la ficha de consulta con Editar registro y conserva los filtros");
 var supplierEdit = await payrollClient.GetStringAsync(supplierConsult);
+Check(supplierEdit.Contains("value=\"Obra Lima\"") && Regex.IsMatch(supplierEdit, "<option value=\"FACTURA\" selected"),
+    "La edición del proveedor conserva la referencia y el comprobante de pago");
 Check(supplierEdit.Contains("Guardar proveedor") && supplierEdit.Contains("name=\"Version\"") &&
     supplierEdit.Contains("href=\"/Proveedores?search=prueba\""),
     "Consultar proveedor abre el formulario con versión y conserva el retorno filtrado");
@@ -1349,6 +1372,12 @@ var supplierWorkLink = ConsultLink(supplierWorkList);
 Check(supplierWorkLink == paymentUrl && !supplierWorkList.Contains(">Ver</a>"),
     "Trabajos de Proveedores ofrece Consultar para abrir el detalle del costo");
 var paymentHtml = await payrollClient.GetStringAsync(supplierWorkLink);
+var supplierLookupText = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(costsUrl + "/ElegirProveedor?popup=true"));
+Check(supplierLookupText.Contains("<td>Proveedor de prueba (Obra Lima)</td>") &&
+    supplierLookupText.Contains("data-supplier-name=\"Proveedor de prueba (Obra Lima) (20000000001)\"") &&
+    WebUtility.HtmlDecode(supplierWorkList).Contains("Proveedor de prueba (Obra Lima)") &&
+    WebUtility.HtmlDecode(paymentHtml).Contains("Proveedor de prueba (Obra Lima)"),
+    "La ayuda de proveedores, Trabajos de Proveedores y el detalle del costo muestran la referencia junto a la razón social");
 Check(paymentHtml.Contains("ABONO-HTTP") && paymentHtml.Contains("700") && paymentHtml.Contains("000012345"),
     "El detalle muestra el abono, el saldo y la cuenta autorizada");
 const string providerQueue = "/Planillas/PagosPendientesProveedores";
@@ -1967,6 +1996,48 @@ Check((await PayrollPost(vacationsUrl, new()
     ["PeriodId"] = "1", ["From"] = "2026-11-12", ["To"] = "2026-11-13", ["Days"] = "2", ["Status"] = "APROBADA"
 })).StatusCode == HttpStatusCode.Redirect && (await payrollClient.GetStringAsync(vacationsUrl)).Contains("APROBADA"),
     "Las vacaciones registradas aparecen en el historial MVC");
+// Firma: FRANCO LARA - 04/12/2026 | Cobertura MVC de la programación de vacaciones y su burbuja en el listado.
+const string scheduleUrl = "/Planillas/Trabajadores/1/ProgramacionVacaciones";
+var scheduleWorkers = WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Trabajadores"));
+Check(scheduleWorkers.Contains("Vacaciones programadas") && scheduleWorkers.Contains("hyt-schedule-empty") &&
+    scheduleWorkers.Contains("Sin programar") && scheduleWorkers.Contains(scheduleUrl),
+    "El listado muestra la burbuja de vacaciones sin periodos con estilo distinto");
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Trabajadores/Ficha/1")).Contains(scheduleUrl),
+    "La ficha del trabajador enlaza a la programación de vacaciones");
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl)).Contains("Programar período"), "La programación ofrece el registro de periodos");
+Check((await PayrollPost(scheduleUrl, new() { ["From"] = "2027-02-10", ["To"] = "2027-02-01", ["Note"] = "Fechas invertidas" }))
+    .StatusCode == HttpStatusCode.Redirect && WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl)).Contains("La fecha de fin no puede ser anterior"),
+    "La programación rechaza una fecha de fin anterior a la de inicio");
+Check((await PayrollPost(scheduleUrl, new() { ["From"] = "2027-02-01", ["To"] = "2027-02-15", ["Note"] = "Primer tramo" }))
+    .StatusCode == HttpStatusCode.Redirect && (await PayrollPost(scheduleUrl, new() { ["From"] = "2027-08-01", ["To"] = "2027-08-15" }, scheduleUrl))
+    .StatusCode == HttpStatusCode.Redirect, "Registro de varios periodos de vacaciones programados");
+var scheduleHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl));
+Check(scheduleHtml.Contains("01/02/2027") && scheduleHtml.Contains("15/08/2027") && scheduleHtml.Contains("Primer tramo") &&
+    scheduleHtml.Contains("<td>15</td>") && scheduleHtml.Contains("30</strong> días programados"),
+    "La programación lista los periodos con sus días calendario y el total");
+Check((await PayrollPost(scheduleUrl, new() { ["ScheduleId"] = "1", ["Version"] = Convert.ToBase64String(new byte[8]),
+    ["From"] = "2027-02-01", ["To"] = "2027-02-20", ["Note"] = "Primer tramo ampliado" }, scheduleUrl + "?scheduleId=1"))
+    .StatusCode == HttpStatusCode.Redirect && WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl)).Contains("Primer tramo ampliado"),
+    "Edición de un período programado");
+var schedulePopup = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl + "?popup=true"));
+Check(schedulePopup.Contains("data-document-title=\"Programación de vacaciones") && schedulePopup.Contains("20/02/2027") &&
+    !schedulePopup.Contains("<html"), "La burbuja abre la programación en pop-up");
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Trabajadores")).Contains("2 períodos"), "La burbuja muestra el contador de periodos");
+Check((await PayrollPost(scheduleUrl + "/Anular", new() { ["scheduleId"] = "2", ["version"] = Convert.ToBase64String(new byte[8]), ["reason"] = "Cambio de turno" },
+    scheduleUrl + "?cancelId=2")).StatusCode == HttpStatusCode.Redirect &&
+    WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl)) is var cancelledHtml &&
+    cancelledHtml.Contains("hyt-schedule-cancelled") && cancelledHtml.Contains("Motivo de anulación: Cambio de turno"),
+    "Anulación de un período programado con motivo, conservando el registro");
+var takeHtml = WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl + "?takeId=1"));
+Check(takeHtml.Contains("Marcar como tomada") && takeHtml.Contains("name=\"periodId\""), "Marcar como tomada pide el período de días reconocidos");
+Check((await PayrollPost(scheduleUrl + "/Tomar", new() { ["scheduleId"] = "1", ["version"] = Convert.ToBase64String(new byte[8]), ["periodId"] = "1" },
+    scheduleUrl + "?takeId=1")).StatusCode == HttpStatusCode.Redirect &&
+    WebUtility.HtmlDecode(await payrollClient.GetStringAsync(scheduleUrl)) is var takenHtml && takenHtml.Contains("<td>Tomada</td>") &&
+    !takenHtml.Contains("takeId=1") && takenHtml.Contains("20 días ya tomados"),
+    "Marcar como tomada cambia el estado y retira las acciones del período");
+Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Trabajadores")).Contains("Sin programar") &&
+    (await payrollClient.GetAsync(scheduleUrl + "?scheduleId=1")).StatusCode == HttpStatusCode.NotFound,
+    "Los periodos tomados o anulados no cuentan en la burbuja ni se editan");
 const string attendanceUrl = "/Planillas/Trabajadores/1/Asistencia";
 Check((await PayrollPost(attendanceUrl, new()
 {

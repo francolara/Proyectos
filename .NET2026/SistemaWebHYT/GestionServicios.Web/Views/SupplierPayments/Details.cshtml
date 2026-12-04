@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia junto a la razón social del proveedor. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y permite anular abonos desde el historial. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Actualiza el nombre del apartado Trabajos de Proveedores. Reutiliza el formulario de pago. *@
 @model GestionServicios.Web.Controllers.SupplierPaymentDetails
@@ -7,7 +8,7 @@
     var cost = Model.Cost;
 }
 <header class="hyt-page-header">
-    <div><h1>Costo y abonos</h1><p>@cost.BudgetNumber · @cost.SupplierName</p></div>
+    <div><h1>Costo y abonos</h1><p>@cost.BudgetNumber · @cost.SupplierDisplayName</p></div>
     <a asp-action="Index" class="hyt-button-secondary">Volver a trabajos de proveedores</a>
 </header>
 <section class="hyt-panel hyt-payroll-section" aria-label="Detalle del costo">

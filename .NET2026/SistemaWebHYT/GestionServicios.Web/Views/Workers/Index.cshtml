@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Agrega la burbuja Vacaciones con el contador de periodos programados y su consulta en pop-up. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Usa Consultar para abrir la ficha del trabajador según sus permisos. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Agrega la impresión del listado filtrado. *@
 @{ ViewData["Wide"] = true; }
@@ -57,14 +58,28 @@
         Controller = "Workers",
         ConsultEditAction = "Details",
         Headers = ["Documento", "Nombre completo", "Cargo", "Tipo", "Ingreso", "Banco", "Cuenta", "Estado",
-            .. (showVacationBalance ? new[] { "Vacaciones pendientes (días)" } : Array.Empty<string>())],
+            .. (showVacationBalance ? new[] { "Vacaciones pendientes (días)", "Vacaciones programadas" } : Array.Empty<string>())],
         Rows = Model.Workers.Select(row => new GridRow(row.Id.ToString(),
             [row.Document, row.Name, row.CargoName ?? "—", row.Kind == "PLANILLA" ? "En planilla" : "Externo", row.StartDate.ToString("dd/MM/yyyy"), row.Bank ?? "—", row.MaskedAccount ?? "—", row.Active ? "Activo" : "Inactivo",
-                .. (showVacationBalance ? new[] { row.PendingVacationDays?.ToString("N0") ?? "—" } : Array.Empty<string>())],
-            CanEdit: Model.CanEdit, Actions: showAccount ? [new GridAction("Estado de cuenta", Url.Action("Index", "PersonalPayments", new { id = row.Id })!)] : null)).ToArray(),
+                .. (showVacationBalance ? new[] { row.PendingVacationDays?.ToString("N0") ?? "—", ScheduleText(row.ScheduledVacations) } : Array.Empty<string>())],
+            CanEdit: Model.CanEdit, Actions: showAccount ? [new GridAction("Estado de cuenta", Url.Action("Index", "PersonalPayments", new { id = row.Id })!)] : null,
+            CellActions: showVacationBalance && row.ScheduledVacations is int scheduled
+                ? new Dictionary<int, GridCellAction> { [9] = new(Url.Action("Index", "WorkerVacationSchedule", new { id = row.Id })!,
+                    Label: "Ver la programación de vacaciones de " + row.Name,
+                    CssClass: scheduled == 0 ? "hyt-schedule-empty" : "hyt-action-registered") }
+                : null)).ToArray(),
         TotalRecords = Model.Workers.FirstOrDefault()?.Total ?? 0,
         Page = Model.Page,
         Query = query
+    };
+}
+@functions {
+    private static string ScheduleText(int? count) => count switch
+    {
+        null => "—",
+        0 => "Sin programar",
+        1 => "1 período",
+        _ => $"{count} períodos"
     };
 }
 <div class="hyt-align-workers"><partial name="_Grid" model="grid" /></div>

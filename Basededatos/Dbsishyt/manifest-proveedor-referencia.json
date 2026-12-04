@@ -1,0 +1,11 @@
+{
+  "database": "SistemaWebHYT",
+  "scripts": [
+    "Script/093_ReferenciaComprobantePagoProveedorHYT.sql",
+    "StoreProcedure/spu_ProveedorHYT_Listar.sql",
+    "StoreProcedure/spu_ProveedorHYT_Guardar.sql",
+    "StoreProcedure/spu_CostoProveedor_Listar.sql",
+    "StoreProcedure/spu_ReportePlanillasHYT_Consultar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_Consultar.sql"
+  ]
+}

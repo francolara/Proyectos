@@ -11,7 +11,27 @@ public sealed record Supplier(
     byte[] Version,
     long Total,
     string? Cci = null,
-    string? WithholdingAccount = null);
+    string? WithholdingAccount = null,
+    string? Reference = null,
+    string? PaymentDocument = null)
+{
+    public string DisplayName => SupplierNames.Display(Name, Reference);
+}
+
+// Nombre del proveedor para mostrar en pantallas: "Razón social (Referencia)". La razón social se guarda sin la referencia.
+public static class SupplierNames
+{
+    public const int ReferenceMaxLength = 150;
+
+    public static readonly IReadOnlyList<(string Code, string Text)> PaymentDocuments =
+        [("FACTURA", "Factura"), ("RECIBO_HONORARIOS", "Recibo por Honorarios"), ("LIBRE", "Libre")];
+
+    public static string Display(string name, string? reference)
+        => string.IsNullOrWhiteSpace(reference) ? name : $"{name} ({reference.Trim()})";
+
+    public static string? PaymentDocumentText(string? code)
+        => PaymentDocuments.FirstOrDefault(item => item.Code == code).Text;
+}
 
 public sealed record SupplierCost(
     long Id,
@@ -30,7 +50,11 @@ public sealed record SupplierCost(
     string? Account,
     long Total,
     DateTime? CostDate = null,
-    string? PurchaseInvoice = null);
+    string? PurchaseInvoice = null,
+    string? SupplierReference = null)
+{
+    public string SupplierDisplayName => SupplierNames.Display(SupplierName, SupplierReference);
+}
 
 public sealed record SupplierCostFilters(DateOnly? From, DateOnly? To, string Status, string? Search, bool IncludeBankDetails = false);
 
@@ -59,7 +83,9 @@ public sealed record SupplierInput(
     string? Cci = null,
     bool UpdateCci = false,
     string? WithholdingAccount = null,
-    bool UpdateWithholdingAccount = false);
+    bool UpdateWithholdingAccount = false,
+    string? Reference = null,
+    string? PaymentDocument = null);
 
 public sealed record SupplierCostInput(
     Guid OperationId,

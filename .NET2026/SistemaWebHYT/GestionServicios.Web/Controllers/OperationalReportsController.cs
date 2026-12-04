@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 04/12/2026 | Imprime y filtra la referencia junto a la razón social del proveedor.
 // Firma: FRANCO LARA - 02/12/2026 | Incluye enlaces separados para visualizar o descargar adjuntos en Reportes de Planillas.
 using System.Globalization;
 using System.Security.Claims;
@@ -144,11 +145,11 @@ public sealed class OperationalReportsController(IPayPlanningRepository planning
                     var loaded = await suppliers.CostsAsync(Actor, filter.BudgetId, filter.SupplierId, null, false, page, ct, criteria);
                     return (loaded, loaded.FirstOrDefault()?.Total ?? 0);
                 }, (SupplierCost row) => row.Id);
-                var rows = all.Where(row => Matches(row.SupplierName, filter.Supplier) && Matches(row.BudgetNumber, filter.Search)
+                var rows = all.Where(row => Matches(row.SupplierDisplayName, filter.Supplier) && Matches(row.BudgetNumber, filter.Search)
                     && (filter.Currency is null || row.Currency == filter.Currency)).ToArray();
                 report = new ListingReport(options[filter.Kind], summary, rows.Length,
                     new(null, ["Fecha de registro", "Proveedor", "Presupuesto", "Moneda", "Importe", "Abonos", "Saldo", "Estado"],
-                        rows.Select(row => new[] { ListingReport.Date(row.CostDate), row.SupplierName, row.BudgetNumber, row.Currency,
+                        rows.Select(row => new[] { ListingReport.Date(row.CostDate), row.SupplierDisplayName, row.BudgetNumber, row.Currency,
                             ListingReport.Money(row.Amount), ListingReport.Money(row.Paid), ListingReport.Money(row.Balance),
                             row.Balance <= 0 ? "Pagado" : row.Paid > 0 ? "Pago parcial" : "Pendiente" })),
                     new("Totales por moneda", ["Moneda", "Importe", "Abonos", "Saldo"],

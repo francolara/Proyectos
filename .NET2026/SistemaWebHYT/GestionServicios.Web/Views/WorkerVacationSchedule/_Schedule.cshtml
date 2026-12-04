@@ -1,0 +1,39 @@
+@model GestionServicios.Web.Controllers.WorkerVacationSchedulePage
+@using GestionServicios.Web.Controllers
+@* Firma: FRANCO LARA - 04/12/2026 | Consulta en pop-up de la programación de vacaciones desde el listado de trabajadores, con el estado de cada período. *@
+@{ var pending = Model.Schedule.Where(item => item.Status == "PROGRAMADA").ToArray(); }
+<section data-document-title="Programación de vacaciones · @Model.WorkerName" class="hyt-vacation-schedule-popup">
+    @if (!Model.OnPayroll)
+    {
+        <p class="hyt-grid-message">La programación de vacaciones es solo para trabajadores en planilla.</p>
+    }
+    else if (Model.Schedule.Count == 0)
+    {
+        <p class="hyt-grid-message">Este trabajador no tiene periodos de vacaciones programados.</p>
+    }
+    else
+    {
+        <p><strong>@pending.Sum(period => (long)period.Days).ToString("N0")</strong> días programados por tomar en @pending.Length @(pending.Length == 1 ? "período" : "períodos")</p>
+        <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Periodos programados">
+            <table class="hyt-table hyt-align-vacation-schedule">
+                <thead><tr><th scope="col">Inicio</th><th scope="col">Fin</th><th scope="col">Días</th><th scope="col">Estado</th><th scope="col">Observación</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Schedule)
+                {
+                    <tr class="@(item.Status == "ANULADA" ? "hyt-schedule-cancelled" : null)">
+                        <td>@item.From.ToString("dd/MM/yyyy")</td><td>@item.To.ToString("dd/MM/yyyy")</td><td>@item.Days</td>
+                        <td>@WorkerVacationSchedulePage.StatusText(item)</td>
+                        <td>@(item.Note ?? "—")@if (item.CancelReason is not null) { <br /><small>Motivo de anulación: @item.CancelReason</small> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.CanEdit)
+    {
+        <div class="hyt-payroll-actions">
+            <a class="hyt-button-primary" asp-action="Index" asp-route-id="@Model.WorkerId">Gestionar programación</a>
+        </div>
+    }
+</section>
