@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 03/12/2026 | Sugiere la zona de la tienda. Adapta las partidas al formato elegido y habilita la unidad manual del formato Anterior. Bloquea el número de necesidad y muestra la abreviatura de la unidad elegida.
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Carga la posicion al seleccionar un material y muestra separadores de miles. Conserva el firmante y su cargo al actualizar datos sugeridos.
 // Firma: FRANCO LARA - 10/11/2026 | Precarga la tarifa del material y el código SAP del cliente.
 // Firma: FRANCO LARA - 06/11/2026 | Tarifa del material disponible sin cliente; iconos compactos con ayudas accesibles. Selección del nombre del tipo de servicio y títulos SAP; sin aviso al completar cantidades ni confirmación de moneda.
@@ -8,6 +9,7 @@ import {setDialog} from './hyt-ui.js';
 const form=document.querySelector('[data-budget-form]');
 if(form){
     const editable=form.dataset.readOnly!=='true';
+    const format=form.querySelector('[data-budget-format]');
     const body=form.querySelector('[data-budget-lines]');
     const dialog=document.querySelector('#budget-lookup');
     const feedback=form.querySelector('[data-default-status]');
@@ -103,11 +105,40 @@ if(form){
         }
         schedule();
     }
+    function showUnitLabel(choice, expanded = false) {
+        const option = choice.selectedOptions[0];
+        if (option?.dataset.unitLabel)
+            option.textContent = expanded ? option.dataset.unitLabel : option.value;
+    }
+    function applyLineFormat(row) {
+        const anterior = format.value === 'ANTERIOR';
+        for (const control of row.querySelectorAll('[data-line-material], [data-line-service]'))
+            control.disabled = anterior;
+        const need = row.querySelector('[data-line-need]');
+        need.disabled = anterior;
+        need.readOnly = anterior;
+        const unit = field(row, 'Unidad');
+        const choice = row.querySelector('[data-line-unit-choice]');
+        unit.hidden = anterior;
+        choice.hidden = !anterior;
+        choice.disabled = !anterior;
+        choice.required = anterior;
+        if (anterior) {
+            choice.value = unit.value;
+            unit.value = choice.value;
+            showUnitLabel(choice);
+        }
+    }
     function newRow(){
+        if (!format.value) {
+            feedback.textContent = 'Selecciona el tipo de formato antes de agregar ítems.';
+            format.focus();
+            return null;
+        }
         if(body.children.length>=500){feedback.textContent='El presupuesto admite hasta 500 partidas.';return null;}
         const row=document.querySelector('#budget-line-template').content.firstElementChild.cloneNode(true);
         body.append(row);renumber();field(row,'CodigoMonedaOrigen').value=header('CodigoMoneda').value;field(row,'CodigoTipoIGVOrigen').value='SIN_IGV';
-        field(row,'CentroSAPFICO').value=form.dataset.storeCenter??'';sync(row);return row;
+        field(row,'CentroSAPFICO').value=form.dataset.storeCenter??'';sync(row);applyLineFormat(row);return row;
     }
     function schedule(){if(!editable)return;clearTimeout(timer);timer=setTimeout(calculate,300);}
     async function calculate(){
@@ -133,7 +164,15 @@ if(form){
             calculation.textContent=data.totals.complete?'Importes calculados a dos decimales.':'Hay precios pendientes. Puedes guardar el borrador, pero no enviarlo hasta completarlos.';
         }catch{if(current===calculationRequest)calculation.textContent='No se pudo calcular. Puedes reintentar modificando el dato.';}
     }
-    async function metadata(overwrite=false){
+    let pendingStoreZone = false;
+    function setZone(value) {
+        const zone = header('ZonaTexto');
+        zone.value = value ?? '';
+        zone.closest('[data-budget-reference]').querySelector('[data-reference-label]').textContent =
+            zone.value || 'Sin seleccionar';
+    }
+
+    async function metadata(){
         const current=++metadataRequest;const parameters=new URLSearchParams({date:header('FechaEmision').value});
         const client=form.querySelector('[name="Draft.ClienteId"]').value,store=form.querySelector('[name="Draft.TiendaId"]').value;
         if(client)parameters.set('clientId',client);if(store)parameters.set('storeId',store);
@@ -146,12 +185,13 @@ if(form){
             form.dataset.taxRate=data.Tasa?String(data.Tasa.Valor):'';
             form.dataset.storeCenter=data.Tienda?.CentroSAPFICO??'';
             const sap=header('CodigoSAPProveedor');
-            if((sapPending||overwrite)&&!sap.value)sap.value=data.Proveedor?.CodigoSAPProveedor??'';
+            if(sapPending&&!sap.value)sap.value=data.Proveedor?.CodigoSAPProveedor??'';
             sapPending=false;
-            if(overwrite){
-                for(const [key,value] of Object.entries({ZonaTexto:data.Tienda?.ZonaTexto,ContratoMarco:data.Proveedor?.ContratoMarco}))header(key).value=value??'';
+            if (pendingStoreZone) {
+                setZone(data.Tienda?.ZonaTexto);
+                pendingStoreZone = false;
             }
-            feedback.textContent=data.Tasa?`IGV vigente en la fecha seleccionada: ${number(data.Tasa.Valor*100)} %. ${overwrite?'Datos sugeridos aplicados. Revisa los campos de impresión.':''}`:'No hay tasa de IGV configurada para esta fecha.';
+            feedback.textContent=data.Tasa?`IGV vigente en la fecha seleccionada: ${number(data.Tasa.Valor*100)} %.`:'No hay tasa de IGV configurada para esta fecha.';
             schedule();
         }catch{if(current===metadataRequest)feedback.textContent='No se pudieron consultar los datos sugeridos. Vuelve a intentarlo.';}
     }
@@ -178,9 +218,16 @@ if(form){
                             form.querySelector('[data-client-address]').textContent='Consultando dirección…';form.querySelector('[data-store-address]').textContent='Selecciona una tienda';
                             const store=form.querySelector('[data-budget-reference="TiendaId"]');store.querySelector('input').value='';store.querySelector('[data-reference-label]').textContent='Sin seleccionar';
                             sapPending=true;
-                            for(const key of ['CodigoSAPProveedor','ContratoMarco','ZonaTexto'])header(key).value='';form.dataset.storeCenter='';
+                            for(const key of ['CodigoSAPProveedor','ContratoMarco'])header(key).value='';form.dataset.storeCenter='';
+                            pendingStoreZone = false;
+                            setZone('');
                         }
-                        if(reference.dataset.entity==='tiendas')form.querySelector('[data-store-address]').textContent='Consultando dirección…';
+                        if (reference.dataset.entity === 'tiendas') {
+                            form.querySelector('[data-store-address]').textContent = 'Consultando dirección…';
+                            setZone('');
+                            pendingStoreZone = true;
+                        }
+                        if (reference.dataset.entity === 'zonas') pendingStoreZone = false;
                         if(['clientes','tiendas'].includes(reference.dataset.entity))metadata();
                     }
                     close();schedule();
@@ -200,11 +247,31 @@ if(form){
         const labels=['Código','Descripción','Información','Acción'];
         const head=dialog.querySelector('[data-budget-lookup-head]'),tr=document.createElement('tr');head.replaceChildren();for(const label of labels){const th=document.createElement('th');th.textContent=label;tr.append(th);}head.append(tr);load();
     }
-    renumber();body.querySelectorAll('[data-budget-line]').forEach(sync);
+    renumber();body.querySelectorAll('[data-budget-line]').forEach(row=>{sync(row);applyLineFormat(row);});
     if(editable){
+        format.addEventListener('change', () => {
+            body.querySelectorAll('[data-budget-line]').forEach(applyLineFormat);
+            feedback.textContent = '';
+            schedule();
+        });
+        for (const eventName of ['pointerdown', 'keydown']) {
+            body.addEventListener(eventName, event => {
+                if (event.target.matches('[data-line-unit-choice]') && event.key !== 'Tab')
+                    showUnitLabel(event.target, true);
+            });
+        }
+        body.addEventListener('focusout', event => {
+            if (event.target.matches('[data-line-unit-choice]')) showUnitLabel(event.target);
+        });
+        body.addEventListener('change', event => {
+            if (!event.target.matches('[data-line-unit-choice]')) return;
+            const choice = event.target;
+            field(choice.closest('[data-budget-line]'), 'Unidad').value = choice.value;
+            showUnitLabel(choice);
+        });
         form.querySelector('[data-manual-line]').addEventListener('click',()=>{const row=newRow();if(row){field(row,'Descripcion').focus();schedule();}});
         form.querySelectorAll('[data-reference-open]').forEach(button=>button.addEventListener('click',()=>open('reference',button.closest('[data-budget-reference]'))));
-        form.querySelectorAll('[data-budget-clear-reference]').forEach(button=>button.addEventListener('click',()=>{const box=button.closest('[data-budget-reference]');box.querySelector('input').value='';box.querySelector('[data-reference-label]').textContent='Sin seleccionar';}));
+        form.querySelectorAll('[data-budget-clear-reference]').forEach(button=>button.addEventListener('click',()=>{const box=button.closest('[data-budget-reference]');if(box.dataset.entity==='zonas')pendingStoreZone=false;box.querySelector('input').value='';box.querySelector('[data-reference-label]').textContent='Sin seleccionar';}));
         body.addEventListener('click',event=>{
             const remove=event.target.closest('[data-remove-line]');if(remove){remove.closest('[data-budget-line]').remove();renumber();schedule();}
             const chooseMaterial=event.target.closest('[data-line-material]');if(chooseMaterial)open('material',chooseMaterial.closest('[data-budget-line]'));
@@ -219,7 +286,7 @@ if(form){
             }
             feedback.textContent='Revisa precios en la nueva moneda. Los precios se consultan en la moneda seleccionada.';schedule();
         });
-        header('FechaEmision').addEventListener('change',()=>metadata(false));
+        header('FechaEmision').addEventListener('change',()=>metadata());
         form.addEventListener('input',schedule);form.addEventListener('change',schedule);form.addEventListener('submit',renumber);
         if(body.children.length)schedule();
     }

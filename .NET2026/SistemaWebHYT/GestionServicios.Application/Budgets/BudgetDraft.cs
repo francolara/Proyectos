@@ -44,7 +44,7 @@ public static partial class BudgetDraftRules
 {
     public static IReadOnlyList<BudgetField> HeaderFields { get; }=
     [
-        new("FechaEmision","Fecha de emisión","Date",10,true),
+        new("FechaEmision","Fecha de emisión","Date",10,true), new("TipoFormato","Tipo de formato","Format",8),
         new("CodigoMoneda","Moneda","Currency",3,true),new("CodigoTipoIGV","Tratamiento IGV de los precios","Tax",10,true),
         new("FechaEjecucion","Fecha de ejecución","Date",10),new("Trimestre","Trimestre","Text",40),new("VigenciaTexto","Vigencia de la oferta","Text",100),
         new("ZonaTexto","Zona informativa","Text",200),new("CodigoSAPProveedor","Código SAP de HYT como proveedor","Text",60),new("ContratoMarco","Contrato marco","Text",60),
@@ -74,11 +74,20 @@ public static partial class BudgetDraftRules
             if(field.Kind=="Date"&&!DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))issues.Add(new("Revision["+field.Name+"]","Selecciona una fecha válida."));
             if(field.Kind=="Currency"&&value is not ("PEN" or "USD")||field.Kind=="Tax"&&value is not ("CON_IGV" or "SIN_IGV"))issues.Add(new("Revision["+field.Name+"]","Selecciona una opción válida."));
         }
+        var format = draft.Revision.GetValueOrDefault("TipoFormato");
+        if ((!string.IsNullOrEmpty(format) && format is not ("NUEVO" or "ANTERIOR")) ||
+            (draft.DetalleNeto && draft.Partidas.Count > 0 && string.IsNullOrEmpty(format)))
+            issues.Add(new("Revision[TipoFormato]", "Selecciona el tipo de formato para registrar ítems."));
         if(draft.Partidas.Count>500)issues.Add(new("Partidas","El presupuesto admite hasta 500 partidas."));
         for(var index=0;index<draft.Partidas.Count;index++)
         {
             var line=draft.Partidas[index];
-            if(draft.DetalleNeto&&(line.MaterialId is not >0||line.CodigoTipoIGVOrigen!="SIN_IGV"||draft.Revision.GetValueOrDefault("CodigoTipoIGV")!="SIN_IGV"))issues.Add(new("Partidas",$"Ítem {index+1}: selecciona un material y registra el precio sin IGV."));
+            if (format == "NUEVO" && line.MaterialId is not > 0)
+                issues.Add(new("Partidas", $"Ítem {index+1}: selecciona un material para el formato Nuevo."));
+            if (format == "ANTERIOR" && line.OrigenPrecio != "MANUAL")
+                issues.Add(new("Partidas", $"Ítem {index+1}: el formato Anterior usa partidas manuales."));
+            if (draft.DetalleNeto && (line.CodigoTipoIGVOrigen != "SIN_IGV" || draft.Revision.GetValueOrDefault("CodigoTipoIGV") != "SIN_IGV"))
+                issues.Add(new("Partidas", $"Ítem {index+1}: registra el precio sin IGV."));
             var prefix=$"Partidas[{index}].";
             if(!Number(line.Cantidad,out var quantity)||quantity<=0)issues.Add(new(prefix+"Cantidad",$"Partida {index+1}: cantidad positiva con hasta dos decimales."));
             if(!string.IsNullOrEmpty(line.PrecioManual)&&!Number(line.PrecioManual,out _))issues.Add(new(prefix+"PrecioManual",$"Partida {index+1}: precio no negativo con hasta dos decimales."));

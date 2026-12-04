@@ -58,13 +58,13 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             void Heading(uint row, string column, string? value) =>
                 PutText(CellAt(data.Elements<Row>().Single(item => item.RowIndex?.Value == row), column), value);
 
-            var number = record.Text("NumeroInterno");
+            var number = model.Number;
             var store = model.Text("TiendaNombre");
             if (string.IsNullOrWhiteSpace(store)) store = model.Text("TiendaCodigo");
 
             Heading(1, "A", $"{model.CompanyText("RazonSocial")}\nRUC {model.CompanyText("Ruc")}");
             Heading(4, "B", model.Text("ClienteNombre"));
-            Heading(5, "B", model.Text("ClienteDireccion"));
+            Heading(5, "B", model.ClientAddress);
             Heading(5, "I", number);
             Heading(5, "J", BudgetPrintModel.Date(model.Text("FechaEmision")));
             Heading(7, "B", model.Text("Trimestre"));
@@ -80,13 +80,28 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             Heading(18, "J", $"PRECIO ({model.Currency})");
             Heading(18, "K", $"SUBTOTAL ({model.Currency})");
 
+            void PutWrappedText(Row row, string text)
+            {
+                var notesCell = CellAt(row, "A");
+                var notesStyle = (CellFormat)moneyStyles.ElementAt((int)(notesCell.StyleIndex?.Value ?? 0)).CloneNode(true);
+                notesStyle.Alignment ??= new Alignment();
+                notesStyle.Alignment.WrapText = true;
+                notesStyle.ApplyAlignment = true;
+                notesCell.StyleIndex = (uint)moneyStyles.ChildElements.Count;
+                moneyStyles.Append(notesStyle);
+                moneyStyles.Count = (uint)moneyStyles.ChildElements.Count;
+                row.Height = Math.Clamp(text.Split('\n').Sum(line => Math.Max(1, (line.Length + 108) / 109)) * 12, 12, 405);
+                row.CustomHeight = true;
+                PutText(notesCell, text);
+            }
+
             uint index = 19;
             var groups = model.Groups;
             foreach (var group in groups)
             {
                 ct.ThrowIfCancellationRequested();
                 var groupRow = CopyRow(groupSample, index);
-                PutText(CellAt(groupRow, "A"), group.Name);
+                PutWrappedText(groupRow, model.DetailHeading(group.Name, index == 19));
                 Amount(groupRow, "K", model.GroupAmount(group));
                 data.Append(groupRow);
                 merges.Append(new MergeCell { Reference = $"A{index}:J{index}" });
@@ -121,7 +136,7 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             if (groups.Count == 0)
             {
                 var empty = CopyRow(groupSample, index);
-                PutText(CellAt(empty, "A"), "El presupuesto no contiene partidas.");
+                PutWrappedText(empty, model.DetailHeading("El presupuesto no contiene partidas.", true));
                 data.Append(empty);
                 merges.Append(new MergeCell { Reference = $"A{index}:J{index}" });
                 index++;
@@ -147,17 +162,7 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             Amount(Footer(34), "J", BudgetPrintModel.Amount(model.Revision, "Total"));
             var notes = model.Text("Consideraciones");
             var notesRow = Footer(36);
-            var notesCell = CellAt(notesRow, "A");
-            var notesStyle = (CellFormat)moneyStyles.ElementAt((int)(notesCell.StyleIndex?.Value ?? 0)).CloneNode(true);
-            notesStyle.Alignment ??= new Alignment();
-            notesStyle.Alignment.WrapText = true;
-            notesStyle.ApplyAlignment = true;
-            notesCell.StyleIndex = (uint)moneyStyles.ChildElements.Count;
-            moneyStyles.Append(notesStyle);
-            moneyStyles.Count = (uint)moneyStyles.ChildElements.Count;
-            notesRow.Height = Math.Clamp(notes.Split('\n').Sum(text => Math.Max(1, (text.Length + 108) / 109)) * 12, 12, 405);
-            notesRow.CustomHeight = true;
-            PutText(notesCell, notes);
+            PutWrappedText(notesRow, notes);
             PutText(CellAt(Footer(38), "A"), TextOrDefault(model.Text("Firmante"), model.CompanyText("NombreFirmante")));
             PutText(CellAt(Footer(39), "A"), TextOrDefault(model.Text("CargoFirmante"), model.CompanyText("CargoFirmante")));
 

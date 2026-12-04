@@ -85,6 +85,7 @@ public static partial class MaintenanceInput
                         "TaxTreatment" => text is "CON_IGV" or "SIN_IGV",
                         "Withholding" => text.Length == 3 && text.All(char.IsAsciiDigit),
                         "EntityType" => text is "JURIDICA" or "NATURAL",
+                        "ContactRole" => MaintenanceDefinitions.ContactRoles.Any(option => option.Code == text),
                         _ => false
                     };
                     break;

@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 04/12/2026 | Incluye Cuadro de envío, pendientes de OC y pendientes HES con selección de filas para imprimir. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
 @* Firma: FRANCO LARA - 03/11/2026 | Reporte HTML con totales por moneda. *@
 @* Firma: FRANCO LARA - 05/11/2026 | Listado al ancho disponible y acciones HYT. *@
@@ -7,23 +8,41 @@
 @using GestionServicios.Web.Security
 @using GestionServicios.Web.ViewModels.Budgets
 @model ReportModel
-@{ViewData["Wide"]=true;ViewData["Title"]="Reportes";var f=Model.Filters??new ReportFilter();var budget=Model.Kind=="PRESUPUESTO";var query=ReportDisplay.Query(Model);}
+@{ViewData["Wide"]=true;ViewData["Title"]="Reportes";var f=Model.Filters??new ReportFilter();var budget=ReportKinds.IsBudget(Model.Kind);var worksheet=ReportKinds.IsWorksheet(Model.Kind);var pendingOc=Model.Kind==ReportKinds.PendingOrders;var dateLabel=Model.Kind switch {ReportKinds.Dispatch or ReportKinds.PendingHes=>"Emisión ",ReportKinds.PendingOrders=>"Ejecución ",_=>""};var query=ReportDisplay.Query(Model);}
 <link rel="stylesheet" href="~/hyt-reports.css" asp-append-version="true" />
 <div class="hyt-report">
-<header class="hyt-page-header"><div><h1>Reportes</h1><p>Consulta el expediente completo y sus documentos relacionados.</p></div>@if (User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR")) { <a class="hyt-button-primary" href="@("/Reportes/Imprimir?"+ReportDisplay.QueryString(Model))" target="_blank" rel="noopener">Imprimir reporte completo</a> }</header>
+<header class="hyt-page-header"><div><h1>Reportes</h1><p>Consulta el expediente completo y sus documentos relacionados.</p></div>@if (User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
+{
+    if (worksheet)
+    {
+        <form method="post" asp-action="PrintDispatch" target="_blank" data-hyt-no-loading data-dispatch-print data-selection-key="@ReportDisplay.QueryString(Model)">
+            @foreach (var parameter in query.Where(parameter => parameter.Key != "page"))
+            {
+                <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+            }
+            <input type="hidden" name="excludedIds" />
+            <button type="submit" class="hyt-button-primary">Imprimir selección</button>
+        </form>
+    }
+    else
+    {
+        <a class="hyt-button-primary" href="@("/Reportes/Imprimir?"+ReportDisplay.QueryString(Model))" target="_blank" rel="noopener">Imprimir reporte completo</a>
+    }
+}</header>
 <form action="/Reportes" method="get" class="hyt-filters" data-report-filters>
-<div class="hyt-field"><label for="report-kind">Reporte</label><select id="report-kind" name="kind">@foreach(var option in ReportKinds.All){if(User.HasClaim(AccessService.PermissionClaim,option.Key=="PRESUPUESTO"?"PRESUPUESTOS.CONSULTAR":"OC_CLIENTE.CONSULTAR")){<option value="@option.Key" selected="@(option.Key==Model.Kind)">@option.Value</option>}}</select></div>
+<div class="hyt-field"><label for="report-kind">Reporte</label><select id="report-kind" name="kind">@foreach(var option in ReportKinds.All){if(User.HasClaim(AccessService.PermissionClaim,ReportKinds.Permission(option.Key))&&(option.Key is not (ReportKinds.PendingOrders or ReportKinds.PendingHes)||User.HasClaim(AccessService.PermissionClaim,"OC_CLIENTE.CONSULTAR"))&&(option.Key!=ReportKinds.PendingHes||User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR"))){<option value="@option.Key" selected="@(option.Key==Model.Kind)">@option.Value</option>}}</select></div>
 <div class="hyt-field"><label for="report-search">Buscar</label><input id="report-search" name="search" value="@f.Search" maxlength="200" placeholder="Número, cliente, tienda o referencia" /></div>
-<partial name="_DatePicker" model="@(new DatePickerModel("from","Desde",Model.From))" /><partial name="_DatePicker" model="@(new DatePickerModel("to","Hasta",Model.To))" />
+<partial name="_DatePicker" model="@(new DatePickerModel("from",dateLabel+"Desde",Model.From))" /><partial name="_DatePicker" model="@(new DatePickerModel("to",dateLabel+"Hasta",Model.To))" />
 <div class="hyt-field"><label for="report-state">Estado de @(budget?"presupuesto":"OC cliente")</label><select id="report-state" name="state"><option value="">Todos</option>@foreach(var option in ReportDisplay.States(Model.Kind)){<option value="@option.Key" selected="@(option.Key==f.State)">@option.Value</option>}</select></div>
 <div class="hyt-field"><label for="report-type">Tipo de atención</label><select id="report-type" name="type"><option value="">Todos</option><option value="INVITACION" selected="@(f.Type=="INVITACION")">Invitación</option><option value="EMERGENCIA" selected="@(f.Type=="EMERGENCIA")">Emergencia</option></select></div>
 <div class="hyt-filter-checks">
 @if(User.HasClaim(AccessService.PermissionClaim,"GUIAS.CONSULTAR")){<label><input type="checkbox" name="pendingGuide" value="true" checked="@f.PendingGuide" />Pendiente de guía</label>}
-@if(budget&&User.HasClaim(AccessService.PermissionClaim,"OC_CLIENTE.CONSULTAR")){<label><input type="checkbox" name="pendingOrder" value="true" checked="@f.PendingOrder" />Pendiente de OC del cliente</label>}
+@if(budget&&!pendingOc&&User.HasClaim(AccessService.PermissionClaim,"OC_CLIENTE.CONSULTAR")){<label><input type="checkbox" name="pendingOrder" value="true" checked="@f.PendingOrder" />Pendiente de OC del cliente</label>}
 @if(!budget&&User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")){<label><input type="checkbox" name="pendingConfirmation" value="true" checked="@f.PendingConfirmation" />Pendiente de confirmación del cliente</label>}
 @if(!budget&&User.HasClaim(AccessService.PermissionClaim,"FACTURADO.CONSULTAR")){<label><input type="checkbox" name="pendingInvoice" value="true" checked="@f.PendingInvoice" />Pendiente de facturar</label>}
 </div><div class="hyt-filters-actions"><button type="submit" class="hyt-button-primary">Consultar</button><a class="hyt-button-secondary" href="/Reportes?kind=@Model.Kind">Restablecer</a></div>
 </form>
+@{ViewData["SelectDispatchRows"] = worksheet && User.HasClaim(AccessService.PermissionClaim, "REPORTES.IMPRIMIR");}
 <partial name="_Results" model="Model" />
 <nav class="hyt-pagination" aria-label="Páginas del reporte"><span>@Model.Data.Total registros · Página @Model.Data.Page · 20 por página</span><div>@if(Model.Data.Page>1){<a class="hyt-button-secondary" href="@("/Reportes?"+ReportDisplay.QueryString(Model,Model.Data.Page-1))">Anterior</a>}@if((long)Model.Data.Page*20<Model.Data.Total){<a class="hyt-button-secondary" href="@("/Reportes?"+ReportDisplay.QueryString(Model,Model.Data.Page+1))">Siguiente</a>}</div></nav>
 </div>

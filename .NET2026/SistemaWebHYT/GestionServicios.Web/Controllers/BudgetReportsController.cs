@@ -1,3 +1,4 @@
+using System.Net;
 using GestionServicios.Web.Security;
 using System.Security.Claims;
 using System.Text;
@@ -24,6 +25,7 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         if(expected.Length!=8)return BadRequest("Vuelve a abrir la revisión.");
         var record=await budgets.GetAsync(Actor,budgetId,revisionId,1,ct);if(record is null)return NotFound();
         if(!Convert.FromBase64String(BudgetRecord.Text(record.Revision,"VersionFila")).AsSpan().SequenceEqual(expected))return Conflict("La revisión cambió. Vuelve a consultarla.");
+        if (!record.AllowsPrint(format)) return BadRequest("La revisión solo admite el formato guardado.");
         try
         {
             var html=await renderer.RenderAsync(ControllerContext,record,format,ct);
@@ -44,27 +46,18 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         if (record is null) return NotFound();
         if (!Convert.FromBase64String(BudgetRecord.Text(record.Revision, "VersionFila")).AsSpan().SequenceEqual(expected))
             return Conflict("La revisión cambió. Vuelve a consultarla.");
+        if (!record.AllowsExcel) return BadRequest("La exportación a Excel está disponible para el formato Nuevo.");
         try
         {
             return File(await excel.ExportAsync(record, ct),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                ExcelFileName(record));
+                $"{BudgetPrintModel.Title(record)}.xlsx");
         }
         catch (MaintenanceException error)
         {
             TempData["Notice"] = error.Message;
             return RedirectToAction("Details", "Budget", new { id = budgetId, revisionId });
         }
-    }
-
-    private static string ExcelFileName(BudgetRecord record)
-    {
-        // Windows also opens downloads generated on Linux.
-        const string invalid = @"<>:""/\|?*";
-        var title = BudgetPrintModel.Title(record);
-        var safe = string.Concat(title.Select(character =>
-            char.IsControl(character) || invalid.Contains(character) ? '_' : character));
-        return $"{safe.Trim().TrimEnd('.')}.xlsx";
     }
 
     [HttpGet("{id:long}")]
@@ -76,7 +69,17 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         if(document is null)return NotFound();
         Response.Headers["Content-Security-Policy"]="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
         Response.Headers["X-Content-Type-Options"]="nosniff";
-        if(download)return File(Encoding.UTF8.GetBytes(document.Html),"text/html; charset=utf-8",$"HYT-{document.BudgetId}-R{document.RevisionId}-{document.Format}.html");
+        if (download)
+        {
+            var titleTag = document.Html.IndexOf("<title>", StringComparison.OrdinalIgnoreCase);
+            var titleStart = titleTag < 0 ? 0 : titleTag + "<title>".Length;
+            var titleEnd = document.Html.IndexOf("</title>", titleStart, StringComparison.OrdinalIgnoreCase);
+            var title = titleTag < 0 || titleEnd < 0 ? "" : WebUtility.HtmlDecode(document.Html[titleStart..titleEnd]);
+            var fileName = title.StartsWith("H Y T - ", StringComparison.Ordinal)
+                ? BudgetPrintModel.SafeFileName(title)
+                : $"HYT-{document.BudgetId}-R{document.RevisionId}-{document.Format}";
+            return File(Encoding.UTF8.GetBytes(document.Html), "text/html; charset=utf-8", $"{fileName}.html");
+        }
         // Firma: FRANCO LARA - 10/11/2026 | Barra negra compartida con acciones de impresión y CSV, incluidas impresiones conservadas.
         var bodyStart=document.Html.IndexOf("<body",StringComparison.OrdinalIgnoreCase);
         var toolbarAt=bodyStart<0?-1:document.Html.IndexOf('>',bodyStart);
@@ -84,11 +87,14 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
 
         var scriptUrl=System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Url.Content("~/hyt-report-actions.js")!);
         var styleUrl=System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Url.Content("~/hyt-report-toolbar.css")!);
+        var printOnly = document.Html.AsSpan(bodyStart, toolbarAt - bodyStart)
+            .Contains("data-print-only=\"true\"", StringComparison.Ordinal);
+        var csvButton = printOnly ? "" : """<button type="button" data-report-csv>Exportar CSV</button>""";
         var toolbar=$"""
             <link rel="stylesheet" href="{styleUrl}" />
             <nav class="hyt-print-toolbar" aria-label="Acciones del presupuesto">
                 <button type="button" data-report-print>Imprimir / Guardar PDF</button>
-                <button type="button" data-report-csv>Exportar CSV</button>
+                {csvButton}
             </nav>
             <script src="{scriptUrl}" defer></script>
             """;

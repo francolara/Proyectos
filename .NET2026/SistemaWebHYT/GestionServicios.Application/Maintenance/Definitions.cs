@@ -4,6 +4,9 @@ namespace GestionServicios.Application.Maintenance;
 // Lista cerrada compilada; nunca se aceptan nombres de tabla/SP desde formularios.
 public static class MaintenanceDefinitions
 {
+    public static IReadOnlyList<CatalogOption> ContactRoles { get; } =
+        [new("COORDINADOR","COORDINADOR"),new("ENCARGADO","ENCARGADO")];
+
     public static IReadOnlyList<EntityDefinition> All { get; } =
     [
         new("clientes", "Clientes", "Cliente", "CLIENTES", [
@@ -35,7 +38,7 @@ public static class MaintenanceDefinitions
             new("TiendaId", "Tienda", "Reference", true, 0, "tiendas", null, null),
             new("Nombre", "Nombre", "Text", true, 150, null, null, null),
             new("Telefono", "Teléfono", "Text", false, 50, null, null, null),
-            new("Cargo", "Cargo", "Text", false, 100, null, null, null),
+            new("Cargo", "Cargo", "Select", false, 100, null, null, "ContactRole"),
             new("Correo", "Correo electrónico", "Email", false, 256, null, null, null),
             new("Activo", "Activo", "Boolean", true, 0, null, "true", null)
         ], "ClienteId", false),

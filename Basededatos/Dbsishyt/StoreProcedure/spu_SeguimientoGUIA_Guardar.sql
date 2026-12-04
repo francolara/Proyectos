@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Permite guardar guía en Registrado y reserva la aceptación automática hasta confirmar el envío.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige envío previo en el alta documental y conserva expedientes aceptados antes del cambio. Admite PDF, PNG y JPG en los adjuntos de Guía.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -81,7 +82,7 @@ BEGIN
                 OR @Observacion IS DISTINCT FROM JSON_VALUE(@Anterior,N'$.Observacion'))
             THROW 51412,N'[HYT_VALIDACION] En un expediente facturado solo puedes agregar o retirar adjuntos. Retira el marcado facturado para cambiar otros datos.',1;
         IF @Id IS NULL AND EXISTS (SELECT 1 FROM dbo.GuiaConformidad AS documento WITH (UPDLOCK,HOLDLOCK) WHERE documento.PresupuestoId=@PadreId) THROW 51413,N'[HYT_VALIDACION] Ya existe este registro. Ábrelo para consultar o modificar.',1;
-        IF @Id IS NULL AND @FechaEnvio IS NULL
+        IF @Id IS NULL AND @FechaEnvio IS NULL AND @EstadoPresupuesto NOT IN (N'BORRADOR',N'OBSERVADO')
             AND NOT (@EstadoPresupuesto=N'APROBADO' AND EXISTS (
                 SELECT 1 FROM dbo.OrdenCompraCliente AS oc WHERE oc.PresupuestoId=@PadreId AND oc.Estado<>N'CANCELADA'))
             THROW 51416,N'[HYT_VALIDACION] Marca el presupuesto como Enviada e indica la fecha de envío antes de registrar la guía.',1;
@@ -125,7 +126,7 @@ BEGIN
             @Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@Id),@Accion NVARCHAR(60)=CASE WHEN @Anterior IS NULL THEN N'CREAR' ELSE N'ACTUALIZAR' END;
         DECLARE @EstadoAnterior NVARCHAR(40)=CASE WHEN @Anterior IS NULL THEN NULL ELSE @Estado END;
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'GuiaConformidad',@Registro,@Accion,@EstadoAnterior,@Estado,NULL,@Motivo,@Cambios;
-        IF @Anterior IS NULL AND @EstadoPresupuesto<>N'APROBADO'
+        IF @Anterior IS NULL AND @FechaEnvio IS NOT NULL AND @EstadoPresupuesto<>N'APROBADO'
         BEGIN
             DECLARE @FechaAceptacionAutomatica DATE=CONVERT(DATE,DATEADD(HOUR,-5,SYSUTCDATETIME()));
             UPDATE dbo.PresupuestoRevision SET Estado=N'APROBADO',FechaAprobacion=@FechaAceptacionAutomatica,

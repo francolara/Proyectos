@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 03/12/2026 | Actualiza la dirección fiscal y el ubigeo del cliente. Guarda el tipo de formato y valida material o unidad según el detalle.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Asigna PS o PPTO con contador propio y protege el tipo del numero emitido y registra la posicion del maestro de materiales. Conserva el formato historico de las partidas con posicion entera en el maestro.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Asigna un correlativo global sin reinicio por mes ni año.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Conserva la firma elegida y sus metadatos en la revisión del presupuesto.
@@ -36,6 +37,7 @@ BEGIN
         DECLARE @ClienteId BIGINT=TRY_CONVERT(BIGINT,JSON_VALUE(@Datos,N'$.ClienteId')),
             @TiendaId BIGINT=TRY_CONVERT(BIGINT,JSON_VALUE(@Datos,N'$.TiendaId')),
             @Tipo NVARCHAR(20)=JSON_VALUE(@Datos,N'$.TipoAtencion'),
+            @Formato NVARCHAR(4000)=NULLIF(JSON_VALUE(@Datos,N'$.Revision.TipoFormato'),N''),
             @Descripcion NVARCHAR(1500)=NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.Descripcion'))),N''),
             @Emision DATE=TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEmision'),23),
             @Moneda NVARCHAR(3)=JSON_VALUE(@Datos,N'$.Revision.CodigoMoneda'),
@@ -78,7 +80,7 @@ BEGIN
             SELECT @Estado=r.Estado,@MonedaAnterior=r.CodigoMoneda,
                 @AnteriorRevision=(SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.NumeroCotizacionCliente,r.ClienteNombre,r.ClienteDocumento,r.ClienteDireccion,r.TiendaNombre,r.TiendaDireccion,
                     r.FechaEjecucion,r.Trimestre,r.VigenciaTexto,r.CodigoSAPProveedor,r.ContratoMarco,r.Especialidad,r.Coordinador,r.Encargado,r.Consideraciones,r.Firmante,r.CargoFirmante,
-                    r.CodigoMoneda,r.CodigoTipoIGV,r.FechaDesdeTasaIGV,r.TasaIGVAplicada,r.Subtotal,r.Impuesto,r.Total,r.ZonaTexto,r.EmpresaSnapshotJson,r.DescripcionTrabajo,r.SimboloMoneda,r.TiendaCodigo,r.Estado FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
+                    r.CodigoMoneda,r.CodigoTipoIGV,r.FechaDesdeTasaIGV,r.TasaIGVAplicada,r.Subtotal,r.Impuesto,r.Total,r.ZonaTexto,r.EmpresaSnapshotJson,r.DescripcionTrabajo,r.SimboloMoneda,r.TiendaCodigo,r.TipoFormato,r.Estado FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)
             FROM dbo.PresupuestoRevision AS r WITH (UPDLOCK,HOLDLOCK)
             WHERE r.PresupuestoId=@PresupuestoId AND r.RevisionId=@RevisionId AND r.VersionFila=@VersionOriginal;
             IF @Estado IS NULL THROW 51309,N'[HYT_CONCURRENCIA] La revisión cambió o no pertenece al presupuesto.',1;
@@ -135,7 +137,28 @@ BEGIN
         FROM OPENJSON(@Datos,N'$.Partidas') AS item CROSS APPLY OPENJSON(item.value) WITH
             (PartidaId BIGINT,Grupo NVARCHAR(200),MaterialId BIGINT,PartidaTarifarioId BIGINT,Posicion NVARCHAR(60),CodigoInterno NVARCHAR(60),CodigoMaterialSAP NVARCHAR(60),CentroSAPFICO NVARCHAR(50),NumeroNecesidad NVARCHAR(60),TipoServicio NVARCHAR(150),
             Descripcion NVARCHAR(1500),Unidad NVARCHAR(30),Cantidad NVARCHAR(MAX),PrecioManual NVARCHAR(MAX),CodigoMonedaOrigen NVARCHAR(3),CodigoTipoIGVOrigen NVARCHAR(10),ZonasTexto NVARCHAR(1000),OrigenPrecio NVARCHAR(20),MotivoPrecioManual NVARCHAR(300)) AS dato;
-        IF JSON_VALUE(@Datos,N'$.DetalleNeto')=N'true' AND (@TipoIGV<>N'SIN_IGV' OR EXISTS(SELECT 1 FROM #Lineas AS linea WHERE linea.MaterialId IS NULL OR linea.CodigoTipoIGVOrigen<>N'SIN_IGV')) THROW 51317,N'[HYT_VALIDACION] El detalle requiere material y precios sin IGV.',1;
+        IF @Formato NOT IN (N'NUEVO',N'ANTERIOR')
+            OR (@Formato IS NULL AND JSON_VALUE(@Datos,N'$.DetalleNeto')=N'true' AND EXISTS (SELECT 1 FROM #Lineas))
+            THROW 51317,N'[HYT_VALIDACION] Selecciona Nuevo o Anterior como tipo de formato para registrar ítems.',1;
+        IF @Formato=N'NUEVO' AND EXISTS (SELECT 1 FROM #Lineas AS linea WHERE ISNULL(linea.MaterialId,0)<=0)
+            THROW 51317,N'[HYT_VALIDACION] Selecciona un material en cada ítem del formato Nuevo.',1;
+        IF JSON_VALUE(@Datos,N'$.DetalleNeto')=N'true' AND
+            (@TipoIGV<>N'SIN_IGV' OR EXISTS(SELECT 1 FROM #Lineas AS linea WHERE linea.CodigoTipoIGVOrigen<>N'SIN_IGV'))
+            THROW 51317,N'[HYT_VALIDACION] El detalle requiere precios sin IGV.',1;
+        IF @Formato=N'ANTERIOR'
+        BEGIN
+            IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio<>N'MANUAL')
+                THROW 51317,N'[HYT_VALIDACION] El formato Anterior usa partidas manuales.',1;
+            IF EXISTS (
+                SELECT 1 FROM #Lineas AS linea
+                WHERE NOT EXISTS (SELECT 1 FROM dbo.UnidadMedida AS unidad WITH (HOLDLOCK) WHERE unidad.Codigo=linea.Unidad AND unidad.Activo=1)
+                  AND NOT EXISTS (SELECT 1 FROM dbo.PresupuestoPartida AS original
+                    WHERE original.RevisionId=@RevisionOrigen AND original.PartidaId=linea.PartidaAnterior AND original.Unidad=linea.Unidad)
+            )
+                THROW 51317,N'[HYT_VALIDACION] Selecciona una unidad de medida del maestro para cada ítem.',1;
+            UPDATE #Lineas SET MaterialId=NULL,PartidaTarifarioId=NULL,NumeroNecesidad=NULL,TipoServicio=NULL,
+                Posicion=NULL,CodigoInterno=NULL,CodigoMaterialSAP=NULL,ZonasTexto=NULL;
+        END;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.OrigenPrecio IS NULL OR linea.OrigenPrecio NOT IN (N'TARIFARIO',N'MANUAL'))
             THROW 51315,N'[HYT_VALIDACION] Selecciona el origen de precio de cada partida.',1;
         IF EXISTS (SELECT 1 FROM #Lineas AS linea WHERE linea.PartidaAnterior IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.PresupuestoPartida AS original WHERE original.PartidaId=linea.PartidaAnterior AND original.RevisionId=@RevisionOrigen))
@@ -195,12 +218,14 @@ BEGIN
             SELECT @Subtotal=SUM(linea.BaseImponible),@Impuesto=SUM(linea.Impuesto),@Total=SUM(linea.Total) FROM #Lineas AS linea;
         DECLARE @ClienteNombre NVARCHAR(200),@ClienteDocumento NVARCHAR(30),@ClienteDireccion NVARCHAR(600),@TiendaNombre NVARCHAR(200),@TiendaDireccion NVARCHAR(600),@TiendaCodigo NVARCHAR(40),@Empresa NVARCHAR(MAX);
         IF @EsNuevo=0 AND @ClienteAnterior=@ClienteId AND @TiendaAnterior=@TiendaId
-            SELECT @ClienteNombre=r.ClienteNombre,@ClienteDocumento=r.ClienteDocumento,@ClienteDireccion=r.ClienteDireccion,@TiendaNombre=r.TiendaNombre,@TiendaDireccion=r.TiendaDireccion,@TiendaCodigo=r.TiendaCodigo,@Empresa=r.EmpresaSnapshotJson
+            SELECT @ClienteNombre=r.ClienteNombre,@ClienteDocumento=r.ClienteDocumento,@TiendaNombre=r.TiendaNombre,@TiendaDireccion=r.TiendaDireccion,@TiendaCodigo=r.TiendaCodigo,@Empresa=r.EmpresaSnapshotJson
             FROM dbo.PresupuestoRevision AS r WHERE r.RevisionId=@RevisionOrigen;
         ELSE
             SELECT @ClienteNombre=CASE WHEN cliente.TipoEntidad=N'NATURAL' THEN CONCAT(cliente.Nombres,N' ',cliente.Apellidos) ELSE cliente.RazonSocial END,@ClienteDocumento=cliente.NumeroIdentificacion,
-                @ClienteDireccion=CONCAT_WS(N' / ',NULLIF(cliente.DireccionFiscal,N''),(SELECT CONCAT_WS(N' / ',departamento.Nombre,provincia.Nombre,distrito.Nombre) FROM dbo.UbigeoDistritos AS distrito INNER JOIN dbo.UbigeoProvincias AS provincia ON provincia.CodigoProvincia=distrito.CodigoProvincia INNER JOIN dbo.UbigeoDepartamentos AS departamento ON departamento.CodigoDepartamento=distrito.CodigoDepartamento WHERE distrito.CodigoUbigeo=cliente.CodigoUbigeo)),@TiendaNombre=tienda.Nombre,@TiendaDireccion=CONCAT_WS(N' / ',NULLIF(tienda.Direccion,N''),(SELECT CONCAT_WS(N' / ',departamento.Nombre,provincia.Nombre,distrito.Nombre) FROM dbo.UbigeoDistritos AS distrito INNER JOIN dbo.UbigeoProvincias AS provincia ON provincia.CodigoProvincia=distrito.CodigoProvincia INNER JOIN dbo.UbigeoDepartamentos AS departamento ON departamento.CodigoDepartamento=distrito.CodigoDepartamento WHERE distrito.CodigoUbigeo=tienda.CodigoUbigeo)),@TiendaCodigo=tienda.Codigo
+                @TiendaNombre=tienda.Nombre,@TiendaDireccion=CONCAT_WS(N' / ',NULLIF(tienda.Direccion,N''),(SELECT CONCAT_WS(N' / ',departamento.Nombre,provincia.Nombre,distrito.Nombre) FROM dbo.UbigeoDistritos AS distrito INNER JOIN dbo.UbigeoProvincias AS provincia ON provincia.CodigoProvincia=distrito.CodigoProvincia INNER JOIN dbo.UbigeoDepartamentos AS departamento ON departamento.CodigoDepartamento=distrito.CodigoDepartamento WHERE distrito.CodigoUbigeo=tienda.CodigoUbigeo)),@TiendaCodigo=tienda.Codigo
             FROM dbo.Cliente AS cliente INNER JOIN dbo.Tienda AS tienda ON tienda.ClienteId=cliente.ClienteId AND tienda.TiendaId=@TiendaId WHERE cliente.ClienteId=@ClienteId;
+        SELECT @ClienteDireccion=CONCAT_WS(N' / ',NULLIF(cliente.DireccionFiscal,N''),(SELECT CONCAT_WS(N' / ',departamento.Nombre,provincia.Nombre,distrito.Nombre) FROM dbo.UbigeoDistritos AS distrito INNER JOIN dbo.UbigeoProvincias AS provincia ON provincia.CodigoProvincia=distrito.CodigoProvincia INNER JOIN dbo.UbigeoDepartamentos AS departamento ON departamento.CodigoDepartamento=distrito.CodigoDepartamento WHERE distrito.CodigoUbigeo=cliente.CodigoUbigeo))
+        FROM dbo.Cliente AS cliente WHERE cliente.ClienteId=@ClienteId;
         IF @Empresa IS NULL OR @NuevaRevision=1
             SELECT @Empresa=(SELECT empresa.Ruc,empresa.RazonSocial,empresa.Direccion,empresa.Telefono,empresa.Correo,empresa.NombreFirmante,empresa.CargoFirmante FROM dbo.ConfiguracionHYT AS empresa WHERE empresa.Id=1 FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
         DECLARE @FirmaId BIGINT=TRY_CONVERT(BIGINT,JSON_VALUE(@Datos,N'$.Revision.FirmaId'));
@@ -254,7 +279,7 @@ BEGIN
             NumeroCotizacionCliente=(SELECT p.NumeroPresupuesto FROM dbo.Presupuesto AS p WHERE p.PresupuestoId=@PresupuestoId),FechaEjecucion=TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion'),23),Trimestre=JSON_VALUE(@Datos,N'$.Revision.Trimestre'),
             VigenciaTexto=JSON_VALUE(@Datos,N'$.Revision.VigenciaTexto'),CodigoSAPProveedor=JSON_VALUE(@Datos,N'$.Revision.CodigoSAPProveedor'),ContratoMarco=JSON_VALUE(@Datos,N'$.Revision.ContratoMarco'),Especialidad=JSON_VALUE(@Datos,N'$.Revision.Especialidad'),
             Coordinador=JSON_VALUE(@Datos,N'$.Revision.Coordinador'),Encargado=JSON_VALUE(@Datos,N'$.Revision.Encargado'),Consideraciones=(SELECT dato.value FROM OPENJSON(@Datos,N'$.Revision') AS dato WHERE dato.[key]=N'Consideraciones'),
-            Firmante=JSON_VALUE(@Datos,N'$.Revision.Firmante'),CargoFirmante=JSON_VALUE(@Datos,N'$.Revision.CargoFirmante'),ZonaTexto=JSON_VALUE(@Datos,N'$.Revision.ZonaTexto'),EmpresaSnapshotJson=@Empresa,DescripcionTrabajo=@Descripcion,
+            Firmante=JSON_VALUE(@Datos,N'$.Revision.Firmante'),CargoFirmante=JSON_VALUE(@Datos,N'$.Revision.CargoFirmante'),ZonaTexto=JSON_VALUE(@Datos,N'$.Revision.ZonaTexto'),EmpresaSnapshotJson=@Empresa,DescripcionTrabajo=@Descripcion,TipoFormato=@Formato,
             CodigoMoneda=@Moneda,SimboloMoneda=(SELECT moneda.Simbolo FROM dbo.Moneda AS moneda WHERE moneda.Codigo=@Moneda),CodigoTipoIGV=@TipoIGV,FechaDesdeTasaIGV=@DesdeTasa,TasaIGVAplicada=@Tasa,Subtotal=@Subtotal,Impuesto=@Impuesto,Total=@Total,
             FechaActualizacion=CASE WHEN @EsNuevo=0 AND @NuevaRevision=0 THEN SYSUTCDATETIME() ELSE NULL END,UsuarioActualizacion=CASE WHEN @EsNuevo=0 AND @NuevaRevision=0 THEN @UsuarioId ELSE NULL END
         WHERE RevisionId=@RevisionId;
@@ -265,7 +290,7 @@ BEGIN
             linea.PrecioOrigen,linea.CodigoMonedaOrigen,linea.CodigoTipoIGVOrigen,linea.PrecioUnitario,linea.BaseImponible,linea.Impuesto,linea.Total,linea.ZonasTexto,linea.OrigenPrecio,linea.MotivoPrecioManual FROM #Lineas AS linea;
         DECLARE @Posterior NVARCHAR(MAX),@PartidasNuevas NVARCHAR(MAX),@Cambios NVARCHAR(MAX);
         SELECT @Posterior=(SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.NumeroCotizacionCliente,r.ClienteNombre,r.ClienteDocumento,r.ClienteDireccion,r.TiendaNombre,r.TiendaDireccion,r.FechaEjecucion,r.Trimestre,r.VigenciaTexto,
-            r.CodigoSAPProveedor,r.ContratoMarco,r.Especialidad,r.Coordinador,r.Encargado,r.Consideraciones,r.Firmante,r.CargoFirmante,r.CodigoMoneda,r.CodigoTipoIGV,r.FechaDesdeTasaIGV,r.TasaIGVAplicada,r.Subtotal,r.Impuesto,r.Total,r.ZonaTexto,r.EmpresaSnapshotJson,r.DescripcionTrabajo,r.SimboloMoneda,r.TiendaCodigo,r.Estado
+            r.CodigoSAPProveedor,r.ContratoMarco,r.Especialidad,r.Coordinador,r.Encargado,r.Consideraciones,r.Firmante,r.CargoFirmante,r.CodigoMoneda,r.CodigoTipoIGV,r.FechaDesdeTasaIGV,r.TasaIGVAplicada,r.Subtotal,r.Impuesto,r.Total,r.ZonaTexto,r.EmpresaSnapshotJson,r.DescripcionTrabajo,r.SimboloMoneda,r.TiendaCodigo,r.TipoFormato,r.Estado
             FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES) FROM dbo.PresupuestoRevision AS r WHERE r.RevisionId=@RevisionId;
         SELECT @PartidasNuevas=(SELECT p.NumeroLinea,p.Grupo,p.MaterialId,p.PartidaTarifarioId,p.Posicion,p.CodigoInterno,p.CodigoMaterialSAP,p.CentroSAPFICO,p.NumeroNecesidad,p.TipoServicio,p.Descripcion,p.Unidad,p.Cantidad,
             p.PrecioOrigen,p.CodigoMonedaOrigen,p.CodigoTipoIGVOrigen,p.PrecioUnitario,p.BaseImponible,p.Impuesto,p.Total,p.ZonasTexto,p.OrigenPrecio,p.MotivoPrecioManual FROM dbo.PresupuestoPartida AS p WHERE p.RevisionId=@RevisionId ORDER BY p.NumeroLinea FOR JSON PATH,INCLUDE_NULL_VALUES);

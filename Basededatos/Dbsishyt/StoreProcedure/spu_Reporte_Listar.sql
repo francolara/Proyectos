@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Agrega Cuadro de envío con datos de la revisión y contactos activos por cargo y nombre de tienda en Tienda/Centro PEW. Agrega Cuadro de pendientes de OC y Cuadro de pendientes HES con sus filtros y referencias.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Aplica el estado comercial en reportes, filtros y presupuestos ganados. Usa los estados calculados de OC para mostrar, imprimir y filtrar.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Consulta la referencia vigente como fuente de facturación de la OC.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Incluye comprobantes de venta vinculados en los indicadores de facturación.
@@ -38,25 +39,40 @@ BEGIN
         FROM dbo.AspNetUserRoles AS rol INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId WHERE rol.UserId=@UsuarioId;
         DECLARE @Legado NVARCHAR(40)=@Reporte;
         SET @Reporte=CASE WHEN @Reporte=N'GANADOS' THEN N'PRESUPUESTO' WHEN @Reporte IN(N'OC_COMPLETADAS',N'OC_CON_ACTA',N'OC_PENDIENTES_FACTURA') THEN N'OC_CLIENTE' ELSE @Reporte END;
-        IF @Reporte IS NULL OR @Reporte NOT IN(N'PRESUPUESTO',N'OC_CLIENTE') OR @Pagina<1 OR @Pagina>100000000 OR @Desde IS NULL OR @HastaExclusiva IS NULL OR @Desde>=@HastaExclusiva
+        IF @Reporte IS NULL OR @Reporte NOT IN(N'PRESUPUESTO',N'OC_CLIENTE',N'CUADRO_ENVIO',N'PENDIENTES_OC',N'PENDIENTES_HES') OR @Pagina<1 OR @Pagina>100000000 OR @Desde IS NULL OR @HastaExclusiva IS NULL OR @Desde>=@HastaExclusiva
             THROW 51601,N'[HYT_VALIDACION] Revisa reporte, fechas y página.',1;
-        IF (@Reporte=N'PRESUPUESTO' AND @VerPresupuesto=0) OR (@Reporte=N'OC_CLIENTE' AND @VerOC=0)
+        DECLARE @EsCuadro BIT=CASE WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_OC',N'PENDIENTES_HES') THEN 1 ELSE 0 END;
+        DECLARE @EsPresupuesto BIT=CASE WHEN @Reporte=N'PRESUPUESTO' OR @EsCuadro=1 THEN 1 ELSE 0 END;
+        IF @Reporte=N'PENDIENTES_OC' SET @PendienteOC=1;
+        IF (@EsPresupuesto=1 AND @VerPresupuesto=0) OR (@Reporte=N'OC_CLIENTE' AND @VerOC=0)
+            OR (@Reporte=N'PENDIENTES_HES' AND (@VerOC=0 OR @VerConfirmacion=0))
             OR (@PendienteGuia=1 AND @VerGuia=0) OR (@PendienteOC=1 AND @VerOC=0) OR (@PendienteConfirmacion=1 AND @VerConfirmacion=0) OR (@PendienteFacturar=1 AND @VerFactura=0)
             THROW 51600,N'[HYT_PERMISO] No tiene permiso para los documentos del reporte.',1;
         IF @TipoAtencion IS NOT NULL AND @TipoAtencion NOT IN(N'INVITACION',N'EMERGENCIA') THROW 51601,N'[HYT_VALIDACION] Tipo de atención no válido.',1;
-        IF @Estado IS NOT NULL AND ((@Reporte=N'PRESUPUESTO' AND @Estado NOT IN(N'BORRADOR',N'ENVIADO',N'APROBADO',N'LISTA_FACTURAR',N'FACTURADA',N'CANCELADO')) OR (@Reporte=N'OC_CLIENTE' AND @Estado NOT IN(N'REGISTRADA',N'EJECUTADO',N'CONFIRMADO',N'FACTURADO',N'CANCELADA'))) THROW 51601,N'[HYT_VALIDACION] Estado no válido para el reporte.',1;
-        IF @Reporte=N'PRESUPUESTO' AND @Situacion IS NOT NULL THROW 51601,N'[HYT_VALIDACION] El seguimiento corresponde a OC.',1;
+        IF @Estado IS NOT NULL AND ((@EsPresupuesto=1 AND @Estado NOT IN(N'BORRADOR',N'ENVIADO',N'APROBADO',N'LISTA_FACTURAR',N'FACTURADA',N'CANCELADO')) OR (@Reporte=N'OC_CLIENTE' AND @Estado NOT IN(N'REGISTRADA',N'EJECUTADO',N'CONFIRMADO',N'FACTURADO',N'CANCELADA'))) THROW 51601,N'[HYT_VALIDACION] Estado no válido para el reporte.',1;
+        IF @EsPresupuesto=1 AND @Situacion IS NOT NULL THROW 51601,N'[HYT_VALIDACION] El seguimiento corresponde a OC.',1;
         IF @Situacion IS NOT NULL AND @Situacion NOT IN(N'SIN_CONFIRMAR',N'CONFIRMADAS',N'LISTAS',N'FACTURADAS') THROW 51601,N'[HYT_VALIDACION] Situación no válida.',1;
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%'+REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[')+N'%';
-        SELECT CASE WHEN @Reporte=N'PRESUPUESTO' THEN p.PresupuestoId ELSE oc.OrdenCompraId END AS Id,
-            CASE WHEN @Reporte=N'PRESUPUESTO' THEN p.NumeroPresupuesto ELSE CONVERT(NVARCHAR(100),oc.NumeroRegistroInterno) END AS Numero,
+        SELECT CASE WHEN @EsPresupuesto=1 THEN p.PresupuestoId ELSE oc.OrdenCompraId END AS Id,
+            CASE WHEN @EsPresupuesto=1 THEN p.NumeroPresupuesto ELSE CONVERT(NVARCHAR(100),oc.NumeroRegistroInterno) END AS Numero,
             p.NumeroPresupuesto AS PresupuestoNumero,p.FechaRegistro AS PresupuestoRegistro,p.TipoAtencion,
             actual.ClienteNombre,actual.TiendaNombre,flujo.Estado AS EstadoPresupuesto,
-            CASE WHEN @Reporte=N'PRESUPUESTO' THEN flujo.Estado ELSE flujoOC.Estado END AS Estado,
-            CASE WHEN @Reporte=N'PRESUPUESTO' THEN p.FechaRegistro ELSE oc.FechaRegistro END AS FechaRegistro,
-            CASE WHEN @Reporte=N'PRESUPUESTO' THEN actual.CodigoMoneda ELSE fuente.CodigoMoneda END AS CodigoMoneda,
-            CASE WHEN @Reporte=N'PRESUPUESTO' THEN actual.Total ELSE COALESCE(oc.Importe,fuente.Total) END AS Total,
+            CASE WHEN @EsCuadro=1 THEN contacto.Coordinador END AS Coordinador,
+            CASE WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN contacto.Encargado END AS Encargado,
+            CASE WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN actual.FechaEmision END AS FechaEmision,
+            CASE WHEN @EsCuadro=1 THEN tienda.CentroSAPFICO END AS Fico,
+            CASE WHEN @Reporte=N'CUADRO_ENVIO' THEN COALESCE(NULLIF(actual.TiendaNombre,N''),tienda.Nombre) END AS CentroPew,
+            CASE WHEN @EsCuadro=1 THEN actual.FechaEjecucion END AS FechaEjecucion,
+            CASE WHEN @Reporte=N'PENDIENTES_HES' AND oc.OrdenCompraId IS NOT NULL
+                THEN CONVERT(BIT,CASE WHEN flujoOC.Estado=N'EJECUTADO' THEN 1 ELSE 0 END) END AS Realizado,
+            CASE WHEN @Reporte=N'PENDIENTES_HES' AND (flujo.Estado=N'CANCELADO' OR oc.Estado=N'CANCELADA')
+                THEN CONVERT(BIT,1) ELSE CONVERT(BIT,0) END AS AnularHes,
+            CASE WHEN @EsCuadro=1 THEN COALESCE(NULLIF(actual.DescripcionTrabajo,N''),p.Descripcion) END AS DescripcionTrabajo,
+            CASE WHEN @EsPresupuesto=1 THEN flujo.Estado ELSE flujoOC.Estado END AS Estado,
+            CASE WHEN @EsPresupuesto=1 THEN p.FechaRegistro ELSE oc.FechaRegistro END AS FechaRegistro,
+            CASE WHEN @EsPresupuesto=1 THEN actual.CodigoMoneda ELSE fuente.CodigoMoneda END AS CodigoMoneda,
+            CASE WHEN @EsCuadro=1 THEN actual.Subtotal WHEN @EsPresupuesto=1 THEN actual.Total ELSE COALESCE(oc.Importe,fuente.Total) END AS Total,
             CASE WHEN @VerOC=1 THEN oc.NumeroRegistroInterno END AS OCInterno,CASE WHEN @VerOC=1 THEN oc.NumeroOCCliente END AS NumeroCliente,CASE WHEN @VerOC=1 THEN oc.FechaRegistro END AS OCRegistro,
             CASE WHEN @VerOC=1 AND oc.OrdenCompraId IS NOT NULL THEN flujoOC.Estado END AS EstadoOC,
             CASE WHEN @VerGuia=1 THEN guia.NumeroActa END AS Guia,CASE WHEN @VerGuia=1 AND guia.GuiaId IS NOT NULL THEN N'Guía' END AS TipoGuia,
@@ -74,7 +90,17 @@ BEGIN
                  WHEN guia.GuiaId IS NULL THEN N'GUÍA PENDIENTE' ELSE N'LISTA PARA MARCAR' END AS Situacion
         INTO #Reporte
         FROM dbo.Presupuesto AS p
-        CROSS APPLY(SELECT TOP(1) r.RevisionId,r.ClienteNombre,r.TiendaNombre,r.Estado,r.FechaEnvio,r.CodigoMoneda,r.Total FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS actual
+        CROSS APPLY(SELECT TOP(1) r.RevisionId,r.ClienteNombre,r.TiendaNombre,r.Estado,r.FechaEnvio,r.CodigoMoneda,r.Total,r.Subtotal,r.FechaEmision,r.FechaEjecucion,r.DescripcionTrabajo FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS actual
+        INNER JOIN dbo.Tienda AS tienda ON tienda.TiendaId=p.TiendaId
+        OUTER APPLY (
+            SELECT STRING_AGG(CASE WHEN c.Cargo=N'COORDINADOR' THEN CONVERT(NVARCHAR(MAX),c.Nombre) END,N' / ')
+                       WITHIN GROUP (ORDER BY c.ContactoId) AS Coordinador,
+                   STRING_AGG(CASE WHEN c.Cargo=N'ENCARGADO' THEN CONVERT(NVARCHAR(MAX),c.Nombre) END,N' / ')
+                       WITHIN GROUP (ORDER BY c.ContactoId) AS Encargado
+            FROM dbo.ContactoCliente AS c
+            WHERE @EsCuadro=1 AND c.ClienteId=p.ClienteId AND c.TiendaId=p.TiendaId
+                AND c.Activo=1 AND c.Cargo IN (N'COORDINADOR',N'ENCARGADO')
+        ) AS contacto
         CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,actual.Estado,actual.FechaEnvio) AS flujo
         LEFT JOIN dbo.OrdenCompraCliente AS oc ON oc.PresupuestoId=p.PresupuestoId
         LEFT JOIN dbo.PresupuestoRevision AS fuente ON fuente.RevisionId=oc.RevisionId
@@ -87,8 +113,13 @@ BEGIN
             WHERE r.OrdenCompraId=oc.OrdenCompraId AND r.Vigente=1
         ) AS referencia
         CROSS APPLY dbo.fn_OrdenCompraCliente_Estado(oc.Estado,ejecucion.Estado,ejecucion.FechaTerminoReal,confirmacion.ConfirmacionId,referencia.ReferenciaId) AS flujoOC
-        WHERE ((@Reporte=N'PRESUPUESTO' AND p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva) OR (@Reporte=N'OC_CLIENTE' AND oc.FechaRegistro>=@Desde AND oc.FechaRegistro<@HastaExclusiva))
-            AND (@Estado IS NULL OR (@Reporte=N'PRESUPUESTO' AND flujo.Estado=@Estado) OR (@Reporte=N'OC_CLIENTE' AND flujoOC.Estado=@Estado))
+        WHERE ((@Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') AND actual.FechaEmision>=CONVERT(DATE,DATEADD(HOUR,-5,@Desde))
+                    AND actual.FechaEmision<CONVERT(DATE,DATEADD(HOUR,-5,@HastaExclusiva))) OR
+               (@Reporte=N'PENDIENTES_OC' AND actual.FechaEjecucion>=CONVERT(DATE,DATEADD(HOUR,-5,@Desde))
+                    AND actual.FechaEjecucion<CONVERT(DATE,DATEADD(HOUR,-5,@HastaExclusiva))) OR
+               (@Reporte=N'PRESUPUESTO' AND p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva) OR (@Reporte=N'OC_CLIENTE' AND oc.FechaRegistro>=@Desde AND oc.FechaRegistro<@HastaExclusiva))
+            AND (@Reporte<>N'PENDIENTES_HES' OR confirmacion.ConfirmacionId IS NULL)
+            AND (@Estado IS NULL OR (@EsPresupuesto=1 AND flujo.Estado=@Estado) OR (@Reporte=N'OC_CLIENTE' AND flujoOC.Estado=@Estado))
             AND (@TipoAtencion IS NULL OR p.TipoAtencion=@TipoAtencion)
             AND (@Cliente IS NULL OR actual.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR actual.TiendaNombre LIKE N'%'+@Tienda+N'%')
             AND (@Busqueda IS NULL OR p.NumeroPresupuesto LIKE @Patron ESCAPE N'~' OR actual.ClienteNombre LIKE @Patron ESCAPE N'~' OR actual.TiendaNombre LIKE @Patron ESCAPE N'~' OR (@VerOC=1 AND oc.NumeroOCCliente LIKE @Patron ESCAPE N'~') OR (@VerGuia=1 AND guia.NumeroActa LIKE @Patron ESCAPE N'~') OR (@VerConfirmacion=1 AND confirmacion.NumeroConfirmacion LIKE @Patron ESCAPE N'~'))
@@ -100,12 +131,12 @@ BEGIN
             AND (@Legado<>N'OC_PENDIENTES_FACTURA' OR (oc.Estado<>N'CANCELADA' AND referencia.ReferenciaId IS NULL));
         DELETE reporte FROM #Reporte AS reporte WHERE @Situacion IS NOT NULL AND NOT
             ((@Situacion=N'SIN_CONFIRMAR' AND reporte.Situacion=N'SIN CONFIRMAR') OR (@Situacion=N'CONFIRMADAS' AND reporte.Situacion IN(N'TRABAJO PENDIENTE',N'GUÍA PENDIENTE',N'LISTA PARA MARCAR')) OR (@Situacion=N'LISTAS' AND reporte.Situacion=N'LISTA PARA MARCAR') OR (@Situacion=N'FACTURADAS' AND reporte.Situacion=N'FACTURADA'));
-        SELECT COALESCE((SELECT reporte.Id,reporte.Numero,reporte.PresupuestoNumero,reporte.PresupuestoRegistro,reporte.TipoAtencion,reporte.ClienteNombre,reporte.TiendaNombre,reporte.EstadoPresupuesto,reporte.Estado,reporte.FechaRegistro,reporte.CodigoMoneda,reporte.Total,
+        SELECT COALESCE((SELECT reporte.Id,reporte.Numero,reporte.PresupuestoNumero,reporte.PresupuestoRegistro,reporte.TipoAtencion,reporte.Coordinador,reporte.Encargado,reporte.FechaEmision,reporte.Fico,reporte.CentroPew,reporte.FechaEjecucion,reporte.Realizado,reporte.AnularHes,reporte.DescripcionTrabajo,reporte.ClienteNombre,reporte.TiendaNombre,reporte.EstadoPresupuesto,reporte.Estado,reporte.FechaRegistro,reporte.CodigoMoneda,reporte.Total,
             reporte.OCInterno,reporte.NumeroCliente,reporte.OCRegistro,reporte.EstadoOC,reporte.Guia,reporte.TipoGuia,reporte.GuiaRegistro,reporte.GuiaFecha,
             reporte.EjecucionId,reporte.EjecucionRegistro,reporte.EjecucionInicio,reporte.EjecucionTermino,reporte.Confirmacion,reporte.ConfirmacionRegistro,reporte.ConfirmacionFecha,
             reporte.TipoComprobante,reporte.Serie,reporte.NumeroComprobante,reporte.FacturadoRegistro,reporte.ComprobanteFecha,reporte.Facturado,
             CASE WHEN @VerFactura=1 AND @VerConfirmacion=1 THEN reporte.Situacion END AS Situacion
-        FROM #Reporte AS reporte ORDER BY reporte.FechaRegistro DESC,reporte.Id DESC OFFSET (CASE WHEN @Exportar=1 THEN 0 ELSE (CONVERT(BIGINT,@Pagina)-1)*20 END) ROWS FETCH NEXT (CASE WHEN @Exportar=1 THEN 2147483647 ELSE 20 END) ROWS ONLY FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]') AS Filas;
+        FROM #Reporte AS reporte ORDER BY CASE WHEN @Reporte=N'PENDIENTES_OC' THEN reporte.FechaEjecucion ELSE reporte.FechaEmision END DESC,reporte.FechaRegistro DESC,reporte.Id DESC OFFSET (CASE WHEN @Exportar=1 THEN 0 ELSE (CONVERT(BIGINT,@Pagina)-1)*20 END) ROWS FETCH NEXT (CASE WHEN @Exportar=1 THEN 2147483647 ELSE 20 END) ROWS ONLY FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]') AS Filas;
         SELECT COUNT_BIG(1) AS Total FROM #Reporte;
         SELECT reporte.CodigoMoneda,SUM(reporte.Total) AS Importe,COUNT_BIG(1) AS Cantidad FROM #Reporte AS reporte GROUP BY reporte.CodigoMoneda ORDER BY reporte.CodigoMoneda;
         DROP TABLE #Reporte;

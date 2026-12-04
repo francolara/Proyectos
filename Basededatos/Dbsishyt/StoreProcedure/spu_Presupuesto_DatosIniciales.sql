@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 03/12/2026 | Devuelve las unidades de medida activas para las partidas del formato Anterior.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Ofrece firmas nombradas y su predeterminada al presupuesto.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -22,6 +23,7 @@ BEGIN
         IF @TiendaId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Tienda AS tienda WHERE tienda.TiendaId=@TiendaId AND tienda.ClienteId=@ClienteId)
             THROW 51312,N'[HYT_VALIDACION] La tienda no pertenece al cliente.',1;
         SELECT (SELECT
+            JSON_QUERY((SELECT unidad.Codigo,unidad.Descripcion FROM dbo.UnidadMedida AS unidad WHERE unidad.Activo=1 ORDER BY unidad.Codigo FOR JSON PATH)) AS Unidades,
             JSON_QUERY(COALESCE((SELECT firma.FirmaId,firma.Nombre,firma.Predeterminada
                 FROM dbo.FirmaPresupuestoHYT AS firma WHERE firma.Activo=1 ORDER BY firma.Predeterminada DESC,firma.Nombre FOR JSON PATH),N'[]')) AS Firmas,
             JSON_QUERY((SELECT tasa.FechaDesde,tasa.Valor FROM dbo.TasaIGV AS tasa WHERE tasa.FechaDesde<=@Fecha AND (tasa.FechaHasta IS NULL OR tasa.FechaHasta>@Fecha) FOR JSON PATH,WITHOUT_ARRAY_WRAPPER)) AS Tasa,

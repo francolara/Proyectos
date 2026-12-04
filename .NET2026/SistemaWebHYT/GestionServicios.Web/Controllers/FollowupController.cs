@@ -173,7 +173,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
             var record=await repository.GetAsync(definition,Actor,null,parentId,1,ct);if(record is null)return NotFound();
             var exists = record.Data.TryGetProperty("Documento", out var document) && document.ValueKind == System.Text.Json.JsonValueKind.Object;
             if (!Has(definition, exists ? "MODIFICAR" : "CREAR")) return Forbid();
-            if (!exists && definition.Code is ("OC" or "GUIA") && BudgetRecord.Text(record.Data,"EstadoPresupuesto")=="BORRADOR")
+            if (!exists && definition.Code=="OC" && BudgetRecord.Text(record.Data,"EstadoPresupuesto")=="BORRADOR")
                 return Conflict("Marca el presupuesto como Enviada e indica la fecha de envío antes de registrar este documento.");
             if (!exists && definition.Code=="EJECUCION" && !BudgetStates.CanRegisterExecution(BudgetRecord.Text(record.Data,"EstadoPresupuesto")))
                 return Conflict("Registra la ejecución después de la aceptación y antes de facturar el presupuesto.");

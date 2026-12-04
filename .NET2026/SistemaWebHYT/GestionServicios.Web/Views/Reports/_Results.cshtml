@@ -1,3 +1,6 @@
+@* Firma: FRANCO LARA | Create date: 04/12/2026 | Muestra Cuadro de envío en consulta e impresión con el nombre de tienda y un espacio después de la serie. Incluye Cuadro de pendientes de OC y Cuadro de pendientes HES con selección de filas. *@
+@using System.Globalization
+@using GestionServicios.Web.ViewModels.Budgets
 @* Firma: FRANCO LARA - 06/11/2026 | Referencias documentales y fecha de registro de cada relación; mismo contenido para consulta y HTML impreso. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Encabezado Guía en el listado y la impresión HTML de reportes. *@
 @using GestionServicios.Application.Budgets
@@ -6,6 +9,73 @@
 @model ReportModel
 @{string Text(System.Text.Json.JsonElement row,string key){var value=BudgetRecord.Text(row,key);return string.IsNullOrWhiteSpace(value)?"—":value;} }
 <section class="hyt-report-summary"><h2>@ReportKinds.All[Model.Kind]</h2><p>@ReportDisplay.Filters(Model)</p><p><strong>@Model.Data.Total registros</strong> · @foreach(var amount in Model.Data.Amounts){<span>@amount.Currency @ReportingDates.Number(amount.Amount) (@amount.Count documentos) </span>}</p></section>
+@if (ReportKinds.IsWorksheet(Model.Kind))
+{
+    var pendingOc = Model.Kind == ReportKinds.PendingOrders;
+    var pendingHes = Model.Kind == ReportKinds.PendingHes;
+    var columns = pendingHes ? 10 : pendingOc ? 11 : 12;
+    <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="@ReportKinds.All[Model.Kind]">
+        <table class="hyt-table hyt-report-table hyt-dispatch-table @(pendingOc || pendingHes ? "hyt-pending-oc-table" : "")">
+            <thead><tr>@if (ViewData["SelectDispatchRows"] is true) { <th scope="col">Incluir</th> }@if (pendingOc)
+            {
+                <th>FICO</th><th>Tienda</th><th>PPTO</th><th>Monto sin IGV</th><th>Descripción</th><th>Mes</th><th>Año</th><th>Fecha de ejecución</th><th>Guía</th><th>Coordinador</th><th>OC</th>
+            }
+            else if (pendingHes)
+            {
+                <th>Fecha</th><th>PPTO</th><th>Encargado</th><th>Tienda</th><th>Descripción</th><th>Monto sin IGV</th><th>Realizado</th><th>OC</th><th>HES</th><th>Guía</th>
+            }
+            else
+            {
+                <th>Coordinador</th><th>Encargado</th><th>Fecha</th><th>FICO</th><th>Tienda/Centro PEW</th><th>PPTO</th><th>Monto sin IGV</th><th>Descripción breve del trabajo</th><th>Fecha ejecución</th><th>Mes de ejecución</th><th>Año ejecución</th><th>Guía</th>
+            }</tr></thead>
+            <tbody>
+            @foreach (var row in Model.Data.Rows)
+            {
+                var execution = DateOnly.TryParseExact(BudgetRecord.Text(row,"FechaEjecucion"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                    ? date : (DateOnly?)null;
+                var culture = CultureInfo.GetCultureInfo("es-PE");
+                var amount = row.TryGetProperty("Total", out var net) && net.ValueKind == System.Text.Json.JsonValueKind.Number ? net.GetDecimal() : (decimal?)null;
+                var number = BudgetPrintModel.FormatNumber(Text(row,"PresupuestoNumero")," ");
+                var amountText = amount.HasValue ? $"{Text(row,"CodigoMoneda")} {ReportingDates.Number(amount)}" : "—";
+                <tr>
+                    @if (ViewData["SelectDispatchRows"] is true)
+                    {
+                        <td><input type="checkbox" data-dispatch-row value="@Text(row,"Id")" checked
+                            aria-label="@($"Incluir {Text(row,"PresupuestoNumero")} en la impresión")" /></td>
+                    }
+                    @if (pendingHes)
+                    {
+                        var annul = row.TryGetProperty("AnularHes", out var cancel) && cancel.ValueKind == System.Text.Json.JsonValueKind.True;
+                        var completed = row.TryGetProperty("Realizado", out var done) ? done.ValueKind : System.Text.Json.JsonValueKind.Null;
+                        var order = Text(row,"NumeroCliente");
+                        <td>@ReportDisplay.BusinessDate(row,"FechaEmision")</td><td class="hyt-dispatch-number">@number</td>
+                        <td>@Text(row,"Encargado")</td><td>@Text(row,"TiendaNombre")</td><td class="hyt-dispatch-description">@Text(row,"DescripcionTrabajo")</td>
+                        <td class="hyt-report-money">@amountText</td><td>@(completed == System.Text.Json.JsonValueKind.True ? "SÍ" : completed == System.Text.Json.JsonValueKind.False ? "NO" : "—")</td>
+                        <td>@(annul ? "ANULAR" : order == "—" ? "FALTA OC" : order)</td><td>@(annul ? "ANULAR" : "FALTA HES")</td><td>@Text(row,"Guia")</td>
+                    }
+                    else
+                    {
+                        @if (!pendingOc)
+                        {
+                            <td>@Text(row,"Coordinador")</td><td>@Text(row,"Encargado")</td><td>@ReportDisplay.BusinessDate(row,"FechaEmision")</td>
+                        }
+                        <td>@Text(row,"Fico")</td><td>@Text(row,"TiendaNombre")</td><td class="hyt-dispatch-number">@number</td>
+                        <td class="hyt-report-money">@amountText</td><td class="hyt-dispatch-description">@Text(row,"DescripcionTrabajo")</td>
+                        @if (!pendingOc) { <td>@ReportDisplay.BusinessDate(row,"FechaEjecucion")</td> }
+                        <td>@(execution?.ToString("MMMM",culture).ToUpper(culture) ?? "—")</td><td>@(execution?.ToString("yyyy",culture) ?? "—")</td>
+                        @if (pendingOc) { <td>@ReportDisplay.BusinessDate(row,"FechaEjecucion")</td> }
+                        <td>@Text(row,"Guia")</td>
+                        @if (pendingOc) { <td>@Text(row,"Coordinador")</td><td>FALTA OC</td> }
+                    }
+                </tr>
+            }
+            @if (Model.Data.Rows.Count == 0) { <tr><td colspan="@(columns + (ViewData["SelectDispatchRows"] is true ? 1 : 0))">Sin registros para los filtros seleccionados.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
 <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Expediente y referencias"><table class="hyt-table hyt-report-table"><thead><tr><th>Presupuesto</th><th>Cliente / tienda</th><th>Tipo</th><th>Estado</th><th>Importe</th><th>OC cliente</th><th>Guía</th><th>Ejecución</th><th>Confirmación del cliente</th><th>Facturado / comprobante</th></tr></thead><tbody>
 @foreach(var row in Model.Data.Rows){
 <tr><td><strong>@Text(row,"PresupuestoNumero")</strong><small>Registro: @ReportDisplay.Date(row,"PresupuestoRegistro")</small>@if(Model.Kind=="OC_CLIENTE"){<small>Estado: @ReportDisplay.State(Text(row,"EstadoPresupuesto"),true)</small>}</td>
@@ -19,3 +89,5 @@
 }
 @if(Model.Data.Rows.Count==0){<tr><td colspan="10">Sin registros para los filtros seleccionados.</td></tr>}
 </tbody></table></div>
+
+}

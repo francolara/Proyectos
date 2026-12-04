@@ -13,6 +13,12 @@ public sealed record BudgetAudit(long Id,string Action,string? PreviousState,str
 }
 public sealed record BudgetRecord(JsonElement Data,IReadOnlyList<BudgetAudit> Audit,long AuditTotal)
 {
+    public string PrintFormat => Text(Revision, "TipoFormato");
+
+    public bool AllowsPrint(string format) => (format is "NUEVO" or "ANTERIOR") &&
+        (string.IsNullOrEmpty(PrintFormat) || PrintFormat == format);
+
+    public bool AllowsExcel => AllowsPrint("NUEVO");
     public JsonElement Revision => Data.GetProperty("Revision");
     public string Text(string name) => Text(Data,name);
     public static string Text(JsonElement source,string name) => source.TryGetProperty(name,out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? value.ToString() : "";

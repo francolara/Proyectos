@@ -875,14 +875,22 @@ try
     var emergency = await Save(connection,Payload([Manual()]));
     var guideOperation=Guid.NewGuid();
     var guidePayload=new {FechaActa="2026-11-03",NumeroActa="GUIA-0007B",Observacion="Emergencia sin OC"};
-    await ExpectFailure(() => SaveDocument(connection,"GUIA",emergency.BudgetId,emergency.HeaderVersion,guidePayload,guideOperation),
-        "Enviada", "Guía bloqueada antes del envío incluso para emergencia");
-    emergency = await State(connection,emergency,"ENVIADO");
     var guideId=await SaveDocument(connection,"GUIA",emergency.BudgetId,emergency.HeaderVersion,guidePayload,guideOperation);
-    Check(guideId>0,"Emergencia enviada permite guía sin OC");
+    Check(guideId>0&&Convert.ToString(await Scalar(connection,$"""
+        SELECT flujo.Estado
+        FROM dbo.PresupuestoRevision AS r
+        CROSS APPLY dbo.fn_Presupuesto_Estado(r.PresupuestoId,r.Estado,r.FechaEnvio) AS flujo
+        WHERE r.RevisionId={emergency.RevisionId} AND r.FechaEnvio IS NULL;
+        """))=="BORRADOR","La guía puede registrarse antes del envío sin cambiar el estado Registrado");
     Check(await SaveDocument(connection,"GUIA",emergency.BudgetId,emergency.HeaderVersion,guidePayload,guideOperation)==guideId,"Reintento de guía es idempotente con versión original");
     Check(Convert.ToString(await Scalar(connection,$"SELECT NumeroActa FROM dbo.GuiaConformidad WHERE GuiaId={guideId}"))=="GUIA-0007B","Guía conserva número alfanumérico y ceros");
     Check(Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.EventoAuditoria WHERE Entidad=N'GuiaConformidad' AND RegistroId=N'{guideId}'"))==1,"Reintento no duplica auditoría de creación");
+    emergency=emergency with {HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!};
+    emergency=await State(connection,emergency,"ENVIADO");
+    Check(Convert.ToInt32(await Scalar(connection,$"""
+        SELECT COUNT(1) FROM dbo.PresupuestoRevision WHERE RevisionId={emergency.RevisionId}
+            AND FechaEnvio IS NOT NULL AND FechaAprobacion IS NOT NULL AND Estado=N'APROBADO';
+        """))==1,"Confirmar el envío con una guía previa conserva la fecha y acepta el presupuesto");
     var emergencyVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!;
     try { await SaveDocument(connection,"GUIA",emergency.BudgetId,emergencyVersion,guidePayload,Guid.NewGuid()); throw new InvalidOperationException("Guía duplicada aceptada."); }
     catch(SqlException) { Check(true,"Segunda guía del mismo presupuesto es rechazada"); }
@@ -1170,6 +1178,45 @@ try
     var peruvianDashboard=await Dashboard(actor,new DateTime(2026,11,3,5,0,0),new DateTime(2026,11,4,5,0,0));
     Check(peruvianDashboard.GetProperty("Movimientos").EnumerateArray().Any(row=>row.GetProperty("Fecha").GetString()=="2026-11-03"),"Movimientos agrupan por fecha Perú aunque el registro UTC sea del día siguiente");
     var reportingRepository=new GestionServicios.Infrastructure.Reporting.SqlReportingRepository(new GestionServicios.Infrastructure.SqlConnectionFactory(localConnection+"Initial Catalog="+testDatabase+";"));
+    await Execute(connection,$"""
+        UPDATE dbo.PresupuestoRevision SET FechaEmision='20261105',FechaEjecucion='20261130' WHERE RevisionId={curveBudget.RevisionId};
+        INSERT INTO dbo.ContactoCliente (ClienteId,TiendaId,Nombre,Cargo,Activo,UsuarioRegistro)
+        VALUES (1,1,N'Coordinador de envío',N'COORDINADOR',1,N'sql-test-editor'),
+               (1,1,N'Encargado de envío',N'ENCARGADO',1,N'sql-test-editor'),
+               (1,1,N'Contacto inactivo',N'COORDINADOR',0,N'sql-test-editor');
+        """);
+    var dispatchReport=await reportingRepository.ReportAsync(actor,"CUADRO_ENVIO",
+        new DateTimeOffset(2026,11,5,5,0,0,TimeSpan.Zero),new DateTimeOffset(2026,11,6,5,0,0,TimeSpan.Zero),
+        1,CancellationToken.None,filters:new(Search:curveBudget.Number));
+    var dispatchRow=dispatchReport.Rows.Single();
+    Check(dispatchRow.GetProperty("Id").GetInt64()==curveBudget.BudgetId &&
+        dispatchRow.GetProperty("Coordinador").GetString()=="Coordinador de envío" &&
+        dispatchRow.GetProperty("Encargado").GetString()=="Encargado de envío" &&
+        dispatchRow.GetProperty("FechaEmision").GetString()=="2026-11-05" &&
+        dispatchRow.GetProperty("FechaEjecucion").GetString()=="2026-11-30" &&
+        dispatchRow.GetProperty("CentroPew").GetString()==dispatchRow.GetProperty("TiendaNombre").GetString() &&
+        dispatchRow.GetProperty("Fico").GetString()=="F001" &&
+        dispatchRow.GetProperty("Total").GetDecimal()==200m &&
+        dispatchRow.GetProperty("Guia").ValueKind==JsonValueKind.Null,
+        "Cuadro de envío filtra por emisión y consulta contactos por cargo, tienda, ejecución y subtotal neto");
+    var pendingOrderReport=await reportingRepository.ReportAsync(actor,"PENDIENTES_OC",
+        new DateTimeOffset(2026,11,30,5,0,0,TimeSpan.Zero),new DateTimeOffset(2026,12,1,5,0,0,TimeSpan.Zero),
+        1,CancellationToken.None,filters:new(Search:curveBudget.Number));
+    var pendingOrderRow=pendingOrderReport.Rows.Single();
+    Check(pendingOrderRow.GetProperty("Id").GetInt64()==curveBudget.BudgetId &&
+        pendingOrderRow.GetProperty("FechaEjecucion").GetString()=="2026-11-30" &&
+        pendingOrderRow.GetProperty("Total").GetDecimal()==200m &&
+        pendingOrderRow.GetProperty("OCInterno").ValueKind==JsonValueKind.Null,
+        "Cuadro de pendientes de OC usa fecha de ejecución y subtotal y solo muestra presupuestos sin OC");
+    var hesFrom=new DateTimeOffset(2026,11,3,5,0,0,TimeSpan.Zero);
+    var hesUntil=new DateTimeOffset(2026,11,6,5,0,0,TimeSpan.Zero);
+    var hesWithoutOrder=await reportingRepository.ReportAsync(actor,"PENDIENTES_HES",hesFrom,hesUntil,
+        1,CancellationToken.None,filters:new(Search:curveBudget.Number));
+    Check(hesWithoutOrder.Rows.Single().GetProperty("Realizado").ValueKind==JsonValueKind.Null,
+        "Pendientes HES incluye un presupuesto sin OC y deja Realizado sin indicador");
+    var hesAlreadyConfirmed=await reportingRepository.ReportAsync(actor,"PENDIENTES_HES",hesFrom,hesUntil,
+        1,CancellationToken.None,filters:new(Search:regularization.Number));
+    Check(hesAlreadyConfirmed.Total==0,"Pendientes HES excluye presupuestos con confirmación vigente");
     var reportFromRepository=await reportingRepository.ReportAsync(actor,"OC_PENDIENTES_FACTURA",DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),1,CancellationToken.None);
     Check(reportFromRepository.Rows.Count<=20&&reportFromRepository.Total>=reportFromRepository.Rows.Count&&reportFromRepository.Amounts.All(row=>row.Currency is "PEN" or "USD"),"Repositorio reportes recupera filas, conteo y totales por moneda reales");
     var realDashboard=await reportingRepository.DashboardAsync(actor,DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),CancellationToken.None);
@@ -1245,6 +1292,14 @@ try
     }
     var naturalStore=await MasterSave("tiendas",new{ClienteId=naturalId,Nombre="Tienda del cliente natural",Activo=true});
     var naturalContact=await MasterSave("contactos",new{ClienteId=naturalId,TiendaId=naturalStore,Nombre="Contacto natural",Activo=true});
+    await ExpectDomainFailure(()=>MasterSave("contactos",new{ClienteId=naturalId,TiendaId=naturalStore,Nombre="Cargo inválido",Cargo="SUPERVISOR",Activo=true}),
+        "cargo","SQL limita los cargos de contacto a Coordinador y Encargado");
+    await Execute(connection,$"UPDATE dbo.ContactoCliente SET Cargo=N'Supervisor histórico' WHERE ContactoId={naturalContact};");
+    var contactVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.ContactoCliente WHERE ContactoId={naturalContact}"))!;
+    await MasterSave("contactos",new{ClienteId=naturalId,TiendaId=naturalStore,Nombre="Contacto natural",Activo=true},
+        naturalContact,contactVersion);
+    Check(Convert.ToString(await Scalar(connection,$"SELECT Cargo FROM dbo.ContactoCliente WHERE ContactoId={naturalContact}"))=="Supervisor histórico",
+        "Editar otro dato conserva un cargo histórico sin opción en el selector");
     var naturalContacts=await masters.ListAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("contactos")!,actor,"Ana Pérez",1);
     Check(naturalContacts.Rows.Any(row=>row.Id==naturalContact&&row.ClientName=="Ana Pérez"),"Contacto muestra y busca nombres/apellidos del cliente natural");
     var naturalSnapshot=(await masters.GetAsync(GestionServicios.Application.Maintenance.MaintenanceDefinitions.Find("clientes")!,actor,naturalId))!;
@@ -1333,6 +1388,12 @@ try
     Check(addressList.Rows.Any(row=>row.Extra!.Contains("Av. Cliente 123 / LIMA / LIMA / LIMA")),"Listado de clientes muestra dirección con departamento provincia distrito");
     var addressedBudget=await Save(connection,Payload([]));
     Check(Convert.ToString(await Scalar(connection,$"SELECT ClienteDireccion+N' | '+TiendaDireccion FROM dbo.PresupuestoRevision WHERE RevisionId={addressedBudget.RevisionId}"))!.Contains("SAN JUAN DE LURIGANCHO"),"Presupuesto conserva dirección y ubigeo en su instantánea histórica");
+    await Execute(connection,"UPDATE dbo.Cliente SET DireccionFiscal=N'Av. Cliente 789',CodigoUbigeo='150117' WHERE ClienteId=1;");
+    var savedAddressBudget=await Save(connection,Payload([]),addressedBudget);
+    Check(savedAddressBudget.RevisionId==addressedBudget.RevisionId &&
+        Convert.ToString(await Scalar(connection,$"SELECT ClienteDireccion FROM dbo.PresupuestoRevision WHERE RevisionId={savedAddressBudget.RevisionId}"))
+            =="Av. Cliente 789 / LIMA / LIMA / LOS OLIVOS",
+        "Guardar con el mismo cliente y tienda actualiza la dirección y el distrito de la revisión");
     await ExpectDomainFailure(()=>MasterSave("tiendas",new{ClienteId=1,Nombre="Ubigeo inválido",CodigoUbigeo="999999",Activo=true}),"ubigeo","SQL rechaza distrito inexistente con mensaje de validación");
     var notesCompany=await companyRepository.GetAsync(actor,1,CancellationToken.None);
     var longNotes=new string('x',5000)+"\nCondiciones de presupuesto";
@@ -1361,7 +1422,23 @@ try
     Check(privateChoice.Total==0,"Consulta sin cliente no ofrece tarifas privadas de otro cliente");
     var wrongChoice=await sapBudgets.TariffsAsync(actor,1,new DateOnly(2026,11,5),"PEN",null,1,CancellationToken.None,material+999,directPrice);
     Check(wrongChoice.Total==0,"Ayuda no devuelve tarifas de otro material");
-    object NetDetail(long selectedMaterial,string tax="SIN_IGV")=>new{ClienteId=1,TiendaId=1,TipoAtencion="INVITACION",Descripcion="Detalle neto editable",DetalleNeto=true,Revision=new{FechaEmision="2026-11-05",CodigoMoneda="PEN",CodigoTipoIGV=tax},Partidas=new[]{new{MaterialId=selectedMaterial,PartidaTarifarioId=directPrice,OrigenPrecio="MANUAL",Descripcion="Material elegido",Unidad="UND",Cantidad=2.50m,PrecioManual=80m,CodigoMonedaOrigen="PEN",CodigoTipoIGVOrigen="SIN_IGV",MotivoPrecioManual="Precio editado en detalle",NumeroNecesidad="NEC-A1",TipoServicio=new string('N',100)}}};
+    object NetDetail(long selectedMaterial,string tax="SIN_IGV")=>new{ClienteId=1,TiendaId=1,TipoAtencion="INVITACION",Descripcion="Detalle neto editable",DetalleNeto=true,Revision=new{TipoFormato="NUEVO",FechaEmision="2026-11-05",CodigoMoneda="PEN",CodigoTipoIGV=tax},Partidas=new[]{new{MaterialId=selectedMaterial,PartidaTarifarioId=directPrice,OrigenPrecio="MANUAL",Descripcion="Material elegido",Unidad="UND",Cantidad=2.50m,PrecioManual=80m,CodigoMonedaOrigen="PEN",CodigoTipoIGVOrigen="SIN_IGV",MotivoPrecioManual="Precio editado en detalle",NumeroNecesidad="NEC-A1",TipoServicio=new string('N',100)}}};
+    object PreviousDetail(string? format, string unit) => new
+    {
+        ClienteId=1, TiendaId=1, TipoAtencion="INVITACION", Descripcion="Partida manual de prueba", DetalleNeto=true,
+        Revision=new {TipoFormato=format, FechaEmision="2026-11-05", CodigoMoneda="PEN", CodigoTipoIGV="SIN_IGV"},
+        Partidas=new[] {new {OrigenPrecio="MANUAL", Descripcion="Trabajo manual", Unidad=unit, Cantidad=2m,
+            PrecioManual=10m, CodigoMonedaOrigen="PEN", CodigoTipoIGVOrigen="SIN_IGV", MotivoPrecioManual="Precio acordado",
+            NumeroNecesidad="IGNORAR", TipoServicio="IGNORAR"}}
+    };
+    await ExpectFailure(()=>Save(connection,PreviousDetail(null,"UND")),"tipo de formato","SQL exige formato para registrar partidas");
+    await ExpectFailure(()=>Save(connection,PreviousDetail("NUEVO","UND")),"material","SQL exige material para el formato Nuevo");
+    await ExpectFailure(()=>Save(connection,PreviousDetail("ANTERIOR","NO-EXISTE")),"unidad","SQL valida el maestro de unidades para el formato Anterior");
+    var previousBudget=await Save(connection,PreviousDetail("ANTERIOR","UND"));
+    var previousRecord=await sapBudgets.GetAsync(actor,previousBudget.BudgetId,previousBudget.RevisionId,1,CancellationToken.None);
+    Check(GestionServicios.Application.Budgets.BudgetRecord.Text(previousRecord!.Revision,"TipoFormato")=="ANTERIOR" &&
+        Convert.ToInt32(await Scalar(connection,$"SELECT COUNT(1) FROM dbo.PresupuestoPartida WHERE RevisionId={previousBudget.RevisionId} AND MaterialId IS NULL AND Unidad=N'UND' AND NumeroNecesidad IS NULL AND TipoServicio IS NULL"))==1,
+        "Formato Anterior guarda unidad y partida manual y recupera el formato de la revisión");
     var netBudget=await Save(connection,NetDetail(material));
     var byDetail=await sapBudgets.ListAsync(actor,DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),"Material elegido",1,null,CancellationToken.None);
     Check(byDetail.Rows.Any(row=>row.BudgetId==netBudget.BudgetId),"El listado encuentra texto presente solo en la descripción de una partida");

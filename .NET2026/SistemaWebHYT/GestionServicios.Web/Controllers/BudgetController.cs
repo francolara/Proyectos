@@ -300,7 +300,12 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
             else if(documentId.HasValue)
                 actions.Add(new(label,Url.Action("Details","Followup",new{kind,id=documentId.Value,returnUrl,popup=true})!,true,true));
             else if(Has(permission+".CREAR") && row.State!="CANCELADO" &&
-                (kind=="ejecucion" ? BudgetStates.CanRegisterExecution(row.State) : row.State is "ENVIADO" or "APROBADO" or "LISTA_FACTURAR"))
+                (kind switch
+                {
+                    "ejecucion" => BudgetStates.CanRegisterExecution(row.State),
+                    "guias" => row.State is "BORRADOR" or "ENVIADO" or "APROBADO" or "LISTA_FACTURAR",
+                    _ => row.State is "ENVIADO" or "APROBADO" or "LISTA_FACTURAR"
+                }))
                 actions.Add(new(label,Url.Action("Register","Followup",new{kind,parentId=row.BudgetId,returnUrl,popup=true})!,true));
         }
         return actions;

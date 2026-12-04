@@ -4,6 +4,7 @@
 -- Description:   Guarda ContactoCliente con permisos, concurrencia, referencias y auditoría.
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Valida permisos específicos de alta, edición y activación del maestro.
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Valida los cargos del catálogo y conserva el valor guardado si no se selecciona otro.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Exige seleccionar una tienda del cliente al guardar el contacto.
 USE [SistemaWebHYT];
 GO
@@ -40,6 +41,8 @@ BEGIN
         DECLARE @Telefono NVARCHAR(50) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.Telefono'))),N'');
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'Cargo' AND LEN(dato.value)>100) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: Cargo.',1;
         DECLARE @Cargo NVARCHAR(100) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.Cargo'))),N'');
+        IF @Cargo COLLATE Latin1_General_100_BIN2 NOT IN (N'COORDINADOR',N'ENCARGADO')
+            THROW 51204,N'[HYT_VALIDACION] El cargo debe ser COORDINADOR o ENCARGADO.',1;
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos) AS dato WHERE dato.[key]=N'Correo' AND LEN(dato.value)>256) THROW 51204,N'[HYT_VALIDACION] Texto demasiado largo: Correo.',1;
         DECLARE @Correo NVARCHAR(256) = NULLIF(LTRIM(RTRIM(JSON_VALUE(@Datos,N'$.Correo'))),N'');
         DECLARE @Activo BIT = TRY_CONVERT(BIT,CASE JSON_VALUE(@Datos,N'$.Activo') WHEN N'true' THEN N'1' WHEN N'false' THEN N'0' ELSE JSON_VALUE(@Datos,N'$.Activo') END);
@@ -70,7 +73,7 @@ BEGIN
         END
         ELSE
         BEGIN
-            UPDATE dbo.ContactoCliente SET TiendaId=@TiendaId, Nombre=@Nombre, Telefono=@Telefono, Cargo=@Cargo, Correo=@Correo, Activo=@Activo,
+            UPDATE dbo.ContactoCliente SET TiendaId=@TiendaId, Nombre=@Nombre, Telefono=@Telefono, Cargo=COALESCE(@Cargo,JSON_VALUE(@Anterior,N'$.Cargo')), Correo=@Correo, Activo=@Activo,
                 FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE ContactoId=@Id;
         END;
         SELECT @Posterior=(SELECT posterior.ClienteId, posterior.TiendaId, posterior.Nombre, posterior.Telefono, posterior.Cargo, posterior.Correo, posterior.Activo FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)

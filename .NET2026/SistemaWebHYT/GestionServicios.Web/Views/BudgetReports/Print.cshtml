@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 03/12/2026 | Titula el documento con número, FICO y tienda. Identifica las impresiones de revisiones con formato Anterior para ocultar el CSV. *@
 @* Firma: FRANCO LARA | Create date: 02/12/2026 | Comparte el título del presupuesto con la exportación a Excel. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Ajusta la nota del documento a las acciones de la vista. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Estados comerciales; nuevo formato fiel al PDF sin metadatos internos y firma desde R2. Subtítulo centrado desde configuración HYT. Ambos formatos sin metadatos internos ni despedidas duplicadas. *@
@@ -7,6 +8,6 @@
 @{Layout=null;}
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>@BudgetPrintModel.Title(Model.Record)</title><style>@Html.Raw(Model.Css)</style></head>
-<body class="@(Model.Format=="NUEVO"?"report-new":"report-old")"><aside class="report-screen-note">Documento conservado de la revisión @Model.Text("NumeroRevision").</aside>
+<body class="@(Model.Format=="NUEVO"?"report-new":"report-old")" data-print-only="@(Model.Record.PrintFormat=="ANTERIOR" ? "true" : null)"><aside class="report-screen-note">Documento conservado de la revisión @Model.Text("NumeroRevision").</aside>
 @if(Model.Format=="NUEVO"){<partial name="_New" model="Model" />}else{<partial name="_Previous" model="Model" />}
 </body></html>

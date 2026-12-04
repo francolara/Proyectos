@@ -487,6 +487,11 @@ await maintenanceClient.PostAsync("/Acceso", new FormUrlEncodedContent(new Dicti
 var contactGrid = await maintenanceClient.GetStringAsync("/Maestros/contactos");
 Check(contactGrid.Contains("<th scope=\"col\">Cliente</th>") && contactGrid.Contains("<th scope=\"col\">Tienda</th>") &&
     contactGrid.Contains("Tienda de prueba"), "Contactos muestra Cliente y Tienda en columnas separadas");
+var contactForm = await maintenanceClient.GetStringAsync("/Maestros/contactos/Nuevo");
+Check(contactForm.Contains("<select id=\"field-Cargo\"") &&
+    contactForm.Contains("value=\"COORDINADOR\">COORDINADOR</option>") &&
+    contactForm.Contains("value=\"ENCARGADO\">ENCARGADO</option>") &&
+    !contactForm.Contains("<input id=\"field-Cargo\""), "Contacto usa un selector de cargo con las dos opciones");
 var masterList = await maintenanceClient.GetStringAsync("/Maestros/clientes?search=abc&page=2");
 Check(masterList.Contains("0001-A") && !masterList.Contains("<script>prueba</script>") && masterList.Contains("returnUrl=") && maintenanceFactory.Maintenance.LastPage == 2 && maintenanceFactory.Maintenance.LastSearch == "abc", "Listado real envía búsqueda/página al repositorio y conserva retorno seguro");
 string ConsultLink(string html) => WebUtility.HtmlDecode(Regex.Match(html,
@@ -616,6 +621,8 @@ Check(Regex.IsMatch(newBudgetHtml, @"<input id=""budget-Firmante""[^>]*value=""F
     newBudgetHtml.IndexOf("id=\"budget-Consideraciones\"", StringComparison.Ordinal) <
         newBudgetHtml.IndexOf("id=\"budget-Firmante\"", StringComparison.Ordinal),
     "El presupuesto nuevo precarga los campos de firma debajo de Consideraciones");
+Check(newBudgetHtml.Contains("Draft.Revision[TipoFormato]") && newBudgetHtml.Contains("data-line-unit-choice") &&
+    newBudgetHtml.Contains("value=\"UND\" data-unit-label=\"UND - Unidad\">UND - Unidad</option>"), "La lista muestra la abreviatura y el nombre de la unidad");
 var budgetToken=await MaintenanceToken("/Presupuestos/Nuevo");
 var invalidBudget=await maintenanceClient.PostAsync("/Presupuestos/Guardar",new FormUrlEncodedContent(new Dictionary<string,string>{["__RequestVerificationToken"]=budgetToken}));
 Check(invalidBudget.StatusCode==HttpStatusCode.OK&&maintenanceFactory.Budgets.Saved==0,"Presupuesto inválido conserva formulario y no guarda");
@@ -734,8 +741,9 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
     Check(response.StatusCode == HttpStatusCode.OK &&
         response.Content.Headers.ContentType?.MediaType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" &&
         response.Content.Headers.ContentDisposition?.DispositionType == "attachment", "HYT descarga Excel para la revision " + id);
-    Check(response.Content.Headers.ContentDisposition?.FileNameStar == $"PPTO-{id} · Cliente _prueba_.xlsx",
-        "Excel usa el correlativo visible y el nombre del cliente como titulo de descarga");
+    var series = id == 52 ? "PS" : "PPTO";
+    Check(response.Content.Headers.ContentDisposition?.FileNameStar == $"H Y T - {series}{id} - FICO-001 - Tienda Centro.xlsx",
+        "Excel titula el archivo con serie, correlativo, FICO de la tienda y nombre de tienda");
     var bytes = await response.Content.ReadAsByteArrayAsync();
     using var stream = new MemoryStream(bytes);
     using var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
@@ -743,6 +751,11 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
     var worksheet = book.WorksheetParts.Single().Worksheet!;
     var cells = worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToDictionary(cell => cell.CellReference!.Value!);
     string CellText(string address) => cells[address].InnerText;
+    Check(CellText("B5") == (id == 1 ? "Augusto Angulo 130 - Miraflores." : "Dirección del cliente"),
+        "Excel presenta calle y distrito y conserva la dirección sin ubigeo: " + id);
+    Check(CellText("A19").StartsWith("Servicio de prueba", StringComparison.Ordinal) &&
+        (id != 50 || CellText("A19") == "Servicio de prueba\nGrupo 1"),
+        "Excel imprime la descripción del trabajo en la primera fila del detalle: " + id);
     var subtitle = CellText("A2");
     Check(subtitle.Contains("GASFITERÍA, EBANISTERÍA, ELECTRICIDAD") && subtitle.Contains("991346699") &&
         subtitle.Contains("hytserviciosg@gmail.com - rene_torres35@hotmail.com"), "Excel conserva el encabezado comercial de la plantilla");
@@ -755,7 +768,7 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
         cells.Values.Count(cell => cell.InnerText.Contains("Muy atentamente,", StringComparison.Ordinal)) == (id == 50 ? 1 : 0) &&
         (id != 50 || notes.Contains("Sin otro particular quedamos a su disposición.\nMuy atentamente,", StringComparison.Ordinal)),
         "Excel usa las consideraciones guardadas sin despedida fija ni duplicados: " + id);
-    Check(CellText("I5") == $"PPTO-{id}" && CellText("B4") == "Cliente <prueba>" &&
+    Check(CellText("I5") == $"{series} {id}" && CellText("B15") == $"{series} {id}" && CellText("B4") == "Cliente <prueba>" &&
         CellText($"J{rowOfTotal}") == total && !book.ExternalWorkbookParts.Any() &&
         !worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.CellFormula>().Any(), "Excel usa datos guardados y ajusta la zona de totales: " + id);
     if (rows > 0)
@@ -772,17 +785,58 @@ foreach(var format in new[]{"NUEVO","ANTERIOR"})
     Check(generated.StatusCode==HttpStatusCode.Redirect,"Generación HTML autorizada: "+format);
     var document=await maintenanceClient.GetAsync(generated.Headers.Location);var html=WebUtility.HtmlDecode(await document.Content.ReadAsStringAsync());
     Check(document.StatusCode==HttpStatusCode.OK&&html.StartsWith("<!DOCTYPE html>",StringComparison.OrdinalIgnoreCase)&&html.Contains("data:image/png;base64,")&&html.Contains(format=="NUEVO"?"118.00":"100.00")&&html.Contains("data-report-print")&&html.Contains("data-report-csv")&&!html.Contains("-empty-row\"><")&&document.Headers.GetValues("Content-Security-Policy").Single().Contains("script-src 'self'"),"Reporte conserva logo e importes y ofrece impresión y CSV: "+format);
+    const string expectedTitle = "H Y T - PPTO1 - FICO-001 - Tienda Centro";
+    Check(html.Contains($"<title>{expectedTitle}</title>") &&
+        Regex.Matches(html, "<td>PPTO 1</td>").Count == 2 && !html.Contains("PPTO 000001"),
+        "Impresión muestra el correlativo sin ceros y el título con la tienda: " + format);
+    using var htmlDownload = await maintenanceClient.GetAsync(generated.Headers.Location + "?download=true");
+    Check(htmlDownload.Content.Headers.ContentDisposition?.FileNameStar == expectedTitle + ".html",
+        "La descarga HTML usa el título del documento: " + format);
+    Check(html.Contains("class=\"report-work-description\">Servicio de prueba</span>") &&
+        html.Contains(".report-work-description{display:block;text-align:center}"),
+        "La fila roja centra la descripción del trabajo: " + format);
+    Check(html.Contains("<td>Augusto Angulo 130 - Miraflores.</td>"), "Impresión presenta calle y distrito: " + format);
     Check(html.Contains("Firma autorizada para presupuesto")&&html.Contains(Convert.ToBase64String(signatureBytes)),"Impresión conserva firma embebida desde almacenamiento: "+format);
     Check(html.Contains(GestionServicios.Application.Maintenance.CompanySettings.DefaultSubtitle),"Impresión muestra subtítulo completo desde configuración: "+format);
     Check(format=="NUEVO"?html.Contains("CENTRO SAP FICO")&&html.Contains("<td>Tienda Centro</td><td>F001</td>")&&html.Contains("<td>1,148</td><td>000SAP</td>")&&!html.Contains("<td>0001-A</td>"):html.Contains("P. PARCIAL")&&html.Contains("COSTO FINAL SIN IGV"),"Columnas del formato "+format);
-    if(format=="ANTERIOR")Check(html.Contains("Coordinador/Encargado:")&&html.Contains("Contacto de tienda"),"Formato anterior muestra contacto de tienda bajo Tienda");
+    if(format=="ANTERIOR")Check(html.Contains("<th>TIENDA:</th><td>FICO-001 - Tienda Centro</td>"),"Formato anterior muestra FICO y nombre en la cabecera de tienda");
+    if(format=="ANTERIOR")Check(html.Contains("COORDINADOR/ENCARGADO:")&&html.Contains("Contacto de tienda"),"Formato anterior muestra contacto de tienda bajo Tienda");
     if(format=="ANTERIOR")Check(!html.Contains("class=\"report-status\"")&&!html.Contains("Coordinador / encargado")&&!html.Contains("Generado ")&&!html.Contains("Los precios unitarios"),"Formato anterior omite estado, responsables internos, generación y notas automáticas");
     Check(!(await document.Content.ReadAsStringAsync()).Contains("Cliente <prueba>"),"Reporte codifica datos de cliente: "+format);
 }
-Check(maintenanceFactory.Prints.Count==2&&(await maintenanceClient.GetStringAsync("/Presupuestos/Impresiones?budgetId=1&revisionId=1")).Contains("HYT-2026.11"),"Historial conserva ambas generaciones y versión del formato");
+Check(maintenanceFactory.Prints.Count==2&&(await maintenanceClient.GetStringAsync("/Presupuestos/Impresiones?budgetId=1&revisionId=1")).Contains("HYT-2026.12"),"Historial conserva ambas generaciones y versión del formato");
 Check((await maintenanceClient.GetAsync("/Presupuestos/Impresiones/1?download=true")).Content.Headers.ContentDisposition?.DispositionType=="attachment","Impresión conservada permite descarga HTML");
 var zeroPrint=await maintenanceClient.PostAsync("/Presupuestos/Impresiones/Generar",new FormUrlEncodedContent(new Dictionary<string,string>{["__RequestVerificationToken"]=printToken,["budgetId"]="51",["revisionId"]="51",["version"]=Convert.ToBase64String(new byte[8]),["format"]="NUEVO"}));
 Check(zeroPrint.StatusCode==HttpStatusCode.Redirect&&WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync(zeroPrint.Headers.Location)).Contains("todavía no contiene partidas"),"Borrador sin partidas se identifica en la impresión");
+foreach (var (budgetId, format, otherFormat) in new[] { (91, "NUEVO", "ANTERIOR"), (92, "ANTERIOR", "NUEVO") })
+{
+    var isNew = format == "NUEVO";
+    var editView = await maintenanceClient.GetStringAsync($"/Presupuestos/{budgetId}/Editar");
+    var need = Regex.Match(editView, @"<input [^>]*data-line-need[^>]*>").Value;
+    Check(need.Length > 0 && need.Contains("disabled") == !isNew && need.Contains("readonly") == !isNew,
+        "Número de necesidad solo se edita en el formato Nuevo: " + format);
+    var view = await maintenanceClient.GetStringAsync($"/Presupuestos/{budgetId}");
+    Check(view.Contains($"name=\"format\" value=\"{format}\"") &&
+        !view.Contains($"name=\"format\" value=\"{otherFormat}\"") && view.Contains("Exportar a Excel") == isNew,
+        "La revisión solo ofrece acciones compatibles con " + format);
+
+    async Task<HttpResponseMessage> GenerateSelectedFormat(string requested) =>
+        await maintenanceClient.PostAsync("/Presupuestos/Impresiones/Generar", new FormUrlEncodedContent(new Dictionary<string,string>
+        {
+            ["__RequestVerificationToken"]=printToken, ["budgetId"]=budgetId.ToString(), ["revisionId"]=budgetId.ToString(),
+            ["version"]=Convert.ToBase64String(new byte[8]), ["format"]=requested
+        }));
+
+    using var rejected = await GenerateSelectedFormat(otherFormat);
+    Check(rejected.StatusCode == HttpStatusCode.BadRequest, "El servidor rechaza otro formato para " + format);
+    using var excelByFormat = await DownloadBudgetExcel(budgetId, new byte[8]);
+    Check(excelByFormat.StatusCode == (isNew ? HttpStatusCode.OK : HttpStatusCode.BadRequest), "Excel aplica el formato guardado: " + format);
+    using var accepted = await GenerateSelectedFormat(format);
+    Check(accepted.StatusCode == HttpStatusCode.Redirect, "Se imprime el formato guardado: " + format);
+    var generatedHtml = await maintenanceClient.GetStringAsync(accepted.Headers.Location);
+    Check(generatedHtml.Contains("data-report-print") && generatedHtml.Contains("data-report-csv") == isNew,
+        "La impresión aplica las acciones del formato guardado: " + format);
+}
 repository.Account=repository.Account with {Permissions=["PRESUPUESTOS.CONSULTAR"]};
 Check((await maintenanceClient.GetAsync("/Presupuestos/Impresiones/1")).StatusCode==HttpStatusCode.Redirect,"Sin permiso de reportes no se entrega el HTML conservado");
 Check(!(await maintenanceClient.GetStringAsync("/Presupuestos/1")).Contains("hyt-budget-print-card"),"Sin permiso de reportes no se ofrecen botones de impresión");
@@ -841,8 +895,8 @@ repository.Account=repository.Account with{Permissions=workflowPermissions};
 var originalDocumentPermissions = repository.Account.Permissions;
 repository.Account=repository.Account with{Permissions=originalDocumentPermissions.Concat(["EJECUCION.CONSULTAR","EJECUCION.CREAR"]).Distinct().ToArray()};
 var budgetBeforeSending=WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Presupuestos"));
-Check(!budgetBeforeSending.Contains("/Seguimiento/guias/Registro?")&&!budgetBeforeSending.Contains("/Seguimiento/oc-cliente/Registro?"),
-    "Registrado oculta el alta de OC y guía hasta indicar el envío");
+Check(budgetBeforeSending.Contains("/Seguimiento/guias/Registro?")&&!budgetBeforeSending.Contains("/Seguimiento/oc-cliente/Registro?"),
+    "Registrado permite agregar la guía antes del envío y el alta de OC sigue esperando el envío");
 maintenanceFactory.Budgets.ListState="ENVIADO";
 var budgetWithGuide=await maintenanceClient.GetStringAsync("/Presupuestos");
 Check(WebUtility.HtmlDecode(budgetWithGuide).Contains(">Fecha de envío</th>")&&budgetWithGuide.Contains("03/11/2026 14:35"),
@@ -1064,12 +1118,61 @@ repository.Account=repository.Account with {Permissions=["OC_CLIENTE.CONSULTAR",
 Check((await maintenanceClient.PostAsync("/OCCliente/1/Facturado",new FormUrlEncodedContent(markFields))).StatusCode==HttpStatusCode.Redirect,"Consulta de Facturado no concede edición");
 Check((await maintenanceClient.GetAsync("/Seguimiento/guias/1/Adjuntos")).StatusCode==HttpStatusCode.Redirect,"Adjuntos de guía exigen su permiso de consulta");
 
-repository.Account=repository.Account with {Permissions=["REPORTES.CONSULTAR","PRESUPUESTOS.CONSULTAR","OC_CLIENTE.CONSULTAR"]};
+repository.Account=repository.Account with {Permissions=["REPORTES.CONSULTAR","PRESUPUESTOS.CONSULTAR","OC_CLIENTE.CONSULTAR","CONFIRMACIONES.CONSULTAR"]};
 foreach(var reportKind in GestionServicios.Application.Reporting.ReportKinds.All.Keys)
 {
     var reportHtml=await maintenanceClient.GetStringAsync($"/Reportes?kind={reportKind}&page=2");
-    Check(reportHtml.Contains("236.00")&&reportHtml.Contains("20 por página")&&reportHtml.Contains("page=3")&&!reportHtml.Contains("<script>prueba</script>")&&maintenanceFactory.Reporting.Page==2,"Reporte HTML pagina, muestra moneda y codifica datos: "+reportKind);
+    Check(reportHtml.Contains(GestionServicios.Application.Reporting.ReportKinds.IsWorksheet(reportKind)?"2,035.01":"236.00")&&reportHtml.Contains("20 por página")&&reportHtml.Contains("page=3")&&!reportHtml.Contains("<script>prueba</script>")&&maintenanceFactory.Reporting.Page==2,"Reporte HTML pagina, muestra moneda y codifica datos: "+reportKind);
 }
+var dispatchReport = WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Reportes?kind=CUADRO_ENVIO"));
+Check(new[] { "Cuadro de envío", "Angel de prueba", "Luis de prueba", "25/11/2026", "D120", "<td>Centro</td>", "PS 4693",
+    "2,035.01", "Desatoro de red de grasa", "30/11/2026", "NOVIEMBRE", ">2026</td>", "ACTA-01A" }
+    .All(value => dispatchReport.Contains(value, StringComparison.Ordinal)), "Cuadro de envío muestra los datos solicitados y el número sin ceros");
+Check(dispatchReport.Contains("data-dispatch-row") && dispatchReport.Contains("checked") &&
+    dispatchReport.Contains("Imprimir selección"), "Cuadro de envío ofrece filas marcadas y una impresión de la selección");
+repository.Account = repository.Account with { Permissions = repository.Account.Permissions.Append("GUIAS.CONSULTAR").ToArray() };
+var dispatchToken = await MaintenanceToken("/Reportes?kind=CUADRO_ENVIO");
+using var selectionResponse = await maintenanceClient.PostAsync("/Reportes/ImprimirCuadroEnvio",
+    new FormUrlEncodedContent(new Dictionary<string,string>
+    {
+        ["__RequestVerificationToken"]=dispatchToken, ["from"]="2026-11-01", ["to"]="2026-11-30",
+        ["search"]="Desatoro", ["state"]="APROBADO", ["type"]="EMERGENCIA", ["pendingGuide"]="true",
+        ["excludedIds"]="1,21"
+    }));
+var dispatchSelection = WebUtility.HtmlDecode(await selectionResponse.Content.ReadAsStringAsync());
+Check(selectionResponse.StatusCode==HttpStatusCode.OK && dispatchSelection.Contains("39 registros") &&
+    dispatchSelection.Contains("79,365.39") && dispatchSelection.Contains("fila 2.") &&
+    !dispatchSelection.Contains("fila 1.") && !dispatchSelection.Contains("fila 21.") &&
+    !dispatchSelection.Contains("data-dispatch-row") &&
+    maintenanceFactory.Reporting.Filters is {Search:"Desatoro",State:"APROBADO",Type:"EMERGENCIA",PendingGuide:true,Export:true},
+    "La impresión respeta filtros, omite exclusiones de varias páginas y recalcula totales");
+var pendingOcView = WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Reportes?kind=PENDIENTES_OC"));
+var pendingOcExpected = new[] { "Cuadro de pendientes de OC", "D120", "<td>Centro</td>", "PS 4693", "2,035.01", "30/11/2026",
+    "NOVIEMBRE", "ACTA-01A", "Angel de prueba", "FALTA OC", "Imprimir selección" }
+    .Where(value => !pendingOcView.Contains(value,StringComparison.Ordinal)).ToArray();
+Check(pendingOcExpected.Length == 0, "Pendientes de OC muestra las columnas y permite seleccionar filas" + (pendingOcExpected.Length == 0 ? "" : ": " + string.Join(", ", pendingOcExpected)));
+using var pendingOcPrint = await maintenanceClient.PostAsync("/Reportes/ImprimirCuadroEnvio",
+    new FormUrlEncodedContent(new Dictionary<string,string>
+    {
+        ["__RequestVerificationToken"]=dispatchToken, ["kind"]="PENDIENTES_OC", ["excludedIds"]="1"
+    }));
+var pendingOcPrintHtml = WebUtility.HtmlDecode(await pendingOcPrint.Content.ReadAsStringAsync());
+Check(pendingOcPrint.StatusCode==HttpStatusCode.OK && pendingOcPrintHtml.Contains("Cuadro de pendientes de OC") &&
+    pendingOcPrintHtml.Contains("40 registros") && !pendingOcPrintHtml.Contains("fila 1."),
+    "Pendientes de OC imprime su propia selección");
+var hesView = WebUtility.HtmlDecode(await maintenanceClient.GetStringAsync("/Reportes?kind=PENDIENTES_HES"));
+Check(new[] { "Cuadro de pendientes HES", "25/11/2026", "PS 4693", "Luis de prueba", "<td>Centro</td>",
+    "2,035.01", "<th>Realizado</th>", "<td>SÍ</td>", "OC-0007B", "FALTA HES", "ACTA-01A", "Imprimir selección" }
+    .All(value => hesView.Contains(value,StringComparison.Ordinal)), "Pendientes HES muestra encargado, OC, realizado, guía y selección");
+using var hesPrint = await maintenanceClient.PostAsync("/Reportes/ImprimirCuadroEnvio",
+    new FormUrlEncodedContent(new Dictionary<string,string>
+    {
+        ["__RequestVerificationToken"]=dispatchToken, ["kind"]="PENDIENTES_HES", ["excludedIds"]="1"
+    }));
+var hesPrintHtml = WebUtility.HtmlDecode(await hesPrint.Content.ReadAsStringAsync());
+Check(hesPrint.StatusCode==HttpStatusCode.OK && hesPrintHtml.Contains("Cuadro de pendientes HES") &&
+    hesPrintHtml.Contains("40 registros") && !hesPrintHtml.Contains("fila 1."),
+    "Pendientes HES imprime su propia selección");
 Check((await maintenanceClient.GetAsync("/Reportes?kind=INEXISTENTE")).StatusCode==HttpStatusCode.BadRequest,"Catálogo de reportes rechaza tipos arbitrarios");
 repository.Account=repository.Account with {Permissions=["REPORTES.CONSULTAR"]};
 Check((await maintenanceClient.GetAsync("/Reportes?kind=PRESUPUESTO")).StatusCode==HttpStatusCode.Redirect,"Reporte exige además permiso del documento fuente");

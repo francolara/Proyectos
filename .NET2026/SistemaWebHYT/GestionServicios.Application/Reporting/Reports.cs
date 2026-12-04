@@ -4,7 +4,14 @@ public sealed record ReportAmount(string Currency,decimal? Amount,long Count);
 public sealed record ReportPage(IReadOnlyList<JsonElement> Rows,long Total,IReadOnlyList<ReportAmount> Amounts,int Page);
 public static class ReportKinds
 {
-    public static IReadOnlyDictionary<string,string> All {get;}=new Dictionary<string,string>{{"PRESUPUESTO","Presupuesto"},{"OC_CLIENTE","Orden de Compra - Cliente"}};
+    public const string Dispatch = "CUADRO_ENVIO";
+    public const string PendingOrders = "PENDIENTES_OC";
+    public const string PendingHes = "PENDIENTES_HES";
+    public static bool IsWorksheet(string kind) => kind is Dispatch or PendingOrders or PendingHes;
+    public static bool IsBudget(string kind) => kind == "PRESUPUESTO" || IsWorksheet(kind);
+    public static string Permission(string kind) => IsBudget(kind) ? "PRESUPUESTOS.CONSULTAR" : "OC_CLIENTE.CONSULTAR";
+
+    public static IReadOnlyDictionary<string,string> All {get;}=new Dictionary<string,string>{{"PRESUPUESTO","Presupuesto"},{"OC_CLIENTE","Orden de Compra - Cliente"},{Dispatch,"Cuadro de envío"},{PendingOrders,"Cuadro de pendientes de OC"},{PendingHes,"Cuadro de pendientes HES"}};
 }
 public static class ReportSituations
 {

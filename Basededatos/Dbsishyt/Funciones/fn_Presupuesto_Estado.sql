@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 04/12/2026 | Una guía previa al envío mantiene Registrado hasta indicar la fecha, preservando aceptaciones históricas.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Determina el estado comercial a partir de los documentos vigentes y del envío registrado. Incluye el marcado manual vigente de la OC como fuente de facturación.
 USE [SistemaWebHYT];
 GO
@@ -29,6 +30,7 @@ RETURN
     FROM (VALUES (1)) AS origen(Registro)
     LEFT JOIN dbo.OrdenCompraCliente AS oc ON oc.PresupuestoId=@PresupuestoId AND oc.Estado<>N'CANCELADA'
     LEFT JOIN dbo.GuiaConformidad AS guia ON guia.PresupuestoId=@PresupuestoId AND guia.Estado<>N'ANULADA'
+        AND (@FechaEnvio IS NOT NULL OR @Estado=N'APROBADO')
     LEFT JOIN dbo.ConfirmacionFacturacion AS confirmacion ON confirmacion.OrdenCompraId=oc.OrdenCompraId AND confirmacion.Vigente=1
 );
 GO

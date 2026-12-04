@@ -153,6 +153,7 @@
     "Tablas/PresupuestoCorrelativoSerie.sql",
     "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Obtener.sql",
     "StoreProcedure/spu_PresupuestoCorrelativoGlobal_Guardar.sql",
+    "Script/091_TipoFormatoPresupuesto.sql",
     "StoreProcedure/spu_Presupuesto_Guardar.sql",
     "StoreProcedure/spu_Presupuesto_FirmaGuardar.sql",
     "StoreProcedure/spu_Presupuesto_ListarImpresiones.sql",

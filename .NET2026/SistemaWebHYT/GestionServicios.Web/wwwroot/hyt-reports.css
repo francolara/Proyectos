@@ -87,3 +87,12 @@
 .hyt-listing-report-table:has(th:nth-child(14)) th:first-child { width: 8%; }
 .hyt-listing-report-table:has(th:nth-child(14)) th:nth-child(5) { width: 11%; }
 .hyt-listing-report-table:has(th:nth-child(14)) th:nth-child(8) { width: 4%; }
+
+/* Firma: FRANCO LARA | Create date: 04/12/2026 | Conserva el estilo común de reportes y ajusta la descripción y los importes de los cuadros de presupuestos. */
+.hyt-report .hyt-dispatch-table .hyt-dispatch-description{text-align:left;white-space:pre-wrap}
+.hyt-report .hyt-dispatch-table td.hyt-report-money{text-align:right}
+.hyt-report .hyt-dispatch-table .hyt-dispatch-number{white-space:nowrap}
+@media print{
+.hyt-report .hyt-dispatch-table:not(.hyt-pending-oc-table) th:nth-child(8),.hyt-report .hyt-pending-oc-table th:nth-child(5){width:22%}
+.hyt-report .hyt-dispatch-table .hyt-report-money{white-space:normal}
+}
