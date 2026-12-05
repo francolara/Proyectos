@@ -218,3 +218,5 @@ BEGIN
     END CATCH
 END;
 GO
+GRANT EXECUTE ON OBJECT::dbo.spu_PlanPagoHYT_ConfirmarPago TO hyt_app_executor;
+GO

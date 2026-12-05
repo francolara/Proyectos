@@ -74,3 +74,5 @@ BEGIN
     END CATCH
 END;
 GO
+GRANT EXECUTE ON OBJECT::dbo.spu_CeseTrabajadorHYT_Reingresar TO hyt_app_executor;
+GO
