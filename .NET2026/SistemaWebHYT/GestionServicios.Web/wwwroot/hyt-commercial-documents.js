@@ -1,4 +1,4 @@
-// Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia del proveedor junto a la razón social en la ayuda de terceros; el comprobante guarda solo la razón social.
+// Firma: FRANCO LARA - 04/12/2026 | Muestra la referencia del proveedor junto a la razón social en la ayuda de terceros; el comprobante guarda solo la razón social. Sincroniza la ayuda cuando se calcula la detracción.
 // Firma: FRANCO LARA - 17/11/2026 | Muestra guía y OC en la ayuda de presupuestos para ventas. Permite cambiar cliente y presupuestos en la edición sin salir del formulario y filtra las series de emisión por tipo.
 // Firma: FRANCO LARA - 10/11/2026 | Ayudas de terceros, búsqueda de presupuestos y cálculo automático de importes, subtotal, IGV, total y detracción con moneda de depósito en compras.
 import { setDialog } from "./hyt-ui.js";
@@ -140,6 +140,7 @@ if (form) {
             ? (salesInvoice ? (materialWithholding ?? withholdingOptions.get(withholdingCode.value)) : null)
             : withholdingOptions.get(withholdingCode.value);
         withholdingName.value = withholding?.catalogLabel ?? '';
+        withholdingName.dispatchEvent(new Event('hyt-picker-update', { bubbles: true }));
         if (withholdingRate) withholdingRate.value = withholding ? percent.format(Number(withholding.withholdingRate) / 100) : '';
         lookupButton.disabled = salesInvoice && !!materialWithholding;
         clearWithholding.disabled = salesInvoice && !!materialWithholding;

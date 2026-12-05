@@ -31,6 +31,7 @@ public sealed class MaintenanceFormModel
     public required EntityDefinition Entity { get; init; }
     public required MaintenanceEditInput Input { get; init; }
     public RecordSnapshot? Record { get; init; }
+    public IReadOnlyDictionary<string, (string Name, string Code)> StoreReferences { get; init; } = new Dictionary<string, (string, string)>();
     public IReadOnlyDictionary<string, IReadOnlyList<CatalogOption>> Catalogs { get; init; } = new Dictionary<string, IReadOnlyList<CatalogOption>>();
     public bool ReadOnly { get; init; }
     public bool CanEdit { get; init; }

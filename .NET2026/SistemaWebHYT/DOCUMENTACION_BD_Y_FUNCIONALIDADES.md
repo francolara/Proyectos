@@ -344,6 +344,10 @@ Menú Maestros incorpora Tiendas (TIENDAS.CONSULTAR) y Contactos (CLIENTES.CONSU
 
 spu_MantTienda_Listar y spu_MantContactoCliente_Listar incorporan JOIN explícito a Cliente y agregan ClienteCodigo/ClienteNombre al final del primer resultado. ClienteNombre usa razón social para jurídica o nombres y apellidos para natural. Búsqueda aplica también al código/nombre del cliente antes del conteo y paginación SQL de veinte. Se mantienen permisos, filtro opcional por cliente, auditoría y orden estable por código/Id. No hay cambios de tablas.
 
+Desde el 04/12/2026, `spu_MantTienda_Listar` agrega `CentroSAPFICO` al final del primer resultado y busca también por ese campo. El listado y su impresión muestran el centro SAP FICO junto al nombre de la tienda.
+
+Desde el 04/12/2026, `spu_MantContactoCliente_Listar` ordena por ID numérico antes de paginar y devuelve CentroSAPFICO de la tienda asociada. El listado y la impresión de contactos muestran ese campo junto a la tienda.
+
 MaintenanceRow y SqlMaintenanceRepository transportan los dos campos al listado MVC, con columnas separadas «Código de cliente» y «Cliente: nombres / razón social». Las ayudas conservan su contrato. Aplicados ambos procedimientos en SQL local; paquete y huellas de etapa 3 regenerados. Verificación: compilación, pruebas HTTP y 158 comprobaciones SQL aisladas, incluidas búsquedas por cliente jurídico y natural.
 
 11/11/2026. El listado de contactos muestra Cliente y Tienda en columnas separadas y permite buscar por nombre de tienda. Guardar exige una tienda del cliente para nuevos registros y actualizaciones. Los contactos históricos sin tienda aparecen como «Sin tienda» hasta que se les asigne una.

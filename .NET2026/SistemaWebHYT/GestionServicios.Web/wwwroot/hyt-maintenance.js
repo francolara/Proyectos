@@ -1,6 +1,7 @@
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Solicita los once digitos del RUC en clientes juridicos.
 // Firma: FRANCO LARA - 03/11/2026 | Ayudas MVC, zonas múltiples y predeterminados por versión/material.
 // Firma: FRANCO LARA - 05/11/2026 | Copia SAP, unidades por abreviatura y campos por persona, número de documento y tipo de identidad oculto y títulos específicos en ayudas.
+// Firma: FRANCO LARA - 04/12/2026 | Actualiza el nombre, código y acciones del selector de tiendas.
 import { setDialog } from './hyt-ui.js';
 
 const dialog = document.querySelector('#master-lookup');
@@ -90,7 +91,14 @@ if (dialog) {
                     const button = document.createElement('button'); button.type = 'button'; button.className = 'hyt-button-secondary'; button.textContent = 'Seleccionar';
                     button.addEventListener('click', () => {
                         target.querySelector('input').value = String(row.id);
-                        target.querySelector('[data-reference-label]').textContent = `${row.code} · ${row.description}`;
+                        const label = target.querySelector('[data-reference-label]');
+                        if (target.hasAttribute('data-store-picker')) {
+                            label.textContent = row.description;
+                            target.querySelector('[data-store-picker-code]').textContent = row.code;
+                            target.dataset.hasSelection = 'true';
+                        } else {
+                            label.textContent = `${row.code} · ${row.description}`;
+                        }
                         if (target.dataset.reference === 'VersionId' && document.querySelector('[data-apply-defaults]')) applyDefaults();
                         if (target.dataset.reference === 'ClienteId') {
                             const store = document.querySelector('[data-reference="TiendaId"]');
@@ -114,7 +122,7 @@ if (dialog) {
     function open(reference, key) {
         const heading=dialog.querySelector('[data-lookup-code-heading]');if(heading)heading.textContent=key==='unidades'?'Abreviatura':key==='versiones-tarifario'?'Versión':'Código interno';
         target = reference; entity = key; page = 1; searchForm.reset();
-        dialog.querySelector('#lookup-title').textContent = reference ? ({unidades:'Seleccionar unidad de medida',clientes:'Seleccionar cliente',tiendas:'Seleccionar tienda',materiales:'Seleccionar material o servicio',especialidades:'Seleccionar especialidad','tipos-servicio':'Seleccionar tipo de servicio','versiones-tarifario':'Seleccionar versión de tarifario',tarifarios:'Seleccionar tarifario'}[key] ?? 'Seleccionar registro') : 'Seleccionar zonas';
+        dialog.querySelector('#lookup-title').textContent = reference ? ({unidades:'Seleccionar unidad de medida',clientes:'Seleccionar cliente',zonas:'Seleccionar zona',tiendas:'Seleccionar tienda',materiales:'Seleccionar material o servicio',especialidades:'Seleccionar especialidad','tipos-servicio':'Seleccionar tipo de servicio','versiones-tarifario':'Seleccionar versión de tarifario',tarifarios:'Seleccionar tarifario'}[key] ?? 'Seleccionar registro') : 'Seleccionar zonas';
         load();
     }
     document.querySelectorAll('[data-open-lookup]').forEach(button => button.addEventListener('click', () => {
@@ -122,7 +130,14 @@ if (dialog) {
     }));
     document.querySelectorAll('[data-clear-reference]').forEach(button => button.addEventListener('click', () => {
         const reference = button.closest('[data-reference]'); reference.querySelector('input').value = '';
-        reference.querySelector('[data-reference-label]').textContent = 'Sin seleccionar';
+        if (reference.hasAttribute('data-store-picker')) {
+            reference.querySelector('[data-reference-label]').textContent = '';
+            reference.querySelector('[data-store-picker-code]').textContent = '';
+            reference.dataset.hasSelection = 'false';
+            reference.querySelector('[data-open-lookup]').focus();
+        } else {
+            reference.querySelector('[data-reference-label]').textContent = 'Sin seleccionar';
+        }
     }));
     document.querySelector('[data-open-zones]')?.addEventListener('click', () => open(null, 'zonas'));
     document.querySelector('[data-apply-defaults]')?.addEventListener('click', () => applyDefaults());

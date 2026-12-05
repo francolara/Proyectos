@@ -108,6 +108,36 @@ try {
     const viewHref=await evaluate("document.querySelector('table a').getAttribute('href')");
     if(!viewHref.includes('returnUrl=')) throw new Error('Listado pierde retorno.');
     console.log('OK navegador: tasas IGV, calendario y listado móvil sin desbordamiento.');
+    await navigate('/Maestros/tiendas/Nuevo?parentId=1');
+    if (!await evaluate("document.querySelector('[data-reference=ClienteId] [data-reference-label]').textContent.trim()==='Cliente' && document.querySelector('[data-reference=ClienteId] [data-store-picker-code]').textContent.trim()==='C1'")) {
+        throw new Error('El cliente preseleccionado perdió el nombre o el código.');
+    }
+    for (const [width, height] of [[320, 812], [1280, 800]]) {
+        await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: width === 320});
+        await navigate('/Maestros/tiendas/Nuevo');
+        for (const field of ['ClienteId', 'ZonaId']) {
+            const picker = '[data-reference=' + field + ']';
+            const trigger = picker + ' [data-open-lookup]';
+            const clear = picker + ' [data-clear-reference]';
+            if (await evaluate('!!document.querySelector(' + JSON.stringify(clear) + ').offsetParent')) {
+                throw new Error('El selector vacío muestra la acción de quitar.');
+            }
+            await click(trigger);
+            await wait("document.querySelector('#master-lookup').getAttribute('aria-busy')==='false' && document.querySelector('[data-lookup-rows] button')");
+            await click('[data-lookup-rows] button');
+            if (!await evaluate("document.querySelector('" + picker + " input').value==='1' && !!document.querySelector('" + clear + "').offsetParent && document.activeElement.matches('" + trigger + "')")) {
+                throw new Error('El selector no conserva el valor o el foco: ' + field);
+            }
+            if (await evaluate('document.documentElement.scrollWidth>innerWidth+1')) {
+                throw new Error('El selector desborda en ' + width + ' px.');
+            }
+            await click(clear);
+            if (!await evaluate("document.querySelector('" + picker + " input').value==='' && !document.querySelector('" + clear + "').offsetParent && document.activeElement.matches('" + trigger + "')")) {
+                throw new Error('Quitar selección no restaura el estado vacío: ' + field);
+            }
+        }
+    }
+    console.log('OK navegador: ayudas de Cliente y Zona con preselección, elección, limpieza y foco a 320 y 1280 px.');
     await send('Browser.close');
 } finally {
     socket?.close();

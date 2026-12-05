@@ -8,12 +8,12 @@
 @using System.Globalization
 @model MaintenanceFormModel
 @* Firma: FRANCO LARA - 05/11/2026 | Campos compartidos, código interno informativo bajo el retorno fuera del formulario y tarifas contextuales; campos según persona y tipo de documento oculto; Código SAP en Cliente y datos HYT ocultos y lista de enlaces con descripción e icono de apertura; Acciones presentadas como botones HYT; Franja de responsables, historial oculto en todas las vistas y descripción de tres líneas y dirección con combos de ubigeo. *@
-@* Firma: FRANCO LARA | Create date: 04/12/2026 | Ofrece dos cargos de contacto y conserva los valores anteriores al editar. *@
+@* Firma: FRANCO LARA | Create date: 04/12/2026 | Ofrece dos cargos de contacto y conserva los valores anteriores al editar. Mejora las ayudas de Cliente y Zona en Tiendas. Unifica el formato de los campos con ayuda emergente. *@
 @{ ViewData["Title"] = Model.Entity.Title; var record = Model.Record; var current = Context.Request.Path + Context.Request.QueryString; var codeField = Model.Entity.Fields.FirstOrDefault(field => field.Kind == "AutoCode"); var internalCode = codeField is null ? Model.Input.Id?.ToString() : Model.Input.Fields.GetValueOrDefault(codeField.Name); }
 <header class="hyt-page-header"><div><h1>@Model.Entity.Title</h1><p>@(Model.Input.Id.HasValue ? Model.ReadOnly ? "Consulta del registro" : "Edición del registro" : "Nuevo registro")</p></div><div class="hyt-master-heading-actions">@if(Model.Input.Compact){<button type="button" class="hyt-button-secondary" data-price-frame-cancel>Cerrar ventana</button>}else{<a class="hyt-button-secondary" href="@Model.Input.ReturnUrl">Volver al listado</a>}<div class="hyt-internal-code"><span>Código interno</span><output id="internal-record-code">@(string.IsNullOrWhiteSpace(internalCode) ? "Se asigna al guardar" : internalCode)</output></div></div></header>
 @if (TempData["Notice"] is string notice) { <p role="status">@notice</p> }
 @if (Model.Error is not null) { <p role="alert">@Model.Error</p> }
-<form method="post" asp-action="Save" asp-route-entity="@Model.Entity.Key" class="hyt-panel hyt-master-form" data-client-form="@(Model.Entity.Key == "clientes" ? "true" : null)" data-readonly="@Model.ReadOnly.ToString().ToLowerInvariant()">
+<form method="post" asp-action="Save" asp-route-entity="@Model.Entity.Key" class="hyt-panel hyt-master-form @(Model.Entity.Key == "tiendas" ? "hyt-store-form" : null)" data-client-form="@(Model.Entity.Key == "clientes" ? "true" : null)" data-readonly="@Model.ReadOnly.ToString().ToLowerInvariant()">
 <input type="hidden" name="Compact" value="@Model.Input.Compact.ToString().ToLowerInvariant()" /><input type="hidden" name="MaterialContextId" value="@Model.Input.MaterialContextId" /><input type="hidden" name="Id" value="@Model.Input.Id" /><input type="hidden" name="RowVersion" value="@Model.Input.RowVersion" /><input type="hidden" name="ReturnUrl" value="@Model.Input.ReturnUrl" />
 <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
 @if (Model.Entity.Key == "partidas-tarifario" && !Model.ReadOnly)
@@ -37,13 +37,53 @@
     var activationLocked = field.Name == "Activo" && Model.Input.Id.HasValue &&
         !User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, Model.Entity.Permission + ".ACTIVAR");
     var disabled = activationLocked || Model.ReadOnly || field.Kind is "ReadOnly" or "AutoCode" || field.Name=="MaterialId"&&Model.Input.MaterialContextId.HasValue || Model.Input.Id.HasValue && field.Name == Model.Entity.ParentField;
-    <div class="hyt-field @(field.Kind is "LongText" or "Ubigeo"?"hyt-field-wide":null)" data-field="@field.Name">@if (field.Kind != "Date") { <label for="@(field.Catalog=="Withholding"?"material-withholding-label":"field-"+field.Name)">@field.Label @(required ? "*" : "")</label> }
-    @if (field.Kind == "Reference")
+    var storePicker = Model.Entity.Key == "tiendas" && field.Kind == "Reference" && field.Name is ("ClienteId" or "ZonaId");
+    var labelTarget = storePicker ? (disabled ? null : "store-picker-" + field.Name)
+        : field.Catalog == "Withholding" ? "material-withholding-label" : "field-" + field.Name;
+    <div class="hyt-field @(field.Kind is "LongText" or "Ubigeo"?"hyt-field-wide":null)" data-field="@field.Name">@if (field.Kind != "Date") { <label for="@labelTarget" id="@(storePicker ? "store-label-" + field.Name : null)">@field.Label @(required ? "*" : "")</label> }
+    @if (storePicker)
+    {
+        var selection = Model.StoreReferences.GetValueOrDefault(field.Name);
+        var prompt = field.Name == "ClienteId" ? "Buscar cliente por nombre o código" : "Buscar zona por nombre o código";
+        var hasSelection = !string.IsNullOrEmpty(value);
+        <div class="hyt-store-picker" data-reference="@field.Name" data-lookup="@field.Lookup"
+             data-store-picker data-has-selection="@(hasSelection ? "true" : "false")">
+            <input type="hidden" id="field-@field.Name" name="Fields[@field.Name]" value="@value" />
+            @if (disabled)
+            {
+                <div class="hyt-store-picker-box" aria-labelledby="store-label-@field.Name">
+                    <div class="hyt-store-picker-value">
+                        <span class="hyt-store-picker-name">@(hasSelection ? selection.Name : "Sin seleccionar")</span>
+                        @if (!string.IsNullOrEmpty(selection.Code)) { <span class="hyt-store-picker-code">@selection.Code</span> }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button type="button" id="store-picker-@field.Name" class="hyt-store-picker-box"
+                        data-open-lookup aria-haspopup="dialog" aria-controls="master-lookup"
+                        aria-labelledby="store-label-@field.Name store-picker-@field.Name">
+                    <span class="hyt-store-picker-empty">
+                        <span class="hyt-store-picker-search" aria-hidden="true"></span>
+                        @prompt
+                    </span>
+                    <span class="hyt-store-picker-value">
+                        <span class="hyt-store-picker-name" data-reference-label>@selection.Name</span>
+                        <span class="hyt-store-picker-code" data-store-picker-code>@selection.Code</span>
+                    </span>
+                    <span class="hyt-store-picker-change">Cambiar</span>
+                </button>
+                <button type="button" class="hyt-store-picker-clear" data-clear-reference aria-label="Quitar selección de @field.Label.ToLowerInvariant()">Quitar selección</button>
+            }
+        </div>
+    }
+    else if (field.Kind == "Reference")
     {
         <div class="hyt-reference" data-reference="@field.Name" data-lookup="@field.Lookup">
         <input type="hidden" id="field-@field.Name" name="Fields[@field.Name]" value="@value" />
         <span data-reference-label>@((field.Name=="MaterialId"&&Model.MaterialContextLabel is not null?Model.MaterialContextLabel:record?.Text(field.Name + "Label")) is { Length: > 0 } label ? label : string.IsNullOrEmpty(value) ? "Sin seleccionar" : "Registro " + value)</span>
-        @if (!disabled) { <button type="button" class="hyt-button-secondary" data-open-lookup>Buscar</button><button type="button" class="hyt-button-secondary" data-clear-reference>Limpiar</button> }
+        @if (!disabled) { <button type="button" class="hyt-button-secondary" data-open-lookup data-popup-picker="[data-reference-label]" data-popup-clear="[data-clear-reference]"
+                aria-controls="master-lookup">Buscar @field.Label.ToLowerInvariant()</button><button type="button" class="hyt-button-secondary" data-clear-reference>Limpiar</button> }
         </div>
     }
     else if(field.Kind=="Ubigeo")
@@ -66,7 +106,7 @@
             <input id="material-withholding-label" type="text" readonly value="@label" placeholder="Sin detracción" aria-label="Detracción seleccionada" />
             @if(!disabled)
             {
-                <button type="button" class="hyt-button-secondary" data-hyt-open="material-withholding-lookup">Buscar detracción</button>
+                <button type="button" class="hyt-button-secondary" data-hyt-open="material-withholding-lookup" data-popup-picker="#material-withholding-label" data-popup-clear="[data-withholding-clear]">Buscar detracción</button>
                 <button type="button" class="hyt-button-secondary" data-withholding-clear="field-@field.Name" data-withholding-label="material-withholding-label">Quitar</button>
             }
         </div>
@@ -118,7 +158,7 @@
         { foreach (var item in zoneData.EnumerateArray()) { if (item.GetProperty("Id").GetInt32() == zone && item.TryGetProperty("Descripcion", out var zoneName)) zoneLabel = zoneName.GetString() ?? zoneLabel; } }
         <label data-zone-item="@zone"><input type="checkbox" name="ZoneIds" value="@zone" checked disabled="@Model.ReadOnly" /> @zoneLabel</label>
     }
-    </div>@if (!Model.ReadOnly) { <button type="button" class="hyt-button-secondary" data-open-zones>Seleccionar zonas</button> }</section>
+    </div>@if (!Model.ReadOnly) { <div><button type="button" class="hyt-button-secondary" data-open-zones data-popup-picker="" aria-controls="master-lookup">Seleccionar zonas</button></div> }</section>
 }
 @if(Model.Entity.Key=="clientes"){<partial name="_ClientDocumentLinks" model="Model" />}
 @if (!Model.ReadOnly) { <button type="submit" class="hyt-button-primary">Guardar registro</button> }

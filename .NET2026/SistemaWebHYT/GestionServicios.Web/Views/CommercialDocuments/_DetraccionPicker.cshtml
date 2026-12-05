@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Reutiliza la ayuda de detracciones compartida con materiales. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Ayuda de detracciones del catálogo FralseCont para compras con importe automático, moneda de depósito y equivalente. *@
@@ -20,7 +21,7 @@
         <div class="hyt-catalog-field">
             <input asp-for="Input.CodigoDetraccion" id="commercial-withholding-code" type="hidden" />
             <input id="commercial-withholding-name" type="text" readonly placeholder="Sin detracción" />
-            <button type="button" class="hyt-button-secondary" data-hyt-open="commercial-withholding-lookup">Buscar detracción</button>
+            <button type="button" class="hyt-button-secondary" data-hyt-open="commercial-withholding-lookup" data-popup-picker="#commercial-withholding-name" data-popup-clear="[data-commercial-clear-withholding]">Buscar detracción</button>
             <button type="button" class="hyt-button-secondary" data-commercial-clear-withholding>Quitar</button>
         </div>
     </div>

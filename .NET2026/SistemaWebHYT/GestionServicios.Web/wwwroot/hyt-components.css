@@ -232,7 +232,115 @@
 .app-date-picker-control{border-radius:6px;background:var(--hyt-surface,white);border-color:#aaa}.app-date-picker-display{width:100%;padding:12px;font:inherit;color:var(--hyt-text,#181818);min-width:0}.app-date-picker-trigger{border-radius:0 6px 6px 0;background:var(--hyt-surface,white);color:var(--hyt-text,#333);cursor:pointer;display:grid;place-items:center}.app-date-picker-control:focus-within,.app-date-picker.is-open .app-date-picker-control{border-color:var(--hyt-red);box-shadow:0 0 0 3px #c9162020}.app-date-picker-trigger:hover,.app-date-picker-trigger:focus{background:var(--hyt-hover,#fff4f4);color:var(--hyt-red)}.app-date-picker-nav{background:var(--hyt-surface,white);cursor:pointer;font-size:20px}.app-date-picker-day:hover,.app-date-picker-day:focus,.app-date-picker-day.is-today{background:var(--hyt-hover,#fff4f4);color:var(--hyt-red)}.app-date-picker-day.is-today{border-color:var(--hyt-red)}.app-date-picker-day.is-selected{background:var(--hyt-red);color:white;box-shadow:none}.app-date-picker-footer button{cursor:pointer}.app-date-picker-footer button:hover{background:var(--hyt-hover,#fff4f4);color:var(--hyt-red)}.app-date-picker-panel[hidden]{display:none}
 
 /* Firma: FRANCO LARA - 03/11/2026 | Fichas, ayudas y presupuestos HYT adaptables, precisión de dos decimales, contención de etiquetas accesibles y consulta documental. */
-.hyt-page-header{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:24px}.hyt-page-header h1{margin:0;letter-spacing:-.025em}.hyt-page-header p{color:var(--hyt-muted)}.hyt-page-header a{text-decoration:none}.hyt-master-form,.hyt-master-trace{padding:24px;margin-bottom:24px}.hyt-master-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.hyt-master-fields .hyt-field{min-width:0;margin:12px 0}.hyt-master-fields select{width:100%;min-height:46px;border:1px solid var(--hyt-control-border,#aaa);border-radius:6px;padding:10px;background:var(--hyt-surface,white);color:var(--hyt-text,#181818)}.hyt-reference{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:46px}.hyt-reference [data-reference-label]{flex:1;min-width:100px;color:var(--hyt-text,#181818);overflow-wrap:anywhere}.hyt-master-fields small{color:var(--hyt-muted)}.hyt-master-zones{margin:24px 0;border-top:1px solid var(--hyt-border);padding-top:16px}.hyt-master-zones h2,.hyt-master-trace h2{font-size:18px}.hyt-master-zones [data-zone-values]{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.hyt-master-zones label{display:flex;gap:8px;align-items:center;min-height:44px;padding:8px;border:1px solid var(--hyt-border);border-radius:6px}.hyt-master-related{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.hyt-audit-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:12px}.hyt-master-trace article{padding:12px 0;border-bottom:1px solid var(--hyt-border)}.hyt-master-trace summary{padding:12px 0;cursor:pointer}.hyt-master-trace nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:16px}.hyt-validation.validation-summary-errors{padding:16px;background:var(--hyt-hover,#fff4f4);border-left:3px solid var(--hyt-red);margin-bottom:16px}.hyt-validation.validation-summary-valid{display:none}#master-lookup input[type=search]{min-height:44px;border:1px solid var(--hyt-control-border,#aaa);border-radius:6px;padding:10px;width:100%}#master-lookup input[type=checkbox]{width:24px;height:24px;accent-color:var(--hyt-red)}@media(max-width:700px){.hyt-master-fields{grid-template-columns:minmax(0,1fr)}.hyt-master-form,.hyt-master-trace{padding:16px}.hyt-page-header{gap:12px}.hyt-page-header h1{font-size:26px}}
+.hyt-page-header{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:24px}.hyt-page-header h1{margin:0;letter-spacing:-.025em}.hyt-page-header p{color:var(--hyt-muted)}.hyt-page-header a{text-decoration:none}.hyt-master-form,.hyt-master-trace{padding:24px;margin-bottom:24px}.hyt-master-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.hyt-master-fields .hyt-field{min-width:0;margin:12px 0}.hyt-master-fields select{width:100%;min-height:46px;border:1px solid var(--hyt-control-border,#aaa);border-radius:6px;padding:10px;background:var(--hyt-surface,white);color:var(--hyt-text,#181818)}.hyt-reference{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:46px}.hyt-reference [data-reference-label]{flex:1;min-width:100px;color:var(--hyt-text,#181818);overflow-wrap:anywhere}.hyt-master-fields small{color:var(--hyt-muted)}
+/* Firma: FRANCO LARA - 04/12/2026 | Presenta los selectores emergentes con borde rojo según la selección y texto en negrita. */
+.hyt-store-form [data-field="Nombre"] > input { min-height: 60px; }
+.hyt-store-picker-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 12px;
+    border: 1px solid var(--hyt-control-border, #aaa);
+    border-radius: 6px;
+    background: var(--hyt-surface, white);
+    color: var(--hyt-text, #181818);
+    font: inherit;
+    text-align: start;
+}
+button.hyt-store-picker-box, .hyt-store-picker-clear { cursor: pointer; }
+button.hyt-store-picker-box {
+    border-color: color-mix(in srgb, var(--hyt-red) 48%, var(--hyt-control-border, #aaa));
+}
+button.hyt-store-picker-box:hover,
+.hyt-store-picker[data-has-selection="true"] > button.hyt-store-picker-box {
+    border-color: var(--hyt-red);
+}
+.hyt-store-picker-box:focus-visible, .hyt-store-picker-clear:focus-visible {
+    outline: 2px solid var(--hyt-red);
+    outline-offset: 2px;
+}
+.hyt-store-picker-box span,
+:root[data-hyt-theme=dark] .hyt-field .hyt-store-picker-box span { color: var(--hyt-text, #181818); font-weight: 700; }
+.hyt-popup-picker {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+}
+.hyt-popup-picker .hyt-store-picker-clear {
+    justify-self: start;
+    width: auto;
+}
+.hyt-popup-picker .hyt-popup-picker-source {
+    position: absolute !important;
+    width: 1px !important;
+    min-width: 0 !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+button.hyt-popup-inline-action,
+.hyt-field .hyt-popup-inline-value {
+    border-color: color-mix(in srgb, var(--hyt-red) 48%, var(--hyt-control-border, #aaa));
+    color: var(--hyt-text, #181818);
+    font-weight: 700;
+}
+button.hyt-popup-inline-action:hover,
+.hyt-field .hyt-popup-inline-value[data-has-selection="true"] {
+    border-color: var(--hyt-red);
+}
+
+.hyt-store-picker-empty { display: flex; align-items: center; gap: 10px; }
+.hyt-store-picker-search {
+    position: relative;
+    flex: 0 0 14px;
+    height: 14px;
+    margin-inline-end: 3px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+}
+.hyt-store-picker-search::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 2px;
+    inset-inline-start: 9px;
+    inset-block-start: 9px;
+    transform: rotate(45deg);
+    transform-origin: left center;
+    background: currentColor;
+}
+.hyt-store-picker-value { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.hyt-store-picker-name { font-size: 1rem; }
+.hyt-store-picker-code { font-size: .8125rem; }
+.hyt-store-picker-code:empty { display: none; }
+.hyt-store-picker-change { flex: none; text-decoration: underline; font-size: .875rem; }
+.hyt-store-picker-clear {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--hyt-muted);
+    font: inherit;
+    font-size: .875rem;
+    text-decoration: underline;
+}
+.hyt-store-picker[data-has-selection="true"] .hyt-store-picker-empty,
+.hyt-store-picker[data-has-selection="false"] button .hyt-store-picker-value,
+.hyt-store-picker[data-has-selection="false"] .hyt-store-picker-change,
+.hyt-store-picker[data-has-selection="false"] .hyt-store-picker-clear {
+    display: none;
+}
+
+.hyt-master-zones{margin:24px 0;border-top:1px solid var(--hyt-border);padding-top:16px}.hyt-master-zones h2,.hyt-master-trace h2{font-size:18px}.hyt-master-zones [data-zone-values]{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.hyt-master-zones label{display:flex;gap:8px;align-items:center;min-height:44px;padding:8px;border:1px solid var(--hyt-border);border-radius:6px}.hyt-master-related{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.hyt-audit-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:12px}.hyt-master-trace article{padding:12px 0;border-bottom:1px solid var(--hyt-border)}.hyt-master-trace summary{padding:12px 0;cursor:pointer}.hyt-master-trace nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:16px}.hyt-validation.validation-summary-errors{padding:16px;background:var(--hyt-hover,#fff4f4);border-left:3px solid var(--hyt-red);margin-bottom:16px}.hyt-validation.validation-summary-valid{display:none}#master-lookup input[type=search]{min-height:44px;border:1px solid var(--hyt-control-border,#aaa);border-radius:6px;padding:10px;width:100%}#master-lookup input[type=checkbox]{width:24px;height:24px;accent-color:var(--hyt-red)}@media(max-width:700px){.hyt-master-fields{grid-template-columns:minmax(0,1fr)}.hyt-master-form,.hyt-master-trace{padding:16px}.hyt-page-header{gap:12px}.hyt-page-header h1{font-size:26px}}
 
 .hyt-master-form input[type=checkbox]{accent-color:var(--hyt-red)}
 

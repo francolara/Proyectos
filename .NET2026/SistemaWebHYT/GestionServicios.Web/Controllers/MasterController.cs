@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA - 04/12/2026 | Muestra el centro SAP FICO junto al nombre de la tienda en los listados e impresiones de tiendas y contactos. Recupera el nombre y código del cliente y la zona del formulario de tiendas.
 // Firma: FRANCO LARA - 02/12/2026 | Retira el código SUNAT de la impresión del listado de materiales y habilita la acción única Consultar en Maestros. Agrega la impresión completa de clientes, tiendas y contactos.
 // Firma: FRANCO LARA - 17/11/2026 | Filtros de materiales por estado y afectación a detracción, con impresión coherente.
 // Firma: FRANCO LARA - 06/11/2026 | Encabezados Dirección y Cliente simplificados.
@@ -68,7 +69,8 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         // Firma: FRANCO LARA - 30/11/2026 | El listado de materiales muestra el código SAP retira Información y muestra la tarifa en PEN.
         var isMaterial = entity == "materiales";
         var showStore = entity == "contactos";
-        var showClient = showStore || entity == "tiendas";
+        var showStoreFico = entity == "tiendas";
+        var showClient = showStore || showStoreFico;
         return View(new MaintenanceListModel
         {
             Entity = definition, Active=active,AffectedByWithholding=affectedByWithholding, Search = search ?? "", ParentId = parentId, CanEdit = Allowed(definition, "CREAR"),
@@ -76,9 +78,9 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
             Grid = new GridModel
             {
                 Label = definition.Title, Controller = "Master", ConsultEditAction = "Edit", Query = query, RowQuery = new() { ["entity"] = entity, ["returnUrl"] = returnUrl },
-                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Posición", "Código SAP", "Descripción", "Unidad", "Tarifa PEN", "Tarifa USD"] : new[]{"Descripción"}).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(isMaterial ? [] : AuditHeaders).ToArray(),
+                Headers = (entity=="unidades"?new[]{"Código interno","Abreviatura"}:new[]{entity=="versiones-tarifario"?"Versión":entity=="partidas-tarifario"?"Posición":"Código interno"}).Concat(isMaterial ? ["Posición", "Código SAP", "Descripción", "Unidad", "Tarifa PEN", "Tarifa USD"] : new[]{"Descripción"}).Concat(showStoreFico ? ["Centro SAP FICO"] : Array.Empty<string>()).Concat(showClient ? ["Código de cliente", "Cliente"] : Array.Empty<string>()).Concat(showStore ? ["Tienda", "Centro SAP FICO"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{"Afecto a detracción"}:Array.Empty<string>()).Concat(new[]{"Estado"}).Concat(isMaterial ? Array.Empty<string>() : new[]{entity=="unidades"?"Código SUNAT":entity is "clientes" or "tiendas"?"Dirección":"Información"}).Concat(isMaterial ? [] : AuditHeaders).ToArray(),
                 Rows = data.Rows.Select(row => new GridRow(row.Id.ToString(), (entity=="unidades"?new[]{row.Id.ToString()}:Array.Empty<string>()).Concat(isMaterial ? [row.Code, MaterialPosition(row.Position), row.SapCode ?? "—", row.Description, row.UnitName ?? "—",
-                    ListingReport.Money(row.PricePen), ListingReport.Money(row.PriceUsd)] : new[]{row.Code, row.Description}).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(isMaterial ? [] : AuditCells(row)).ToArray(), true, canEdit)).ToArray(),
+                    ListingReport.Money(row.PricePen), ListingReport.Money(row.PriceUsd)] : new[]{row.Code, row.Description}).Concat(showStoreFico ? [row.StoreFico ?? "—"] : Array.Empty<string>()).Concat(showClient ? [row.ClientCode ?? "—", row.ClientName ?? "—"] : Array.Empty<string>()).Concat(showStore ? [row.StoreName ?? "Sin tienda", row.StoreFico ?? "—"] : Array.Empty<string>()).Concat(entity=="materiales"?new[]{row.AffectedByWithholding==true?"Sí":"No"}:Array.Empty<string>()).Concat(new[]{row.Status}).Concat(isMaterial ? Array.Empty<string>() : new[]{row.Extra ?? ""}).Concat(isMaterial ? [] : AuditCells(row)).ToArray(), true, canEdit)).ToArray(),
                 TotalRecords = data.Total, Page = page, Error = error
             }
         });
@@ -142,9 +144,9 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         {
             "clientes" => ["Código interno", "Código SAP", "Tipo de entidad", "Tipo de documento", "Número de documento",
                 "Razón social", "Nombres", "Apellidos", "Dirección fiscal", "Ubigeo", "Estado"],
-            "tiendas" => ["Código interno", "Nombre de tienda", "Código de cliente", "Cliente", "Dirección",
-                "Ubigeo", "Centro SAP FICO", "Zona", "Estado"],
-            _ => ["Código interno", "Nombre", "Código de cliente", "Cliente", "Tienda", "Teléfono", "Cargo", "Correo electrónico", "Estado"]
+            "tiendas" => ["Código interno", "Nombre de tienda", "Centro SAP FICO", "Código de cliente", "Cliente",
+                "Dirección", "Ubigeo", "Zona", "Estado"],
+            _ => ["Código interno", "Nombre", "Código de cliente", "Cliente", "Tienda", "Centro SAP FICO", "Teléfono", "Cargo", "Correo electrónico", "Estado"]
         };
 
         var rows = new List<string[]>(entries.Count);
@@ -165,11 +167,11 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
                 "clientes" => [entry.Code, record.Text("CodigoSAP"), entityType, record.Text("TipoIdentificacion"),
                     record.Text("NumeroIdentificacion"), record.Text("RazonSocial"), record.Text("Nombres"), record.Text("Apellidos"),
                     entry.Extra ?? record.Text("DireccionFiscal"), record.Text("CodigoUbigeo"), entry.Status],
-                "tiendas" => [entry.Code, entry.Description, entry.ClientCode ?? "", clientName,
-                    entry.Extra ?? record.Text("Direccion"), record.Text("CodigoUbigeo"), record.Text("CentroSAPFICO"),
+                "tiendas" => [entry.Code, entry.Description, entry.StoreFico ?? record.Text("CentroSAPFICO"), entry.ClientCode ?? "", clientName,
+                    entry.Extra ?? record.Text("Direccion"), record.Text("CodigoUbigeo"),
                     record.Text("ZonaIdLabel"), entry.Status],
                 _ => [entry.Code, entry.Description, entry.ClientCode ?? "", clientName, entry.StoreName ?? record.Text("TiendaIdLabel"),
-                    record.Text("Telefono"), record.Text("Cargo"), record.Text("Correo"), entry.Status]
+                    entry.StoreFico ?? "", record.Text("Telefono"), record.Text("Cargo"), record.Text("Correo"), entry.Status]
             };
             rows.Add([.. fields, .. AuditCells(entry)]);
 
@@ -253,10 +255,34 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
                 if(record is null&&HttpMethods.IsGet(Request.Method)&&string.IsNullOrEmpty(input.Fields.GetValueOrDefault("CodigoMaterialSAP")))input.Fields["CodigoMaterialSAP"]=material.Text("CodigoMaterialSAP");
             }
         }
+        var storeReferences = new Dictionary<string, (string Name, string Code)>();
+        if (entity.Key == "tiendas")
+        {
+            foreach (var (fieldName, key) in new[] { ("ClienteId", "clientes"), ("ZonaId", "zonas") })
+            {
+                var value = input.Fields.GetValueOrDefault(fieldName);
+                if (!long.TryParse(value, out var id) || id <= 0) continue;
+
+                var reference = MaintenanceDefinitions.Find(key)!;
+                var selected = Allowed(reference, "CONSULTAR")
+                    ? await repository.GetAsync(reference, Actor, id, cancellationToken: ct)
+                    : null;
+                var name = record is not null && record.Text(fieldName) == value ? record.Text(fieldName + "Label") : "";
+                if (selected is not null)
+                {
+                    name = key == "zonas" ? selected.Text("Descripcion")
+                        : selected.Text("TipoEntidad") == "NATURAL"
+                            ? $"{selected.Text("Nombres")} {selected.Text("Apellidos")}".Trim()
+                            : selected.Text("RazonSocial");
+                }
+                storeReferences[fieldName] = (string.IsNullOrWhiteSpace(name) ? $"Registro {id}" : name,
+                    selected?.Text("Codigo") ?? "");
+            }
+        }
         var catalogs = await repository.CatalogsAsync(Actor, ct);
         var prices=entity.Key=="materiales"&&record is not null&&User.HasClaim(AccessService.PermissionClaim,"TARIFARIOS.CONSULTAR")
             ?new MaterialTariffsModel(record.Id,record.Text("Descripcion"),await repository.MaterialTariffsAsync(Actor,record.Id,1,ct),User.HasClaim(AccessService.PermissionClaim,"TARIFARIOS.MODIFICAR")):null;
-        return View(input.Compact?"CompactForm":"Form", new MaintenanceFormModel { Entity = entity, Input = input, Record = record, Catalogs = catalogs,
+        return View(input.Compact?"CompactForm":"Form", new MaintenanceFormModel { Entity = entity, Input = input, Record = record, Catalogs = catalogs, StoreReferences = storeReferences,
             MaterialContextLabel=material is null?null:material.Text("CodigoInterno")+" · "+material.Text("Descripcion"),MaterialTariffs=prices,ReadOnly = readOnly, CanEdit = Allowed(entity, "MODIFICAR") && (record is null || !Frozen(entity, record)), AuditPage = auditPage, Error = error });
     }
 

@@ -27,7 +27,8 @@ sealed class TestMaintenanceRepository : IMaintenanceRepository
             var rows = Enumerable.Range(1, 21).Skip((page - 1) * 20).Take(20).Select(number =>
                 new MaintenanceRow(number, $"DIR-{number:D3}", $"Registro de prueba {number}", "ACTIVO",
                     "Dirección de prueba / LIMA / LIMA / LIMA", DateTimeOffset.UtcNow, "Operador", null, null,
-                    "CLI-000099", "Cliente de prueba", "Tienda de prueba")).ToArray();
+                    "CLI-000099", "Cliente de prueba", "Tienda de prueba",
+                    StoreFico: entity.Key is "tiendas" or "contactos" ? $"FICO-{number:D4}" : null)).ToArray();
             return Task.FromResult(new MaintenancePage(rows, 21, page));
         }
         return Task.FromResult(new MaintenancePage([new(entity.Key == "zonas" ? (page - 1) * 20 + 1 : 1, "0001-A", entity.Key == "zonas" ? page == 1 ? "Sur" : "Centro" : "Cliente <script>prueba</script>", "ACTIVO", "Sur · Centro", DateTimeOffset.UtcNow, "Operador", null, null, entity.Key is "tiendas" or "contactos" ? "CLI-000099" : null, entity.Key is "tiendas" or "contactos" ? "Cliente de prueba" : null, entity.Key == "contactos" ? "Tienda de prueba" : null, PriceUsd: entity.Key == "materiales" ? 25m : null, Position: entity.Key == "materiales" ? 1148 : null, UnitName: entity.Key == "materiales" ? "Metro lineal" : null)], search == "prueba-reporte" ? 1 : 41, page));

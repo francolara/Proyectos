@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Campo de estado según permisos. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @model GestionServicios.Web.ViewModels.Maintenance.MaterialTariffFormModel
@@ -8,7 +9,7 @@
 <input type="hidden" name="Id" value="@input.Id"/><input type="hidden" name="RowVersion" value="@input.RowVersion"/>
 <div asp-validation-summary="All" class="hyt-validation" role="alert"></div>
 <div class="hyt-field"><label>Material / servicio *</label><div class="hyt-reference" data-reference="MaterialId" data-lookup="materiales"><input name="selectedMaterialId" type="hidden" value="@(Model.MaterialId>0?Model.MaterialId.ToString():"")"/><span data-reference-label>@(Model.MaterialLabel.Length>0?Model.MaterialLabel:"Sin seleccionar")</span>
-@if(!Model.ReadOnly&&!input.Id.HasValue){<button type="button" class="hyt-button-secondary" data-open-lookup>Buscar</button><button type="button" class="hyt-button-secondary" data-clear-reference>Limpiar</button>}</div></div>
+@if(!Model.ReadOnly&&!input.Id.HasValue){<button type="button" class="hyt-button-secondary" data-open-lookup data-popup-picker="[data-reference-label]" data-popup-clear="[data-clear-reference]" aria-controls="master-lookup">Buscar material o servicio</button><button type="button" class="hyt-button-secondary" data-clear-reference>Limpiar</button>}</div></div>
 <fieldset disabled="@Model.ReadOnly" class="hyt-budget-fieldset"><div class="hyt-master-fields">
 <div class="hyt-field"><label for="tariff-tax">Tipo de IGV *</label><select id="tariff-tax" name="TaxCode" required><option value="SIN_IGV" selected="@(input.TaxCode=="SIN_IGV")">SIN IGV</option><option value="CON_IGV" selected="@(input.TaxCode=="CON_IGV")">CON IGV</option></select></div>
 <div class="hyt-field"><label for="tariff-state">Estado *</label>@if (input.Id.HasValue && !User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim,"TARIFARIOS.ACTIVAR"))

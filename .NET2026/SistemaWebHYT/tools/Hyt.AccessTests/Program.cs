@@ -26,7 +26,7 @@ string[] payrollPermissions = ["PROVEEDORES.CONSULTAR", "PROVEEDORES.EDITAR", "P
 if (args.Contains("--browser-host"))
 {
     var browserRepository = new TestAccessRepository { LookupDelay=args.Contains("--browser-captcha")?900:0 };
-    browserRepository.Account = browserRepository.Account with { Permissions = MaintenanceDefinitions.All.SelectMany(entity => new[] { entity.Permission + ".CONSULTAR", entity.Permission + ".EDITAR" }).Concat(["CONFIGURACION.CONSULTAR","CONFIGURACION.EDITAR","PRESUPUESTOS.CONSULTAR","PRESUPUESTOS.EDITAR","REPORTES.CONSULTAR","OC_CLIENTE.CONSULTAR","GUIAS.CONSULTAR","CONFIRMACIONES.CONSULTAR","EJECUCION.CONSULTAR","OC_CLIENTE.EDITAR","GUIAS.EDITAR","CONFIRMACIONES.EDITAR","EJECUCION.EDITAR","FACTURADO.CONSULTAR","FACTURADO.EDITAR"]).Distinct().ToArray() };
+    browserRepository.Account = browserRepository.Account with { Permissions = MaintenanceDefinitions.All.SelectMany(entity => new[] { entity.Permission + ".CONSULTAR", entity.Permission + ".EDITAR" }).Concat(["TIENDAS.CREAR","CONFIGURACION.CONSULTAR","CONFIGURACION.EDITAR","PRESUPUESTOS.CONSULTAR","PRESUPUESTOS.EDITAR","REPORTES.CONSULTAR","OC_CLIENTE.CONSULTAR","GUIAS.CONSULTAR","CONFIRMACIONES.CONSULTAR","EJECUCION.CONSULTAR","OC_CLIENTE.EDITAR","GUIAS.EDITAR","CONFIRMACIONES.EDITAR","EJECUCION.EDITAR","FACTURADO.CONSULTAR","FACTURADO.EDITAR"]).Distinct().ToArray() };
     if (args.Contains("--browser-administration"))
         browserRepository.Account = browserRepository.Account with
         {
@@ -170,12 +170,14 @@ if (args.Contains("--listing-reports"))
         ("/Proveedores", "20000000021", ["Banco de abonos", "000012345", "00012345678901234567", "00012345678"]),
         ("/Maestros/clientes", "DIR-021", ["000SAP-DIRECTORIO", "20000000021", "Enlaces para documentos", "https://example.com/documentos", "Registrado por"]),
         ("/Maestros/tiendas", "DIR-021", ["FICO-0021", "Zona centro", "CLI-000099", "150101", "Actualizado por"]),
-        ("/Maestros/contactos", "DIR-021", ["000210021", "Supervisor", "contacto21@example.com", "Tienda de prueba", "Registrado por"])
+        ("/Maestros/contactos", "DIR-021", ["000210021", "Supervisor", "contacto21@example.com", "Tienda de prueba", "Centro SAP FICO", "FICO-0021", "Registrado por"])
     };
     foreach (var (url, lastRecord, requiredData) in directoryReports)
     {
         var parent = url.EndsWith("/tiendas", StringComparison.Ordinal) ? "&parentId=5" : "";
         var list = await reportClient.GetStringAsync(url + "?search=directorio-reportes&page=2" + parent);
+        if (url is "/Maestros/tiendas" or "/Maestros/contactos")
+            ValidateMaintenance(list.Contains("Centro SAP FICO") && list.Contains("FICO-0021"), "El listado muestra el centro SAP FICO de la tienda " + url);
         var href = LinkFor(list, "Imprimir listado");
         ValidateMaintenance(href.Contains("search=directorio-reportes") && href.Contains("print=true") &&
             !href.Contains("page=") && (parent.Length == 0 || href.Contains("parentId=5")),
@@ -1996,7 +1998,7 @@ Check((await PayrollPost(vacationsUrl, new()
     ["PeriodId"] = "1", ["From"] = "2026-11-12", ["To"] = "2026-11-13", ["Days"] = "2", ["Status"] = "APROBADA"
 })).StatusCode == HttpStatusCode.Redirect && (await payrollClient.GetStringAsync(vacationsUrl)).Contains("APROBADA"),
     "Las vacaciones registradas aparecen en el historial MVC");
-// Firma: FRANCO LARA - 04/12/2026 | Cobertura MVC de la programación de vacaciones y su burbuja en el listado.
+// Firma: FRANCO LARA - 04/12/2026 | Cobertura MVC de la programación de vacaciones y del selector de terceros situado junto al nombre en comprobantes.
 const string scheduleUrl = "/Planillas/Trabajadores/1/ProgramacionVacaciones";
 var scheduleWorkers = WebUtility.HtmlDecode(await payrollClient.GetStringAsync("/Planillas/Trabajadores"));
 Check(scheduleWorkers.Contains("Vacaciones programadas") && scheduleWorkers.Contains("hyt-schedule-empty") &&
@@ -2229,7 +2231,7 @@ var purchaseForm = await payrollClient.GetStringAsync("/Comprobantes/compras/Nue
 var supplierName = purchaseForm.IndexOf("name=\"Input.NombreTercero\"", StringComparison.Ordinal);
 var supplierDocument = purchaseForm.IndexOf("name=\"Input.DocumentoTercero\"", StringComparison.Ordinal);
 var supplierLookup = purchaseForm.IndexOf("data-commercial-party-open", StringComparison.Ordinal);
-Check(supplierName >= 0 && supplierName < supplierDocument && supplierDocument < supplierLookup &&
+Check(supplierName >= 0 && supplierName < supplierLookup && supplierLookup < supplierDocument &&
     purchaseForm.Contains("data-commercial-payment") && purchaseForm.Contains("value=\"120\"") &&
     purchaseForm.Contains("data-commercial-item-number"),
     "Compras empieza con el proveedor y usa el mismo plazo y detalle que ventas");
@@ -2245,7 +2247,7 @@ Check((await payrollClient.GetAsync("/Comprobantes/ventas/FacturasEmitidas?clien
 var clientName = saleForm.IndexOf("name=\"Input.NombreTercero\"", StringComparison.Ordinal);
 var clientDocument = saleForm.IndexOf("name=\"Input.DocumentoTercero\"", StringComparison.Ordinal);
 var clientLookup = saleForm.IndexOf("data-commercial-party-open", StringComparison.Ordinal);
-Check(clientName >= 0 && clientName < clientDocument && clientDocument < clientLookup &&
+Check(clientName >= 0 && clientName < clientLookup && clientLookup < clientDocument &&
     saleForm.Contains("data-commercial-payment") && saleForm.Contains("value=\"120\""),
     "El registro de ventas empieza con el cliente y ofrece los plazos de crédito");
 var saleFields = new Dictionary<string, string>

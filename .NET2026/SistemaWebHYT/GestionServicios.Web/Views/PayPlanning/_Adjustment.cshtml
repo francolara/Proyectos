@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @model GestionServicios.Web.Controllers.PayPlanAdjustmentField
 @* Firma: FRANCO LARA - 09/11/2026 | Captura individual de horas completas o descuentos con ayuda de presupuestos. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea y formatea campos monetarios a dos decimales. *@
@@ -25,7 +26,7 @@
         <input id="plan-adjustment-budget" name="@(prefix + ".Presupuesto")" data-adjustment-field="Presupuesto" maxlength="40" value="@row?.Presupuesto" />
         @if (canSearchBudgets)
         {
-            <button type="button" class="hyt-button-secondary" data-plan-budget-open
+            <button type="button" class="hyt-button-secondary" data-plan-budget-open data-popup-inline="[data-adjustment-field=Presupuesto]"
                     aria-haspopup="dialog" aria-controls="pay-plan-budget">Buscar presupuesto</button>
         }
     </div>

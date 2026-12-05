@@ -1,6 +1,7 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @model PayrollCatalogPicker
 @* Firma: FRANCO LARA - 09/11/2026 | Ayuda reutilizable de bancos y entidades previsionales. *@
-<button type="button" class="hyt-button-secondary" data-hyt-open="@Model.Id">Buscar @Model.Label</button>
+<button type="button" class="hyt-button-secondary" data-hyt-open="@Model.Id" data-popup-inline="#@Model.TargetId" aria-haspopup="dialog" aria-controls="@Model.Id">Buscar @Model.Label</button>
 <dialog id="@Model.Id" class="hyt-modal" aria-labelledby="@(Model.Id + "-title")"
         data-payroll-catalog data-target="@Model.TargetId" data-regime-field="@Model.RegimeFieldId">
     <header class="hyt-modal-header">

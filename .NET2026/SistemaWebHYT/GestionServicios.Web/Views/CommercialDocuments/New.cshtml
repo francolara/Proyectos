@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Muestra guía y OC del cliente en la ayuda de presupuestos pendientes de facturar y muestra la orden precargada. Reutiliza el formulario para editar ventas y compras y muestra las series configuradas de emisión. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Registro manual, carga UBL y precarga desde presupuesto con controles y acciones de HYT, carga por lote, ayuda de terceros y cálculo automático de subtotal, IGV y total. Las ayudas cargan clientes y proveedores activos al abrir. Incluye fecha de vencimiento y campos de detracción exclusivamente en compras. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Muestra la detracción y el saldo de facturas de venta durante el registro manual y vincula una orden de compra del cliente y precarga partidas desde la ayuda de presupuestos y reorganiza las columnas del detalle con un correlativo de ítem. Ordena los datos del cliente o proveedor y calcula el vencimiento de compras y ventas según la forma de pago. Alinea la ayuda de terceros y usa los controles de formulario estándar en las condiciones de pago. Agrega la ayuda de facturas emitidas, los motivos SUNAT y las sugerencias de unidad. *@
@@ -41,15 +42,16 @@ else
 <div class="hyt-master-fields hyt-commercial-party">
     <div class="hyt-field">
         <label asp-for="Input.NombreTercero">@(Model.Sales ? "Cliente" : "Razón social del proveedor")</label>
-        <input asp-for="Input.NombreTercero" maxlength="180" readonly required />
+        <div class="hyt-catalog-field">
+            <input asp-for="Input.NombreTercero" maxlength="180" readonly required />
+            <button type="button" class="hyt-button-secondary" data-commercial-party-open aria-haspopup="dialog"
+                    data-popup-picker="#Input_NombreTercero" data-popup-picker-code="#Input_DocumentoTercero"
+                    aria-controls="commercial-party-lookup">@(Model.Sales ? "Buscar cliente" : "Buscar proveedor")</button>
+        </div>
     </div>
     <div class="hyt-field">
         <label asp-for="Input.DocumentoTercero">@(Model.Sales ? "Documento del cliente" : "RUC del proveedor")</label>
-        <div class="hyt-catalog-field">
-            <input asp-for="Input.DocumentoTercero" maxlength="@(Model.Sales ? 30 : 11)" readonly required />
-            <button type="button" class="hyt-button-secondary" data-commercial-party-open aria-haspopup="dialog"
-                    aria-controls="commercial-party-lookup">@(Model.Sales ? "Buscar cliente" : "Buscar proveedor")</button>
-        </div>
+        <input asp-for="Input.DocumentoTercero" maxlength="@(Model.Sales ? 30 : 11)" readonly required />
     </div>
 </div>
 @if (canPickBudget && !editing)
@@ -62,7 +64,7 @@ else
             <div class="hyt-catalog-field">
                 <input id="commercial-budget-label" value="@CommercialPage.Text(selectedBudget, "NumeroPresupuesto")"
                        type="text" readonly placeholder="Sin presupuesto seleccionado" />
-                <button type="button" class="hyt-button-secondary" data-commercial-budget-open
+                <button type="button" class="hyt-button-secondary" data-commercial-budget-open data-popup-picker="#commercial-budget-label"
                         aria-haspopup="dialog" aria-controls="commercial-budget-lookup">Buscar presupuesto</button>
             </div>
         </div>
@@ -84,8 +86,8 @@ else
         </div>
         @if (canPickBudget)
         {
-            <button type="button" class="hyt-button-secondary" data-commercial-budget-open aria-haspopup="dialog"
-                    aria-controls="commercial-budget-lookup">Agregar presupuesto</button>
+            <div><button type="button" class="hyt-button-secondary" data-commercial-budget-open data-popup-picker=""
+                         aria-haspopup="dialog" aria-controls="commercial-budget-lookup">Agregar presupuesto</button></div>
         }
     </fieldset>
 }
@@ -166,7 +168,7 @@ else
             {
                 <div class="hyt-catalog-field">
                     <input asp-for="Input.ReferenciaNota" maxlength="100" readonly data-credit-note-reference />
-                    <button type="button" class="hyt-button-secondary" data-credit-invoice-open aria-haspopup="dialog"
+                    <button type="button" class="hyt-button-secondary" data-credit-invoice-open data-popup-picker="[data-credit-note-reference]" aria-haspopup="dialog"
                             aria-controls="commercial-invoice-lookup" disabled="@(Model.ClientId is null)">Buscar factura</button>
                 </div>
             }

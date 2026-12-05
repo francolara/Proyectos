@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Ayuda de órdenes de compra del cliente para registrar y vincular ventas. *@
 @model (long? ClientId, long? OrderId, string? OrderNumber, string Field)
 <div class="hyt-field" data-commercial-order-picker
@@ -7,7 +8,7 @@
         <input type="hidden" name="@Model.Field" value="@Model.OrderId" data-order-id />
         <input id="commercial-order-number" value="@(Model.OrderNumber ?? (Model.OrderId is long id ? $"Orden #{id}" : ""))"
                type="text" readonly placeholder="Sin orden asociada" data-order-label />
-        <button type="button" class="hyt-button-secondary" data-order-open aria-haspopup="dialog"
+        <button type="button" class="hyt-button-secondary" data-order-open data-popup-picker="[data-order-label]" data-popup-clear="[data-order-clear]" aria-haspopup="dialog"
                 aria-controls="commercial-order-lookup" disabled="@(Model.ClientId is null)">Buscar orden</button>
         <button type="button" class="hyt-button-secondary" data-order-clear disabled="@(Model.OrderId is null)">Quitar</button>
     </div>
