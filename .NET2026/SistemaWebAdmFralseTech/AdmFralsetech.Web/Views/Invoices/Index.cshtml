@@ -1,0 +1,25 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Listado de comprobantes con KPI por estado, filtros de tipo, estado y fechas, impresión y accesos a nuevo documento. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model InvoiceListModel
+@{ ViewData["Title"] = "Comprobantes"; }
+<header class="adm-page-header"><div><h1>Comprobantes</h1><p>Facturas, boletas y notas de crédito electrónicas en soles o dólares.</p></div>
+<div class="adm-master-related">
+@if (Model.CanPrint) { <a class="adm-button-secondary" asp-action="Index" asp-all-route-data="@Model.Grid.PrintQuery()" target="_blank" rel="noopener">Imprimir listado</a> }
+@if (Model.CanCreate) { <a class="adm-button-secondary" asp-action="New" asp-route-type="03">Nueva boleta</a><a class="adm-button-primary" asp-action="New" asp-route-type="01">Nueva factura</a> }
+</div></header>
+@if (TempData["Notice"] is string notice) { <p class="adm-success-notice" role="status">@notice</p> }
+@if (TempData["Error"] is string failure) { <p class="adm-validation" role="alert">@failure</p> }
+<section class="adm-state-kpis" style="--adm-kpi-count:@Model.Kpis.Count" aria-label="Comprobantes por estado">
+@foreach (var kpi in Model.Kpis) { <article><h2><a asp-action="Index" asp-route-state="@kpi.Code">@kpi.Label</a></h2><strong>@kpi.Count.ToString("N0")</strong></article> }
+</section>
+<form method="get" class="adm-filters" asp-action="Index">
+<div class="adm-field"><label for="invoice-search">Buscar por número, cliente, documento u orden de compra</label><input id="invoice-search" name="search" value="@Model.Search" maxlength="200" type="search" /></div>
+<div class="adm-field"><label for="invoice-type">Tipo</label><select id="invoice-type" name="type"><option value="">Todos</option>@foreach (var code in new[] { "01", "03", "07" }) { <option value="@code" selected="@(Model.Type == code)">@InvoiceTypes.Label(code)</option> }</select></div>
+<div class="adm-field"><label for="invoice-state">Estado</label><select id="invoice-state" name="state"><option value="">Todos</option>@foreach (var code in InvoiceTypes.States) { <option value="@code" selected="@(Model.State == code)">@InvoiceTypes.StateLabel(code)</option> }</select></div>
+<div class="adm-field"><partial name="_DatePicker" model="@(new DatePickerModel("from", "Desde", Model.From))" /></div>
+<div class="adm-field"><partial name="_DatePicker" model="@(new DatePickerModel("to", "Hasta", Model.To))" /></div>
+<button class="adm-button-primary" type="submit">Buscar</button><a class="adm-button-secondary" asp-action="Index">Limpiar</a>
+</form>
+<partial name="_Grid" model="Model.Grid" />

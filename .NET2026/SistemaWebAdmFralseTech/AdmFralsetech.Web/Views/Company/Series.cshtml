@@ -1,0 +1,24 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Series de comprobantes electrónicos (factura, boleta y nota de crédito). *@
+@using AdmFralsetech.Web.ViewModels.Maintenance
+@using AdmFralsetech.Application.Maintenance
+@model SeriesModel
+@{ ViewData["Title"] = "Series de comprobantes"; }
+<header class="adm-page-header"><div><h1>Series de comprobantes</h1><p>Series autorizadas para emitir comprobantes electrónicos desde el sistema.</p></div>
+<div class="adm-master-related"><a class="adm-button-secondary" asp-action="Index">Volver a configuración</a></div></header>
+<section class="adm-panel" aria-label="Series registradas"><div class="adm-table-wrap"><table class="adm-table">
+<thead><tr><th>Tipo de comprobante</th><th>Código SUNAT</th><th>Serie</th></tr></thead><tbody>
+@if (Model.Series.Count == 0) { <tr><td colspan="3" class="adm-grid-message">No hay series registradas.</td></tr> }
+@foreach (var item in Model.Series) { <tr><td>@(CompanySettings.SeriesTypes.FirstOrDefault(t => t.Code == item.Tipo)?.Label ?? item.Tipo)</td><td>@item.Tipo</td><td><strong>@item.Serie</strong></td></tr> }
+</tbody></table></div></section>
+@if (Model.CanEdit)
+{
+    <form method="post" asp-action="AddSeries" class="adm-panel adm-master-form" data-adm-save>
+        <div asp-validation-summary="All" class="adm-validation" role="alert"></div>
+        <h2>Agregar serie</h2>
+        <div class="adm-master-fields">
+            <div class="adm-field"><label for="series-type">Tipo de comprobante *</label><select id="series-type" name="tipo" required>@foreach (var type in CompanySettings.SeriesTypes) { <option value="@type.Code">@type.Label</option> }</select></div>
+            <div class="adm-field"><label for="series-code">Serie *</label><input id="series-code" name="serie" maxlength="4" minlength="4" required pattern="[FBfb][A-Za-z0-9]{3}" placeholder="F002" /><small>Facturas con F, boletas con B. La nota de crédito usa F o B según el comprobante que modifica.</small></div>
+        </div>
+        <button type="submit" class="adm-button-primary">Agregar serie</button>
+    </form>
+}

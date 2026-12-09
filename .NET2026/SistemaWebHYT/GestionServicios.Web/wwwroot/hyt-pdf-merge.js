@@ -1,6 +1,8 @@
+// Firma: FRANCO LARA | Create date: 08/12/2026 | Ordena los PDF y permite elegir o editar el nombre del archivo descargado.
 const utility = document.querySelector("[data-pdf-merge]");
 const input = utility.querySelector("input[type=file]");
 const list = utility.querySelector("ol");
+const outputName = utility.querySelector("[data-pdf-output-name]");
 const template = utility.querySelector("template");
 const downloadButton = utility.querySelector("[data-pdf-download]");
 const error = utility.querySelector("[data-pdf-error]");
@@ -9,6 +11,17 @@ const maximumBytes = 50 * 1024 * 1024;
 const files = [];
 let worker = null;
 let draggedIndex = null;
+let dropRow = null;
+let nameSource = null;
+
+function baseName(name) {
+    return name.trim().replace(/\.pdf$/i, "").trim();
+}
+
+function clearDrop() {
+    dropRow?.removeAttribute("data-pdf-drop");
+    dropRow = null;
+}
 
 function showError(message = "") {
     error.textContent = message;
@@ -19,18 +32,23 @@ function renderFiles() {
     list.replaceChildren();
     list.hidden = files.length === 0;
     input.disabled = worker !== null;
+    outputName.disabled = worker !== null;
     downloadButton.disabled = worker !== null || files.length < 2;
     files.forEach((file, index) => {
         const row = template.content.firstElementChild.cloneNode(true);
         row.dataset.index = index;
-        row.draggable = worker === null;
+        row.querySelector("[data-pdf-drag]").draggable = worker === null;
+        const choice = row.querySelector("[data-pdf-name-source]");
+        choice.checked = nameSource === file;
+        choice.disabled = worker !== null;
+        choice.setAttribute("aria-label", `Usar nombre de ${file.name}`);
         row.querySelector(".hyt-pdf-file-name").textContent = file.name;
         for (const button of row.querySelectorAll("button")) {
             const action = button.dataset.pdfAction;
             button.disabled = worker !== null ||
                 (action === "up" && index === 0) ||
                 (action === "down" && index === files.length - 1);
-            button.setAttribute("aria-label", `${button.textContent} ${file.name}`);
+            button.setAttribute("aria-label", `${button.title} ${file.name}`);
         }
         list.append(row);
     });
@@ -64,6 +82,12 @@ input.addEventListener("change", () => {
     renderFiles();
 });
 
+list.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-pdf-name-source]") || worker) return;
+    nameSource = files[Number(event.target.closest("li").dataset.index)];
+    outputName.value = baseName(nameSource.name);
+});
+
 list.addEventListener("click", (event) => {
     const button = event.target.closest("[data-pdf-action]");
     if (!button || worker) return;
@@ -72,6 +96,10 @@ list.addEventListener("click", (event) => {
     const action = button.dataset.pdfAction;
     if (action === "remove") {
         const [removed] = files.splice(index, 1);
+        if (removed === nameSource) {
+            if (outputName.value === baseName(removed.name)) outputName.value = "PDF-unificado";
+            nameSource = null;
+        }
         status.textContent = `Se quitó ${removed.name}.`;
         showError();
         renderFiles();
@@ -87,28 +115,43 @@ list.addEventListener("click", (event) => {
 });
 
 list.addEventListener("dragstart", (event) => {
-    const row = event.target.closest("li");
-    if (!row || worker) return;
-    draggedIndex = Number(row.dataset.index);
-    event.dataTransfer.setData("text/plain", String(draggedIndex + 1));
+    const handle = event.target.closest("[data-pdf-drag]");
+    if (!handle || !event.dataTransfer || worker) return;
+    draggedIndex = Number(handle.closest("li").dataset.index);
+    event.dataTransfer.setData("text/plain", "");
     event.dataTransfer.effectAllowed = "move";
 });
 
 list.addEventListener("dragover", (event) => {
-    if (draggedIndex === null || !event.target.closest("li")) return;
+    if (draggedIndex === null) return;
+    clearDrop();
+    const row = event.target.closest("li");
+    if (!row || Number(row.dataset.index) === draggedIndex) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
+    const bounds = row.getBoundingClientRect();
+    row.dataset.pdfDrop = event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+    dropRow = row;
+});
+
+list.addEventListener("dragleave", (event) => {
+    if (!list.contains(event.relatedTarget)) clearDrop();
 });
 
 list.addEventListener("drop", (event) => {
-    const row = event.target.closest("li");
-    if (draggedIndex === null || !row || worker) return;
+    if (draggedIndex === null || !dropRow || worker) return;
     event.preventDefault();
-    moveFile(draggedIndex, Number(row.dataset.index));
+    const insertionIndex = Number(dropRow.dataset.index) + (dropRow.dataset.pdfDrop === "after" ? 1 : 0);
+    const target = insertionIndex > draggedIndex ? insertionIndex - 1 : insertionIndex;
+    clearDrop();
+    moveFile(draggedIndex, target);
     draggedIndex = null;
 });
 
-list.addEventListener("dragend", () => { draggedIndex = null; });
+list.addEventListener("dragend", () => {
+    clearDrop();
+    draggedIndex = null;
+});
 
 function finish() {
     worker?.terminate();
@@ -120,6 +163,8 @@ function finish() {
 downloadButton.addEventListener("click", () => {
     if (files.length < 2 || worker) return;
     showError();
+    const name = baseName(outputName.value).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/, "");
+    const downloadName = (name || "PDF-unificado") + ".pdf";
     status.textContent = "Preparando el PDF…";
     try {
         worker = new Worker(utility.dataset.workerUrl);
@@ -140,7 +185,7 @@ downloadButton.addEventListener("click", () => {
                 const url = URL.createObjectURL(new Blob([data.bytes], { type: "application/pdf" }));
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = "PDF-unificado.pdf";
+                link.download = downloadName;
                 document.body.append(link);
                 link.click();
                 link.remove();

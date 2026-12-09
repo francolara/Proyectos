@@ -1,0 +1,92 @@
+@* Firma: FRANCO LARA - 05/12/2026 (08/12/2026: cuentas bancarias) | Cotización A4: cabecera con logo en recuadro oscuro, cliente, ítems por sección, opcionales, totales en letras, hitos, secciones, condiciones y firma. *@
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model QuotationPrintModel
+@{
+    Layout = null;
+    var record = Model.Record; var company = Model.Company;
+    string Money(decimal value) => Display.Money(record.MonedaSimbolo, value);
+    var number = 0;
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cotización @record.Numero v@(record.Version) | FralseTech</title>
+    <link rel="stylesheet" href="~/adm-document.css" asp-append-version="true" />
+    <script src="~/adm-report-actions.js" asp-append-version="true" defer></script>
+</head>
+<body class="adm-doc-body">
+<nav class="adm-doc-toolbar" aria-label="Impresión"><button type="button" data-report-print>Imprimir / Guardar PDF</button><span>Cotización @record.Numero · v@(record.Version) · @QuotationStates.Label(record.Estado)</span></nav>
+<main class="adm-doc">
+    <header class="adm-doc-header">
+        <div class="adm-doc-brand">
+            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /></div>
+            <div><h1>@company.RazonSocial</h1><p class="adm-doc-ruc">RUC @company.Ruc</p><p>@(company.SubtituloCotizacion ?? "Soluciones de software y tecnología")</p></div>
+        </div>
+        <div class="adm-doc-id"><span>Cotización</span><strong>@record.Numero</strong><small>Versión @record.Version</small></div>
+    </header>
+
+    <section class="adm-doc-meta">
+        <div><h2>Cliente</h2><p><strong>@record.ClienteNombre</strong></p><p>@record.ClienteTipoDocumentoLabel @record.ClienteNumeroDocumento</p>@if (record.ClienteDireccion is not null) { <p>@record.ClienteDireccion</p> }
+            @if (record.ContactoNombre is not null) { <p class="adm-doc-attn">Atención: @record.ContactoNombre@(record.ContactoCargo is null ? "" : " · " + record.ContactoCargo)</p> }</div>
+        <dl><div><dt>Fecha</dt><dd>@Display.Date(record.FechaEmision)</dd></div><div><dt>Válida hasta</dt><dd>@Display.Date(record.FechaVencimiento)</dd></div>
+            <div><dt>Moneda</dt><dd>@record.MonedaLetras</dd></div><div><dt>Precios</dt><dd>@(record.PreciosIncluyenIGV ? "Incluyen IGV" : "No incluyen IGV")</dd></div></dl>
+    </section>
+
+    <section class="adm-doc-subject"><h2>@record.Asunto</h2>@if (record.Resumen is not null) { <p>@record.Resumen</p> }</section>
+
+    <table class="adm-doc-table">
+        <thead><tr><th>#</th><th>Descripción</th><th>Cant.</th><th>P. unitario</th><th>Importe</th></tr></thead>
+        <tbody>
+        @foreach (var group in Model.Groups)
+        {
+            if (group.Key.Length > 0) { <tr class="adm-doc-group"><td colspan="5">@group.Key</td></tr> }
+            foreach (var item in group)
+            {
+                number++;
+                <tr><td>@number</td><td><strong>@item.Descripcion</strong>@if (item.Modalidad != "FIJO") { <span class="adm-doc-tag">@QuotationStates.Modality(item.Modalidad)</span> }@if (item.DescripcionLarga is not null) { <p>@item.DescripcionLarga</p> }</td>
+                <td class="adm-doc-num">@Display.Quantity(item.Cantidad)</td><td class="adm-doc-num">@Display.Money(item.PrecioUnitario)</td><td class="adm-doc-num">@Display.Money(item.Importe)</td></tr>
+            }
+        }
+        </tbody>
+    </table>
+
+    <section class="adm-doc-totals">
+        <p class="adm-doc-words">@Model.Letters</p>
+        <dl><div><dt>Subtotal</dt><dd>@Money(record.Subtotal)</dd></div><div><dt>IGV @Display.Percent(record.TasaIGV)</dt><dd>@Money(record.Igv)</dd></div><div class="adm-doc-grand"><dt>Total</dt><dd>@Money(record.Total)</dd></div></dl>
+    </section>
+    @if (record.CodigoDetraccion is not null) { <p class="adm-doc-note">Operación sujeta al Sistema de Pago de Obligaciones Tributarias (detracción @((record.PorcentajeDetraccion ?? 0).ToString("0.##")) %) cuando el comprobante supere S/ 700.00.</p> }
+
+    @if (Model.Optional.Count > 0)
+    {
+        <section class="adm-doc-block"><h3>Opcionales (no incluidos en el total)</h3><table class="adm-doc-table adm-doc-table-light"><tbody>
+        @foreach (var item in Model.Optional) { <tr><td><strong>@item.Descripcion</strong>@if (item.DescripcionLarga is not null) { <p>@item.DescripcionLarga</p> }</td><td class="adm-doc-num">@Display.Quantity(item.Cantidad)</td><td class="adm-doc-num">@Money(item.Importe)</td></tr> }
+        </tbody></table></section>
+    }
+
+    @if (record.Hitos.Count > 0)
+    {
+        <section class="adm-doc-block"><h3>Hitos de pago</h3><ol class="adm-doc-milestones">
+        @foreach (var hito in record.Hitos) { <li><span>@hito.Descripcion</span><strong>@hito.Porcentaje.ToString("0.##") % · @Money(Math.Round(record.Total * hito.Porcentaje / 100, 2, MidpointRounding.AwayFromZero))</strong></li> }
+        </ol></section>
+    }
+
+    @foreach (var block in record.Secciones) { <section class="adm-doc-block"><h3>@block.Titulo</h3><p class="adm-doc-text">@block.Contenido</p></section> }
+
+    <section class="adm-doc-block adm-doc-conditions">
+        @if (record.CondicionesPago is not null) { <div><h3>Condiciones de pago</h3><p class="adm-doc-text">@record.CondicionesPago</p></div> }
+        @if (record.PlazoEntrega is not null) { <div><h3>Plazo de entrega</h3><p class="adm-doc-text">@record.PlazoEntrega</p></div> }
+    </section>
+    @if (record.Consideraciones is not null) { <section class="adm-doc-block"><h3>Consideraciones</h3><p class="adm-doc-text">@record.Consideraciones</p></section> }
+    @if (!string.IsNullOrWhiteSpace(company.CuentasBancarias)) { <section class="adm-doc-block adm-doc-bank"><h3>Cuentas para el pago · @company.RazonSocial</h3><p class="adm-doc-text">@company.CuentasBancarias</p></section> }
+
+    <section class="adm-doc-signature">
+        @if (Model.HasSignature) { <img src="/Comercial/Firma" alt="Firma" /> }
+        <p><strong>@(record.NombreFirmante ?? company.NombreFirmante)</strong></p><p>@(record.CargoFirmante ?? company.CargoFirmante)</p><p>@company.RazonSocial</p>
+    </section>
+
+    <footer class="adm-doc-footer">@string.Join(" · ", new[] { company.Direccion, company.Ubicacion, company.Telefono, company.Correo, company.Web }.Where(text => !string.IsNullOrWhiteSpace(text)))</footer>
+</main>
+</body>
+</html>

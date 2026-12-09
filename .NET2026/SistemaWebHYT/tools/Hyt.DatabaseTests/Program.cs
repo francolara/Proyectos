@@ -1000,7 +1000,7 @@ try
     try { await SaveDocument(connection,"GUIA",emergency.BudgetId,emergencyVersion,guidePayload,Guid.NewGuid()); throw new InvalidOperationException("Guía duplicada aceptada."); }
     catch(SqlException) { Check(true,"Segunda guía del mismo presupuesto es rechazada"); }
     var invitation=await Save(connection,Payload([Manual()],attention:"INVITACION"));
-    var ocPayload=new {RevisionId=invitation.RevisionId,NumeroOCCliente="OC-000A/01",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03",Importe=236m};
+    var ocPayload=new {RevisionId=invitation.RevisionId,NumeroOCCliente="OC-000A/01",Posicion="010",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03",Importe=236m};
     await ExpectFailure(() => SaveDocument(connection,"OC",invitation.BudgetId,invitation.HeaderVersion,ocPayload,Guid.NewGuid()),
         "Enviada", "OC bloqueada antes de registrar el envío");
     invitation=await State(connection,invitation,"ENVIADO");
@@ -1131,7 +1131,7 @@ try
     Check(await SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation)==autoGuideId&&Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.EventoAuditoria WHERE Entidad=N'PresupuestoRevision' AND RegistroId=N'{guideInvitation.RevisionId}' AND EstadoNuevo=N'APROBADO'"))==1,"Reintento de guía no duplica aceptación ni auditoría");
     var regularization=await Save(connection,Payload([Manual(25)]));
     regularization=await State(connection,regularization,"ENVIADO");
-    var regularizationOc=await documents.SaveAsync(ocKind,actor,regularization.BudgetId,regularization.HeaderVersion,JsonSerializer.Serialize(new{RevisionId=regularization.RevisionId,NumeroOCCliente="EMERG-0009A",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03"}),Guid.NewGuid(),null,null,CancellationToken.None);
+    var regularizationOc=await documents.SaveAsync(ocKind,actor,regularization.BudgetId,regularization.HeaderVersion,JsonSerializer.Serialize(new{RevisionId=regularization.RevisionId,NumeroOCCliente="EMERG-0009A",Posicion="010",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03"}),Guid.NewGuid(),null,null,CancellationToken.None);
     regularization=regularization with{HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={regularization.BudgetId}"))!,RevisionVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.PresupuestoRevision WHERE RevisionId={regularization.RevisionId}"))!};
     await ExpectFailure(()=>Save(connection,Payload([Manual(99)]),regularization),"no admite cambios","Emergencia con OC mantiene bloqueados contenido e importes");
     Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.PresupuestoRevision WHERE RevisionId={regularization.RevisionId}"))=="APROBADO","OC de emergencia acepta automáticamente sin regularización manual");
@@ -1169,7 +1169,7 @@ try
     var updatedBudgetPage=await repository.ListAsync(actor,DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),emergency.Number,1,null,CancellationToken.None);
     var latestUpdated=updatedBudgetPage.Rows.Single(row=>row.BudgetId==emergency.BudgetId);
     Check(latestUpdated.UpdatedAt.HasValue&&latestUpdated.UpdatedAt.Value.UtcDateTime==(DateTime)(await Scalar(connection,$"SELECT FechaActualizacion FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!,"Listado presupuesto muestra la última actualización documental");
-    Check(latestUpdated.ExecutionCompleted && (await repository.GetAsync(actor,emergency.BudgetId,null,1,default))!.Data.GetProperty("EjecucionTerminada").GetBoolean(),
+    Check(latestUpdated.ExecutionCompleted && latestUpdated.ExecutionEndedOn.HasValue && (await repository.GetAsync(actor,emergency.BudgetId,null,1,default))!.Data.GetProperty("EjecucionTerminada").GetBoolean(),
         "La ejecución compartida se muestra como terminada en el listado y la ficha del presupuesto");
     Check(latestUpdated.ExecutionId==execution.Id&&latestUpdated.GuideId==guideId,"Listado SQL de presupuestos identifica ejecución y guía ya registradas");
     Check(await repository.GetAsync(actor,999999,null,1,CancellationToken.None) is null,"Consulta SQL de presupuesto inexistente devuelve vacío sin error");
@@ -1698,7 +1698,7 @@ try
     var folderBudget=await Save(connection,Payload([Manual()],attention:"INVITACION"));
     folderBudget=await State(connection,folderBudget,"ENVIADO");
     var folderOperation=Guid.NewGuid();
-    var folderOcData=new {RevisionId=folderBudget.RevisionId,NumeroOCCliente="OC 001/A",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06",Adjunto=new{NombreOriginal="oc.pdf",ClaveAlmacenamiento="OCCliente/OC_001_A/"+folderOperation.ToString("N")+".pdf",TipoContenido="application/pdf",TamanoBytes=15,SHA256=new string('A',64)}};
+    var folderOcData=new {RevisionId=folderBudget.RevisionId,NumeroOCCliente="OC 001/A",Posicion="010",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06",Adjunto=new{NombreOriginal="oc.pdf",ClaveAlmacenamiento="OCCliente/OC_001_A/"+folderOperation.ToString("N")+".pdf",TipoContenido="application/pdf",TamanoBytes=15,SHA256=new string('A',64)}};
     var folderOcId=await SaveDocument(connection,"OC",folderBudget.BudgetId,folderBudget.HeaderVersion,folderOcData,folderOperation);
     Check(folderOcId>0,"OC SQL acepta adjunto en carpeta derivada de su número externo");
     var folderBudgetVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={folderBudget.BudgetId}"))!;
@@ -1728,7 +1728,7 @@ try
     for(var index=0;index<21;index++)
     {
         var sample=index<5?kpiBudgets[index]:await State(connection,kpiBudgets[index],"ENVIADO");
-        await SaveDocument(connection,"OC",sample.BudgetId,sample.HeaderVersion,new{RevisionId=sample.RevisionId,NumeroOCCliente=kpiPrefix+"-"+index,FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
+        await SaveDocument(connection,"OC",sample.BudgetId,sample.HeaderVersion,new{RevisionId=sample.RevisionId,NumeroOCCliente=kpiPrefix+"-"+index,Posicion="010",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
     }
     var kpiOc=await documents.ListAsync(ocKind,actor,kpiStart,kpiEnd,kpiPrefix,1,null,null,CancellationToken.None,pendingConfirmation:true,pendingInvoice:true);
     var kpiOcSecond=await documents.ListAsync(ocKind,actor,kpiStart,kpiEnd,kpiPrefix,2,null,null,CancellationToken.None,pendingConfirmation:true,pendingInvoice:true);
@@ -1737,7 +1737,7 @@ try
     Check(kpiWithoutOc.Total==4&&kpiWithoutOc.StateCounts!.Values.Sum()==4,"Pendiente OC excluye presupuestos que ya tienen orden registrada");
     var rollbackBudget=await Save(connection,Payload([Manual()]));
     rollbackBudget=await State(connection,rollbackBudget,"ENVIADO");
-    var rollbackOc=await SaveDocument(connection,"OC",rollbackBudget.BudgetId,rollbackBudget.HeaderVersion,new{RevisionId=rollbackBudget.RevisionId,NumeroOCCliente="CONF-ROLLBACK",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
+    var rollbackOc=await SaveDocument(connection,"OC",rollbackBudget.BudgetId,rollbackBudget.HeaderVersion,new{RevisionId=rollbackBudget.RevisionId,NumeroOCCliente="CONF-ROLLBACK",Posicion="010",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
     var rollbackParent=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={rollbackBudget.BudgetId}"))!;
     var preExecutionStatus=await OrderCommercialState(rollbackOc);
     Check(preExecutionStatus=="REGISTRADA","OC nueva se clasifica como Registrado");
@@ -1757,7 +1757,7 @@ try
     finally{await Execute(connection,"DROP TRIGGER dbo.trg_TestConfirmationAuditFailure;");}
     var invoiceWithoutExecutionBudget=await Save(connection,Payload([Manual()]));
     invoiceWithoutExecutionBudget=await State(connection,invoiceWithoutExecutionBudget,"ENVIADO");
-    var invoiceWithoutExecutionOc=await SaveDocument(connection,"OC",invoiceWithoutExecutionBudget.BudgetId,invoiceWithoutExecutionBudget.HeaderVersion,new{RevisionId=invoiceWithoutExecutionBudget.RevisionId,NumeroOCCliente="OC-SIN-EJECUCION",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
+    var invoiceWithoutExecutionOc=await SaveDocument(connection,"OC",invoiceWithoutExecutionBudget.BudgetId,invoiceWithoutExecutionBudget.HeaderVersion,new{RevisionId=invoiceWithoutExecutionBudget.RevisionId,NumeroOCCliente="OC-SIN-EJECUCION",Posicion="010",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"},Guid.NewGuid());
     var invoiceWithoutExecutionVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.OrdenCompraCliente WHERE OrdenCompraId={invoiceWithoutExecutionOc}"))!;
     var invoiceExecutionParent=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={invoiceWithoutExecutionBudget.BudgetId}"))!;
     await SaveDocument(connection,"EJECUCION",invoiceWithoutExecutionBudget.BudgetId,invoiceExecutionParent,
@@ -2475,6 +2475,54 @@ try
             row.GetProperty("Accion").GetString() == "GENERAR_IMPRESION") == 1 &&
         budgetAudit.Options.All(row => row.GetProperty("Entidad").GetString() != "PresupuestoRevision"),
         "Auditoría agrupa Presupuestos y permite filtrar eventos de revisión");
+    var secondPosition = await Save(connection, Payload([Manual(price:50m)],attention:"INVITACION"));
+    secondPosition = await State(connection, secondPosition, "ENVIADO");
+    var secondOrderData = new { RevisionId=secondPosition.RevisionId, ocPayload.NumeroOCCliente, ocPayload.Posicion, ocPayload.FechaEmisionOC, ocPayload.FechaRecepcionOC };
+    await ExpectFailure(() => SaveDocument(connection,"OC",secondPosition.BudgetId,secondPosition.HeaderVersion,secondOrderData,Guid.NewGuid()),
+        "ya está registrada","La misma OC no acepta una posición duplicada para el cliente");
+    var secondOrderId = await SaveDocument(connection,"OC",secondPosition.BudgetId,secondPosition.HeaderVersion,secondOrderData with { Posicion="020" },Guid.NewGuid());
+    Check((string?)await Scalar(connection,$"SELECT Posicion FROM dbo.OrdenCompraCliente WHERE OrdenCompraId={secondOrderId}")=="020",
+        "La misma OC admite otra posición y conserva el cero inicial");
+    await Execute(connection,$"UPDATE dbo.OrdenCompraCliente SET Importe=9999 WHERE OrdenCompraId={secondOrderId};");
+    var expectedOrderTotal=(decimal)(await Scalar(connection,$"SELECT Total FROM dbo.PresupuestoRevision WHERE RevisionId={secondPosition.RevisionId}"))!;
+    var ordersByNumber=await documents.ListAsync(ocKind,actor,DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),ocPayload.NumeroOCCliente,1,null,null,CancellationToken.None);
+    var secondListed=ordersByNumber.Rows.Single(row => row.GetProperty("Id").GetInt64()==secondOrderId);
+    Check(ordersByNumber.Total==2 && secondListed.GetProperty("Posicion").GetString()=="020" && secondListed.GetProperty("Importe").GetDecimal()==expectedOrderTotal,
+        "El listado muestra ambas posiciones y usa el importe del presupuesto");
+    var secondReported=(await Report("OC_CLIENTE")).Rows.Single(row => row.GetProperty("Id").GetInt64()==secondOrderId);
+    Check(secondReported.GetProperty("PosicionOC").GetString()=="020" && secondReported.GetProperty("Total").GetDecimal()==expectedOrderTotal,
+        "Consultas y reportes muestra la posición y usa el importe del presupuesto");
+    object DatedBudget(string type, string date) => new
+    {
+        ClienteId=1,TiendaId=1,TipoAtencion=type,Descripcion="Trabajo con fecha de ejecución",
+        Revision=new { FechaEmision="2026-11-03",CodigoMoneda="PEN",CodigoTipoIGV="SIN_IGV",FechaEjecucion=date },
+        Partidas=new[] { Manual() }
+    };
+    var completedEmergency=await Save(connection,DatedBudget("EMERGENCIA","2026-11-02"));
+    var emergencyExecution=await Scalar(connection,$"""
+        SELECT EjecucionId FROM dbo.Ejecucion
+        WHERE PresupuestoId={completedEmergency.BudgetId} AND Estado=N'TERMINADA'
+            AND FechaInicioReal='20261102' AND FechaTerminoReal='20261102'
+        """);
+    Check(emergencyExecution is long,"Guardar una emergencia crea su ejecución terminada con la fecha indicada");
+    Check(Convert.ToInt32(await Scalar(connection,$"""
+        SELECT COUNT(*) FROM dbo.EventoAuditoria WHERE Entidad=N'Ejecucion' AND RegistroId=N'{emergencyExecution}'
+            AND Accion=N'CREAR' AND EstadoNuevo=N'TERMINADA'
+        """))==1,"La ejecución automática queda auditada");
+    var correctedEmergency=await Save(connection,DatedBudget("EMERGENCIA","2026-11-03"),completedEmergency);
+    await Save(connection,DatedBudget("EMERGENCIA","2026-11-03"),correctedEmergency);
+    Check(Convert.ToInt32(await Scalar(connection,$"""
+        SELECT COUNT(*) FROM dbo.Ejecucion WHERE PresupuestoId={completedEmergency.BudgetId} AND EjecucionId={emergencyExecution}
+            AND Estado=N'TERMINADA' AND FechaInicioReal='20261103' AND FechaTerminoReal='20261103'
+        """))==1,"Corregir la fecha actualiza la misma ejecución terminada");
+    Check(Convert.ToInt32(await Scalar(connection,$"""
+        SELECT COUNT(*) FROM dbo.EventoAuditoria WHERE Entidad=N'Ejecucion' AND RegistroId=N'{emergencyExecution}'
+            AND Accion=N'ACTUALIZAR'
+        """))==1,"La corrección genera una sola entrada de auditoría, incluso al guardar otra vez");
+    var plannedInvitation=await Save(connection,DatedBudget("INVITACION","2026-11-04"));
+    Check(Convert.ToInt32(await Scalar(connection,$"SELECT COUNT(*) FROM dbo.Ejecucion WHERE PresupuestoId={plannedInvitation.BudgetId}"))==0 &&
+        Convert.ToDateTime(await Scalar(connection,$"SELECT FechaEjecucion FROM dbo.PresupuestoRevision WHERE RevisionId={plannedInvitation.RevisionId}"))==new DateTime(2026,11,4),
+        "La invitación conserva la fecha de referencia y deja pendiente el registro de ejecución");
     const string anotherAdmin = "qa-seguridad-admin";
     await security.SaveUserAsync(actor, userCommand with { Id = anotherAdmin, Email = "qa-admin@example.test", RoleId = "HYT-ADMIN" }, default);
     var another = (await access.FindByIdAsync(anotherAdmin))!;

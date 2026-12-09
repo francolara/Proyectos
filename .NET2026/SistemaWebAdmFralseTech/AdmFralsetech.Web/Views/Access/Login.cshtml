@@ -1,0 +1,49 @@
+﻿@* Firma: FRANCO LARA - 05/12/2026 | Presentación de FralseTech e ingreso con correo. *@
+@* Firma: FRANCO LARA - 19/11/2026 | Informa la espera de Turnstile al enviar el acceso. *@
+@* Firma: FRANCO LARA - 06/11/2026 | Captcha manual solo ante fallo o falta de carga de Turnstile, sin selector alternativo. *@
+@* Firma: FRANCO LARA - 07/11/2026 | Icono común para alternar la visibilidad de la contraseña. *@
+@model AccessViewModel
+@{ Layout = null;var turnstileRequired=ViewData["TurnstileRequired"] is true;var siteKey=ViewData["TurnstileSiteKey"] as string??""; }
+@* Firma: FRANCO LARA - 03/11/2026 | Acceso MVC privado HYT con antifalsificacion, validacion y widget Turnstile de Cloudflare. *@
+@* Firma: FRANCO LARA - 05/11/2026 | Captcha manual de respaldo, renovación y espera común al ingresar y preferencia visual claro/oscuro. *@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <script src="~/adm-theme-switch.js" asp-append-version="true"></script><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="~/adm-loading.css" asp-append-version="true" /><script src="~/adm-loading.js" asp-append-version="true" defer></script><title>Ingresar | FralseTech</title><link rel="stylesheet" href="~/adm-theme.css" asp-append-version="true" /><link rel="stylesheet" href="~/adm-interface.css" asp-append-version="true" />
+</head>
+<body class="adm-auth-page">
+    <main class="adm-auth-shell">
+        <section class="adm-auth-brand"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /><h1>Cotiza y factura<br />sin salir de aquí.</h1><p>Clientes, cotizaciones y comprobantes electrónicos de FralseTech en un solo lugar.</p><span>FRALSE TECH S.A.C.</span></section>
+        <section class="adm-auth-form" aria-labelledby="acceso-title">
+            <p class="adm-caption">Administración</p><h2 id="acceso-title">Ingresa a tu cuenta</h2><p class="adm-muted">Ingresa con tu correo y la contraseña asignada por tu administrador.</p>
+            <form asp-controller="Access" asp-action="Login" method="post">
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div asp-validation-summary="ModelOnly" class="adm-alert" role="alert" tabindex="-1"></div>
+                <div class="adm-field"><label asp-for="UserName">Correo</label><input asp-for="UserName" type="email" autocomplete="username" maxlength="256" required /><span asp-validation-for="UserName"></span></div>
+                <div class="adm-field"><label asp-for="Password">Contraseña</label><div class="adm-password-control"><input asp-for="Password" type="password" autocomplete="current-password" maxlength="1024" required /><partial name="_PasswordToggle" model="@("Password")" /></div><span asp-validation-for="Password"></span></div>
+                @if(turnstileRequired)
+                {
+                    <input asp-for="UseManualCaptcha" type="hidden" />
+                    <input asp-for="CaptchaId" type="hidden" />
+                    <p data-turnstile-status role="status" hidden></p>
+                    @if(!string.IsNullOrWhiteSpace(siteKey))
+                    {<div class="adm-turnstile" data-turnstile-container hidden="@Model.UseManualCaptcha"><div class="cf-turnstile" data-sitekey="@siteKey" data-action="login" data-theme="light" data-language="es" data-size="flexible" data-callback="admTurnstileSuccess" data-before-interactive-callback="admTurnstileReady" data-unsupported-callback="admTurnstileFallback" data-error-callback="admTurnstileFallback" data-timeout-callback="admTurnstileFallback"></div></div>}
+                    <section class="adm-captcha" data-manual-captcha hidden="@(!Model.UseManualCaptcha)" aria-labelledby="captcha-title">
+                        <h3 id="captcha-title">Verificación manual</h3>
+                        <p>Escribe los seis caracteres de la imagen. No distingue mayúsculas de minúsculas.</p>
+                        <img data-captcha-image src="@Url.Action("CaptchaImage","Access",new{id=Model.CaptchaId})" alt="Imagen del código de verificación" width="260" height="80" loading="lazy" />
+                        <div class="adm-field"><label asp-for="CaptchaAnswer">Código de la imagen</label><input asp-for="CaptchaAnswer" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" required="@Model.UseManualCaptcha" disabled="@(!Model.UseManualCaptcha)" /><span asp-validation-for="CaptchaAnswer"></span></div>
+                        <div class="adm-captcha-actions"><button type="button" data-captcha-refresh>Otro código</button></div><p class="adm-captcha-status" data-captcha-status role="status">El código vence en cinco minutos y sirve para un solo intento.</p>
+                    </section>
+                    <noscript><p>Si la verificación automática no aparece, envía el formulario para obtener el captcha manual.</p></noscript>
+                }
+                <button class="adm-button-primary" type="submit">Ingresar</button>
+            </form>
+            <p class="adm-muted adm-auth-help">Si necesitas recuperar tu acceso, comunícate con el administrador de FralseTech.</p>
+        </section>
+    </main>
+<script src="~/adm-password.js" asp-append-version="true" defer></script>
+<script src="~/adm-access.js" asp-append-version="true" defer></script>
+@if(turnstileRequired&&!Model.UseManualCaptcha&&!string.IsNullOrWhiteSpace(siteKey)){<script id="adm-turnstile-script" src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>}
+</body></html>

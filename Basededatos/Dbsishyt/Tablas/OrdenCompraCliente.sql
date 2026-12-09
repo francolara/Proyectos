@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 08/12/2026 | Conserva la posicion de la OC como texto para preservar ceros iniciales.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -13,6 +14,7 @@ BEGIN
         OrdenCompraId BIGINT IDENTITY NOT NULL CONSTRAINT PK_OrdenCompraCliente PRIMARY KEY,
         NumeroRegistroInterno NVARCHAR(40) NOT NULL CONSTRAINT UQ_OC_Interno UNIQUE,
         NumeroOCCliente NVARCHAR(100) NOT NULL,
+        Posicion NVARCHAR(30) NULL,
         PresupuestoId BIGINT NOT NULL CONSTRAINT UQ_OC_Presupuesto UNIQUE,
         RevisionId BIGINT NOT NULL,
         FechaEmisionOC DATE NOT NULL,

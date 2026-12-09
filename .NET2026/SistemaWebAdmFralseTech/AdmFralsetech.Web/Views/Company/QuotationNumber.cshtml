@@ -1,0 +1,50 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Formato y número inicial de las cotizaciones, con vista previa y motivo obligatorio. *@
+@using AdmFralsetech.Web.ViewModels.Maintenance
+@model QuotationNumberModel
+@{ ViewData["Title"] = "Correlativo de cotizaciones"; var current = Model.Current; }
+<header class="adm-page-header"><div><h1>Correlativo de cotizaciones</h1><p>Define cómo se numeran las cotizaciones y desde qué número empiezan.</p></div>
+<div class="adm-master-related"><a class="adm-button-secondary" asp-action="Index">Volver a configuración</a></div></header>
+<section class="adm-panel adm-master-form" aria-labelledby="numbering-current">
+    <h2 id="numbering-current">Situación actual</h2>
+    <dl class="adm-summary-list">
+        <div><dt>Próxima cotización</dt><dd><strong data-numbering-current>@current.Preview(Model.SuggestedNext)</strong></dd></div>
+        <div><dt>Último número usado</dt><dd>@(current.Ultimo == 0 ? "Ninguno" : current.Ultimo.ToString())</dd></div>
+        <div><dt>Reinicio anual</dt><dd>@(current.ReiniciaAnual ? "Sí, vuelve a 1 cada enero" : "No")</dd></div>
+    </dl>
+</section>
+@if (Model.CanEdit)
+{
+    <form method="post" asp-action="SaveQuotationNumber" class="adm-panel adm-master-form" data-adm-save data-numbering-form>
+        <div asp-validation-summary="All" class="adm-validation" role="alert"></div>
+        <input type="hidden" name="rowVersion" value="@current.VersionFila" />
+        <h2>Ajustar correlativo</h2>
+        <div class="adm-master-fields">
+            <div class="adm-field"><label for="numbering-prefix">Prefijo *</label><input id="numbering-prefix" name="prefix" value="@Model.Prefix" maxlength="10" required pattern="[A-Za-z0-9]{1,10}" /></div>
+            <div class="adm-field"><label for="numbering-digits">Dígitos del número *</label><select id="numbering-digits" name="digits">@for (var d = 3; d <= 8; d++) { <option value="@d" selected="@(d == Model.Digits)">@d</option> }</select></div>
+            <div class="adm-field"><label for="numbering-year">Incluir el año</label><select id="numbering-year" name="includeYear"><option value="true" selected="@Model.IncludeYear">Sí</option><option value="false" selected="@(!Model.IncludeYear)">No</option></select></div>
+            <div class="adm-field"><label for="numbering-reset">Reiniciar cada año</label><select id="numbering-reset" name="yearlyReset"><option value="true" selected="@Model.YearlyReset">Sí</option><option value="false" selected="@(!Model.YearlyReset)">No</option></select></div>
+            <div class="adm-field"><label for="numbering-next">Siguiente número *</label><input id="numbering-next" name="next" value="@Model.Next" inputmode="numeric" pattern="[0-9]{1,8}" placeholder="@Model.SuggestedNext" required /><small>La próxima cotización usará este número.</small></div>
+            <div class="adm-field adm-field-wide"><label for="numbering-reason">Motivo del ajuste *</label><textarea id="numbering-reason" name="reason" rows="2" maxlength="1000" required>@Model.Reason</textarea></div>
+        </div>
+        <p>Vista previa: <strong data-numbering-preview data-year="@current.Anio">@current.Preview(Model.SuggestedNext)</strong></p>
+        <button type="submit" class="adm-button-primary">Guardar correlativo</button>
+    </form>
+}
+@section Scripts {
+<script>
+(() => {
+    const form = document.querySelector('[data-numbering-form]');
+    if (!form) return;
+    const preview = form.querySelector('[data-numbering-preview]');
+    const field = name => form.elements[name];
+    const update = () => {
+        const prefix = (field('prefix').value || '').trim().toUpperCase();
+        const digits = Number(field('digits').value);
+        const next = field('next').value || field('next').placeholder;
+        const year = field('includeYear').value === 'true' ? preview.dataset.year + '-' : '';
+        preview.textContent = `${prefix}-${year}${String(next).padStart(digits, '0')}`;
+    };
+    form.addEventListener('input', update); form.addEventListener('change', update); update();
+})();
+</script>
+}

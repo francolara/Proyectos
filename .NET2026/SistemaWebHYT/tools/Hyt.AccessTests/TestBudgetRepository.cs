@@ -28,7 +28,7 @@ sealed class TestBudgetRepository : IBudgetRepository
                     "APROBADO", "PEN", 100, 18, 118, null, from, "Operador", null, null, null, null, null, null, null, 0)).ToArray();
             return Task.FromResult(new BudgetPage(rows, 21, page));
         }
-        return Task.FromResult(new BudgetPage([new(1,"PPTO-1","Servicio","INVITACION",1,1,1,1,"Cliente <prueba>","Tienda Centro",ListState,"PEN",100,18,118,null,DateTimeOffset.UtcNow,"Operador",null,null,RegisteredDocuments?1:null,RegisteredDocuments?"OC-1":null,RegisteredDocuments?1:null,RegisteredDocuments?"GUIA-1":null,RegisteredDocuments?"REGISTRADA":null,0,RegisteredDocuments?1:null,SentOn:ListState=="ENVIADO"?new DateOnly(2026,11,3):null,SentTime:ListState=="ENVIADO"?new TimeOnly(14,35):null,ExecutionCompleted:RegisteredDocuments)],41,page,new Dictionary<string,long>{{"BORRADOR",41}}));
+        return Task.FromResult(new BudgetPage([new(1,"PPTO-1","Servicio","INVITACION",1,1,1,1,"Cliente <prueba>","Tienda Centro",ListState,"PEN",100,18,118,null,DateTimeOffset.UtcNow,"Operador",null,null,RegisteredDocuments?1:null,RegisteredDocuments?"OC-1":null,RegisteredDocuments?1:null,RegisteredDocuments?"GUIA-1":null,RegisteredDocuments?"REGISTRADA":null,0,RegisteredDocuments?1:null,SentOn:ListState=="ENVIADO"?new DateOnly(2026,11,3):null,SentTime:ListState=="ENVIADO"?new TimeOnly(14,35):null,ExecutionCompleted:RegisteredDocuments,ExecutionEndedOn:RegisteredDocuments?new DateOnly(2026,11,4):null)],41,page,new Dictionary<string,long>{{"BORRADOR",41}}));
     }
     public Task<BudgetRecord?> GetAsync(string actor,long id,long? revisionId,int auditPage,CancellationToken ct)
     {

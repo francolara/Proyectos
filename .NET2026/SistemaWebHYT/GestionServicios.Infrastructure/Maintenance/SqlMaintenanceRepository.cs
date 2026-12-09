@@ -88,7 +88,9 @@ public sealed class SqlMaintenanceRepository(SqlConnectionFactory connections) :
                         "tiendas" when reader.FieldCount > 11 => Text(reader, 11),
                         "contactos" when reader.FieldCount > 12 => Text(reader, 12),
                         _ => null
-                    }));
+                    },
+                    UnitCode: entity.Key == "materiales" && reader.FieldCount > 15 ? Text(reader, 15) : null,
+                    PriceTaxTreatment: entity.Key == "materiales" && reader.FieldCount > 16 ? Text(reader, 16) : null));
             await reader.NextResultAsync(cancellationToken);
             var total = await reader.ReadAsync(cancellationToken) ? reader.GetInt64(0) : 0;
             return new MaintenancePage(rows, total, page);

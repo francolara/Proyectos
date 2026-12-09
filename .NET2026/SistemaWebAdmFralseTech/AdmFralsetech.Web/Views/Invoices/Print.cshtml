@@ -1,0 +1,88 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Representación impresa A4 del comprobante electrónico: logo FralseTech, recuadro RUC/tipo/número, adquirente, ítems, totales, detracción, cuotas, QR y hash. *@
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model InvoicePrintModel
+@{
+    Layout = null;
+    var record = Model.Record; var company = Model.Company;
+    string Money(decimal value) => Display.Money(record.MonedaSimbolo, value);
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Title @record.NumeroCompleto | FralseTech</title>
+    <link rel="stylesheet" href="~/adm-document.css" asp-append-version="true" />
+    <script src="~/adm-report-actions.js" asp-append-version="true" defer></script>
+</head>
+<body class="adm-doc-body">
+<nav class="adm-doc-toolbar" aria-label="Impresión"><button type="button" data-report-print>Imprimir / Guardar PDF</button><span>@Model.Title @record.NumeroCompleto · @InvoiceTypes.StateLabel(record.Estado)</span></nav>
+@if (record.Estado is "ANULADO" or "BORRADOR") { <div class="adm-doc-watermark" aria-hidden="true">@(record.Estado == "ANULADO" ? "ANULADO" : "BORRADOR")</div> }
+<main class="adm-doc">
+    <header class="adm-doc-header">
+        <div class="adm-doc-brand">
+            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /></div>
+            <div><h1>@company.RazonSocial</h1>@if (company.NombreComercial is not null) { <p>@company.NombreComercial</p> }
+                <p>@company.Direccion@(string.IsNullOrEmpty(company.Ubicacion) ? "" : " - " + company.Ubicacion)</p>
+                <p>@string.Join(" · ", new[] { company.Telefono, company.Correo, company.Web }.Where(text => !string.IsNullOrWhiteSpace(text)))</p></div>
+        </div>
+        <div class="adm-doc-id"><strong>RUC @company.Ruc</strong><span>@Model.Title</span><strong>@record.NumeroCompleto</strong></div>
+    </header>
+
+    <section class="adm-doc-meta">
+        <div><h2>Adquirente</h2><p><strong>@record.ClienteNombre</strong></p><p>@record.ClienteTipoDocumentoLabel @record.ClienteNumeroDocumento</p>@if (record.ClienteDireccion is not null) { <p>@record.ClienteDireccion</p> }</div>
+        <dl><div><dt>Fecha de emisión</dt><dd>@Display.Date(record.FechaEmision)</dd></div>
+            @if (record.FechaVencimiento.HasValue) { <div><dt>Vencimiento</dt><dd>@Display.Date(record.FechaVencimiento)</dd></div> }
+            <div><dt>Moneda</dt><dd>@record.MonedaLetras</dd></div>
+            @if (record.TipoCambio.HasValue && record.Moneda != "PEN") { <div><dt>Tipo de cambio</dt><dd>@record.TipoCambio.Value.ToString("0.000")</dd></div> }
+            @if (record.TipoComprobante != "07") { <div><dt>Forma de pago</dt><dd>@(record.FormaPago == "CREDITO" ? "Crédito" : "Contado")</dd></div> }
+            @if (record.OrdenCompra is not null) { <div><dt>Orden de compra</dt><dd>@record.OrdenCompra</dd></div> }</dl>
+    </section>
+    @if (record.TipoComprobante == "07") { <p class="adm-doc-note"><strong>Documento que modifica:</strong> @record.ReferenciaCompleta (@Display.Date(record.ReferenciaFecha)) · <strong>Motivo:</strong> @record.MotivoDescripcion · @record.SustentoNotaCredito</p> }
+
+    <table class="adm-doc-table">
+        <thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Unidad</th><th>Cant.</th><th>V. unitario</th><th>P. unitario</th><th>Importe</th></tr></thead>
+        <tbody>
+        @foreach (var item in record.Items)
+        {
+            <tr><td>@item.Orden</td><td>@(item.Codigo ?? "")</td><td>@item.Descripcion</td><td>@item.UnidadMedida</td><td class="adm-doc-num">@Display.Quantity(item.Cantidad)</td>
+            <td class="adm-doc-num">@item.ValorUnitario.ToString("#,0.00##")</td><td class="adm-doc-num">@item.PrecioUnitario.ToString("#,0.00##")</td><td class="adm-doc-num">@Display.Money(item.Importe)</td></tr>
+        }
+        </tbody>
+    </table>
+
+    <section class="adm-doc-totals">
+        <div>
+            <p class="adm-doc-words">@record.MontoLetras</p>
+            @if (record.Observaciones is not null) { <p class="adm-doc-text" style="margin-top:8px">@record.Observaciones</p> }
+        </div>
+        <dl><div><dt>Op. gravadas</dt><dd>@Money(record.OperacionesGravadas)</dd></div>
+            @if (record.OperacionesExoneradas > 0) { <div><dt>Op. exoneradas</dt><dd>@Money(record.OperacionesExoneradas)</dd></div> }
+            @if (record.OperacionesInafectas > 0) { <div><dt>Op. inafectas</dt><dd>@Money(record.OperacionesInafectas)</dd></div> }
+            <div><dt>IGV @Display.Percent(record.TasaIGV)</dt><dd>@Money(record.Igv)</dd></div>
+            <div class="adm-doc-grand"><dt>Importe total</dt><dd>@Money(record.Total)</dd></div></dl>
+    </section>
+
+    @if (record.CodigoDetraccion is not null)
+    {
+        <p class="adm-doc-note"><strong>Operación sujeta al Sistema de Pago de Obligaciones Tributarias</strong> · Bien o servicio @record.CodigoDetraccion (@record.DetraccionDescripcion) · @record.PorcentajeDetraccion?.ToString("0.##") % ·
+        Monto S/ @Display.Money(record.MontoDetraccion ?? 0) · Cuenta Banco de la Nación @record.CuentaDetraccion</p>
+    }
+    @if (record.Cuotas.Count > 0)
+    {
+        <section class="adm-doc-block"><h3>Información del crédito · neto pendiente @Money(record.MontoNetoPendiente ?? record.Total)</h3><ol class="adm-doc-milestones">
+        @foreach (var cuota in record.Cuotas) { <li><span>Cuota @cuota.Numero.ToString("000") · vence @Display.Date(cuota.FechaVencimiento)</span><strong>@Money(cuota.Monto)</strong></li> }
+        </ol></section>
+    }
+
+    <section class="adm-doc-legal">
+        <img src="@Model.QrDataUri" alt="Código QR del comprobante" />
+        <div><p><strong>Representación impresa de la @Model.Title.ToLowerInvariant().</strong> Consulte su validez en el portal de SUNAT (www.sunat.gob.pe) con el RUC del emisor, tipo, serie, número, fecha e importe total.</p>
+            @if (record.HashFirma is not null) { <p>Resumen (hash): @record.HashFirma</p> }
+            <p>Estado SUNAT: <span class="adm-doc-state">@InvoiceTypes.SunatLabel(record.EstadoSunat)</span>@if (company.AmbienteSunat == "BETA") { <text> · Ambiente de pruebas (beta): sin validez tributaria.</text> }</p></div>
+    </section>
+
+    <footer class="adm-doc-footer">@company.RazonSocial · RUC @company.Ruc · Emitido desde el sistema de administración FralseTech</footer>
+</main>
+</body>
+</html>

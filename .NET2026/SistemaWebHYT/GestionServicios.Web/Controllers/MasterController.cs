@@ -346,6 +346,15 @@ public sealed class MasterController(IMaintenanceRepository repository, ILogger<
         if (!Allowed(definition, "CONSULTAR")) return Forbid();
         if (!ValidPage(page) || search?.Length > 200 || parentId <= 0) return BadRequest();
         var data = await repository.ListAsync(definition, Actor, search, page, parentId, true, ct);
+        if (definition.Key == "materiales")
+        {
+            var rows = data.Rows.Select(row => new
+            {
+                row.Id, row.Code, row.Description, row.Extra,
+                row.UnitCode, row.UnitName, row.PricePen, row.PriceUsd, row.PriceTaxTreatment
+            });
+            return Json(new { rows, total = data.Total, page });
+        }
         return Json(new { rows = data.Rows.Select(row => new { row.Id, row.Code, row.Description, row.Extra }), total = data.Total, page });
     }
 

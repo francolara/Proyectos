@@ -1,0 +1,77 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Ficha de comprobante: estado y estado SUNAT, emisión, firma, envío, nota de crédito, baja, descargas XML/CDR, ítems, cuotas, envíos e historial. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model InvoiceDetailModel
+@{
+    var record = Model.Record;
+    ViewData["Title"] = InvoiceTypes.Label(record.TipoComprobante) + " " + record.NumeroCompleto;
+    string Money(decimal value) => Display.Money(record.MonedaSimbolo, value);
+    var pendingSend = record.Estado == "EMITIDO" && record.EstadoSunat is null or "PENDIENTE" or "ERROR";
+}
+<header class="adm-page-header"><div><h1>@InvoiceTypes.Label(record.TipoComprobante) @record.NumeroCompleto <span class="adm-quote-badge adm-quote-badge-@record.Estado.ToLowerInvariant()">@InvoiceTypes.StateLabel(record.Estado)</span></h1>
+<p>@record.ClienteTipoDocumentoLabel @record.ClienteNumeroDocumento · @record.ClienteNombre</p></div>
+<div class="adm-master-related">
+<a class="adm-button-secondary" asp-action="Index">Volver al listado</a>
+@if (Model.CanPrint && record.Estado != "BORRADOR") { <a class="adm-button-secondary" asp-action="Print" asp-route-id="@record.Id" target="_blank" rel="noopener">Imprimir / PDF</a> }
+@if (Model.CanEdit && record.Estado == "BORRADOR") { <a class="adm-button-primary" asp-action="Edit" asp-route-id="@record.Id">Editar borrador</a> }
+</div></header>
+@if (TempData["Notice"] is string notice) { <p class="adm-success-notice" role="status">@notice</p> }
+@if (TempData["Error"] is string failure) { <p class="adm-validation" role="alert">@failure</p> }
+@if (record.Avisos is not null) { <p class="adm-quote-muted">@record.Avisos</p> }
+
+<section class="adm-panel adm-quote-actions-panel" aria-label="Acciones del comprobante">
+@if (record.Estado == "BORRADOR" && Model.CanEmit) { <form method="post" asp-action="Emit" asp-route-id="@record.Id"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><button class="adm-button-primary">Emitir (asignar número)</button></form> }
+@if (pendingSend && Model.CanEmit && Model.ElectronicReady) { <form method="post" asp-action="Sign" asp-route-id="@record.Id"><button class="adm-button-secondary">@(record.TieneXml ? "Volver a firmar XML" : "Firmar XML")</button></form> }
+@if (pendingSend && Model.CanEmit && !record.ViaResumen && Model.ElectronicReady) { <form method="post" asp-action="Send" asp-route-id="@record.Id"><button class="adm-button-primary">@(record.EstadoSunat == "ERROR" ? "Reintentar envío a SUNAT" : "Enviar a SUNAT")</button></form> }
+@if (pendingSend && record.ViaResumen) { <p class="adm-quote-muted">Las boletas y sus notas se informan con el <a asp-controller="Sunat" asp-action="Index">resumen diario</a>.</p> }
+@if (record.Estado != "BORRADOR" && !Model.ElectronicReady) { <p class="adm-quote-muted">Falta configurar el certificado digital (Sunat:CertificatePath) para firmar y enviar.</p> }
+@if (Model.CanCreate && record.TipoComprobante != "07" && record.Estado is "EMITIDO" or "ACEPTADO" or "OBSERVADO") { <a class="adm-button-secondary" asp-action="CreditNote" asp-route-id="@record.Id">Emitir nota de crédito</a> }
+@if (Model.CanVoid && record.Estado is "ACEPTADO" or "OBSERVADO")
+{
+    <form method="post" asp-action="Void" asp-route-id="@record.Id" class="adm-quote-inline"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><label class="adm-field">Motivo de la baja<input name="reason" maxlength="100" required /></label><button class="adm-button-secondary">Solicitar baja</button></form>
+}
+@if (record.TieneXml) { <a class="adm-button-secondary" asp-action="Xml" asp-route-id="@record.Id">Descargar XML</a> }
+@if (record.TieneCdr) { <a class="adm-button-secondary" asp-action="Cdr" asp-route-id="@record.Id">Descargar CDR</a> }
+</section>
+
+<section class="adm-panel adm-quote-summary">
+<dl class="adm-quote-facts">
+    <div><dt>Emisión</dt><dd>@Display.Date(record.FechaEmision)@if (record.FechaVencimiento.HasValue) { <text> · vence @Display.Date(record.FechaVencimiento)</text> }</dd></div>
+    <div><dt>Moneda</dt><dd>@record.Moneda@if (record.TipoCambio.HasValue) { <text> · T.C. @record.TipoCambio.Value.ToString("0.000")</text> }</dd></div>
+    <div><dt>Forma de pago</dt><dd>@(record.FormaPago == "CREDITO" ? "Crédito" : "Contado")@if (record.MontoNetoPendiente.HasValue) { <br /><span class="adm-quote-muted">Neto pendiente @Money(record.MontoNetoPendiente.Value)</span> }</dd></div>
+    <div><dt>Total</dt><dd class="adm-quote-amount">@Money(record.Total)</dd></div>
+    <div><dt>SUNAT</dt><dd>@(record.Estado == "BORRADOR" ? "Sin emitir" : InvoiceTypes.SunatLabel(record.EstadoSunat))@if (record.CodigoRespuesta is not null) { <br /><span class="adm-quote-muted">Código @record.CodigoRespuesta: @record.MensajeRespuesta</span> }</dd></div>
+    @if (record.HashFirma is not null) { <div><dt>Resumen (hash)</dt><dd class="adm-quote-muted">@record.HashFirma</dd></div> }
+    @if (record.CodigoDetraccion is not null) { <div><dt>Detracción</dt><dd>@record.CodigoDetraccion · @record.PorcentajeDetraccion?.ToString("0.##") % · S/ @Display.Money(record.MontoDetraccion ?? 0)<br /><span class="adm-quote-muted">Cta. BN @record.CuentaDetraccion</span></dd></div> }
+    @if (record.ReferenciaComprobanteId.HasValue) { <div><dt>Modifica a</dt><dd><a asp-action="Details" asp-route-id="@record.ReferenciaComprobanteId">@record.ReferenciaCompleta</a><br /><span class="adm-quote-muted">@record.MotivoDescripcion · @record.SustentoNotaCredito</span></dd></div> }
+    @if (record.CotizacionId.HasValue) { <div><dt>Cotización</dt><dd><a asp-controller="Quotations" asp-action="Details" asp-route-id="@record.CotizacionId">@record.CotizacionNumero</a></dd></div> }
+    @if (record.OrdenCompra is not null) { <div><dt>Orden de compra</dt><dd>@record.OrdenCompra</dd></div> }
+</dl>
+@if (record.Observaciones is not null) { <p class="adm-quote-text">@record.Observaciones</p> }
+</section>
+
+<section class="adm-panel"><h2 class="adm-quote-h2">Ítems</h2>
+<div class="adm-table-wrap" tabindex="0"><table class="adm-table"><thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Cantidad</th><th>Valor unitario</th><th>Precio unitario</th><th>Valor venta</th><th>IGV</th><th>Importe</th></tr></thead><tbody>
+@foreach (var item in record.Items) { <tr><td>@item.Orden</td><td>@(item.Codigo ?? "—")</td><td>@item.Descripcion<br /><span class="adm-quote-muted">Afectación @item.AfectacionIGV@(item.CodigoDetraccion is null ? "" : " · detracción " + item.CodigoDetraccion)</span></td><td>@Display.Quantity(item.Cantidad) @item.UnidadMedida</td><td>@item.ValorUnitario.ToString("#,0.00####")</td><td>@item.PrecioUnitario.ToString("#,0.00####")</td><td>@Display.Money(item.ValorVenta)</td><td>@Display.Money(item.Igv)</td><td>@Display.Money(item.Importe)</td></tr> }
+</tbody></table></div>
+<dl class="adm-quote-totals"><div><dt>Op. gravadas</dt><dd>@Money(record.OperacionesGravadas)</dd></div>
+@if (record.OperacionesExoneradas > 0) { <div><dt>Op. exoneradas</dt><dd>@Money(record.OperacionesExoneradas)</dd></div> }
+@if (record.OperacionesInafectas > 0) { <div><dt>Op. inafectas</dt><dd>@Money(record.OperacionesInafectas)</dd></div> }
+<div><dt>IGV @Display.Percent(record.TasaIGV)</dt><dd>@Money(record.Igv)</dd></div><div class="adm-quote-grand"><dt>Total</dt><dd>@Money(record.Total)</dd></div></dl>
+<p class="adm-quote-muted adm-quote-h2">@record.MontoLetras</p>
+</section>
+
+<section class="adm-panel adm-quote-two">
+<div>
+@if (record.Cuotas.Count > 0) { <h2 class="adm-quote-h2">Cuotas</h2><ul class="adm-quote-list">@foreach (var cuota in record.Cuotas) { <li>Cuota @cuota.Numero.ToString("000") · @Display.Date(cuota.FechaVencimiento) · @Money(cuota.Monto)</li> }</ul> }
+@if (record.Notas.Count > 0) { <h2 class="adm-quote-h2">Notas de crédito</h2><ul class="adm-quote-list">@foreach (var nota in record.Notas) { <li><a asp-action="Details" asp-route-id="@nota.Id">@InvoiceTypes.Number(nota.Serie, nota.Numero)</a> · @InvoiceTypes.StateLabel(nota.Estado) · @Money(nota.Total)</li> }</ul> }
+<h2 class="adm-quote-h2">Envíos a SUNAT</h2>
+@if (record.Envios.Count == 0) { <p class="adm-quote-muted">Sin envíos.</p> }
+<ol class="adm-quote-timeline">@foreach (var envio in record.Envios) { <li><strong>@envio.Operacion</strong> · @envio.Ambiente · @PeruDate.Display(envio.FechaRegistro) · @(envio.Exitoso ? "correcto" : "con error")@if (envio.CodigoRespuesta is not null || envio.Mensaje is not null) { <br /><span class="adm-quote-muted">@envio.CodigoRespuesta @envio.Mensaje</span> }</li> }</ol>
+</div>
+<div><h2 class="adm-quote-h2">Historial</h2><ol class="adm-quote-timeline">
+@foreach (var item in record.Historial) { <li><strong>@item.Accion</strong> · @item.Usuario · @PeruDate.Display(item.FechaRegistro)@if (item.EstadoNuevo is not null) { <br /><span class="adm-quote-muted">@(item.EstadoAnterior is null ? "" : InvoiceTypes.StateLabel(item.EstadoAnterior) + " → ")@InvoiceTypes.StateLabel(item.EstadoNuevo)</span> }@if (item.Motivo is not null) { <br /><span class="adm-quote-muted">@item.Motivo</span> }</li> }
+</ol><p class="adm-quote-muted">Registrado por @record.UsuarioRegistro el @PeruDate.Display(record.FechaRegistro)</p></div>
+</section>
+@section Scripts { <link rel="stylesheet" href="~/adm-commercial.css" asp-append-version="true" /> }

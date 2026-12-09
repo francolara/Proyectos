@@ -1,0 +1,136 @@
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.Security
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model DashboardData
+@* Firma: FRANCO LARA - 05/12/2026 | Inicio de AdmFralsetech.
+   Modificado: FRANCO LARA - 08/12/2026 | Panel: saludo, accesos rápidos, alertas, indicadores del mes, facturación de 6 meses, próximas acciones y últimos comprobantes. *@
+@{
+    ViewData["Title"] = "Inicio"; ViewData["Wide"] = true;
+    bool Can(string permission) => User.HasClaim(AccessService.PermissionClaim, permission);
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("es-PE");
+    var hour = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).Hour;
+    var greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
+    var today = Model.Hoy == default ? DateOnly.FromDateTime(DateTime.Today) : Model.Hoy;
+    var dateText = today.ToString("dddd d 'de' MMMM 'de' yyyy", culture); dateText = char.ToUpper(dateText[0]) + dateText[1..];
+    var monthName = today.ToString("MMMM", culture);
+    var certificateReady = (bool)ViewData["CertificateReady"]!;
+    var quotes = Model.Cotizaciones; var sunat = Model.Sunat; var billing = Model.Facturacion; var company = Model.Empresa;
+    var alerts = new List<(string Tone, string Text, string? Link, string? LinkText)>();
+    if (Model.TipoCambio is { } rate && rate.Fecha < today) alerts.Add(("info", $"El último tipo de cambio registrado es del {Display.Date(rate.Fecha)}.", "/Maestros/tipos-cambio/Nuevo", "Registrar el de hoy"));
+    if (Model.TipoCambio is null && Can("TIPO_CAMBIO.CONSULTAR")) alerts.Add(("info", "Aún no hay tipo de cambio registrado.", "/Maestros/tipos-cambio/Nuevo", "Registrar"));
+    if (sunat is not null)
+    {
+        if (sunat.BoletasSinResumen > 0) alerts.Add((sunat.BoletaMasAntigua < today ? "danger" : "warning",
+            $"{sunat.BoletasSinResumen} boleta(s) sin resumen diario" + (sunat.BoletaMasAntigua is { } oldest ? $", la más antigua del {Display.Date(oldest)}." : "."), "/Facturacion/Sunat", "Generar resumen"));
+        if (sunat.FacturasPorEnviar > 0) alerts.Add(("warning", $"{sunat.FacturasPorEnviar} factura(s) o nota(s) emitidas sin enviar a SUNAT.", "/Facturacion/Sunat", "Enviar"));
+        if (sunat.ConError + sunat.Rechazados > 0) alerts.Add(("danger", $"{sunat.ConError + sunat.Rechazados} comprobante(s) con error o rechazados por SUNAT.", "/Facturacion/Sunat", "Revisar"));
+        if (sunat.TicketsPorConsultar > 0) alerts.Add(("info", $"{sunat.TicketsPorConsultar} ticket(s) de resumen o baja por consultar.", "/Facturacion/Sunat", "Consultar"));
+        if (!certificateReady) alerts.Add(("warning", "Falta configurar el certificado digital: no se pueden firmar ni enviar comprobantes.", null, null));
+    }
+    if (company is not null)
+    {
+        if (company.Ruc == "00000000000") alerts.Add(("danger", "La empresa aún no tiene RUC registrado.", "/Configuracion/Empresa#config-company", "Completar datos"));
+        if (!company.TieneCuentasBancarias) alerts.Add(("info", "Registra las cuentas bancarias de la empresa para que aparezcan en la cotización.", "/Configuracion/Empresa#config-quotation", "Registrar cuentas"));
+        if (!company.TieneCuentaDetraccion) alerts.Add(("info", "Falta la cuenta de detracciones del Banco de la Nación.", "/Configuracion/Empresa#config-sunat", "Registrar"));
+    }
+    var months = Model.Meses ?? []; var peak = Math.Max(months.Count == 0 ? 0 : months.Max(item => item.TotalPen), 1m);
+    string MoneyPair(decimal pen, decimal usd) => usd == 0 ? $"S/ {Display.Money(pen)}" : pen == 0 ? $"US$ {Display.Money(usd)}" : $"S/ {Display.Money(pen)} · US$ {Display.Money(usd)}";
+}
+<section class="adm-home-hero" aria-labelledby="home-title">
+    <div class="adm-home-hello">
+        <p class="adm-home-date">@dateText</p>
+        <h1 id="home-title">@greeting, @(Model.Nombre ?? "bienvenido")</h1>
+        <p class="adm-home-sub">@(sunat is null || sunat.Total == 0 ? "Todo al día con SUNAT." : $"Tienes {sunat.Total} pendiente(s) con SUNAT.")
+            @if (quotes is not null && quotes.Aceptadas > 0) { <text>@quotes.Aceptadas cotización(es) aceptada(s) por facturar.</text> }</p>
+    </div>
+    <div class="adm-home-chips">
+        @if (company is not null) { <span class="adm-home-chip @(company.Ambiente == "PRODUCCION" ? "is-live" : "is-beta")">SUNAT @(company.Ambiente == "PRODUCCION" ? "producción" : "beta (pruebas)")</span> }
+        @if (Model.TipoCambio is { } tc) { <span class="adm-home-chip" title="Tipo de cambio del @Display.Date(tc.Fecha)">T.C. compra @tc.Compra.ToString("0.000") · venta @tc.Venta.ToString("0.000")</span> }
+    </div>
+    <nav class="adm-home-actions" aria-label="Accesos rápidos">
+        @if (Can("COTIZACIONES.CREAR")) { <a class="adm-home-action is-primary" href="/Comercial/Cotizaciones/Nueva"><span aria-hidden="true">＋</span>Nueva cotización</a> }
+        @if (Can("COMPROBANTES.CREAR")) { <a class="adm-home-action" href="/Facturacion/Comprobantes/Nuevo?type=01">Nueva factura</a><a class="adm-home-action" href="/Facturacion/Comprobantes/Nuevo?type=03">Nueva boleta</a> }
+        @if (Can("CLIENTES.CREAR")) { <a class="adm-home-action" href="/Maestros/clientes/Nuevo">Nuevo cliente</a> }
+        @if (Can("COMPROBANTES.CONSULTAR")) { <a class="adm-home-action" href="/Facturacion/Sunat">Envíos a SUNAT</a> }
+    </nav>
+</section>
+
+@if (alerts.Count > 0)
+{
+    <section class="adm-home-alerts" aria-label="Atención">
+        @foreach (var alert in alerts.OrderBy(item => item.Tone switch { "danger" => 0, "warning" => 1, _ => 2 }))
+        {
+            <div class="adm-home-alert is-@alert.Tone"><span>@alert.Text</span>@if (alert.Link is not null) { <a href="@alert.Link">@alert.LinkText →</a> }</div>
+        }
+    </section>
+}
+
+<section class="adm-home-kpis" aria-label="Indicadores">
+    @if (billing is not null)
+    {
+        <a class="adm-home-kpi" href="/Facturacion/Comprobantes"><span class="adm-home-kpi-label">Facturado en @monthName</span>
+            <strong>@MoneyPair(billing.MesPen ?? 0, billing.MesUsd ?? 0)</strong><span class="adm-home-kpi-foot">@(billing.MesDocumentos ?? 0) comprobante(s), netos de notas de crédito</span></a>
+    }
+    @if (quotes is not null)
+    {
+        <a class="adm-home-kpi" href="/Comercial/Cotizaciones?state=ENVIADA"><span class="adm-home-kpi-label">Cotizaciones en espera</span>
+            <strong>@quotes.Enviadas</strong><span class="adm-home-kpi-foot">@(quotes.Enviadas == 0 ? "Ninguna enviada pendiente de respuesta" : MoneyPair(quotes.EnviadasPen, quotes.EnviadasUsd))@(quotes.PorVencer > 0 ? $" · {quotes.PorVencer} vence(n) en 3 días" : "")</span></a>
+        <a class="adm-home-kpi @(quotes.Aceptadas > 0 ? "is-accent" : "")" href="/Comercial/Cotizaciones?state=ACEPTADA"><span class="adm-home-kpi-label">Aceptadas por facturar</span>
+            <strong>@quotes.Aceptadas</strong><span class="adm-home-kpi-foot">@(quotes.Aceptadas == 0 ? $"{quotes.FacturadasMes} facturada(s) este mes" : MoneyPair(quotes.AceptadasPen, quotes.AceptadasUsd))</span></a>
+    }
+    @if (sunat is not null)
+    {
+        <a class="adm-home-kpi @(sunat.Total > 0 ? "is-warning" : "is-ok")" href="/Facturacion/Sunat"><span class="adm-home-kpi-label">Pendientes SUNAT</span>
+            <strong>@sunat.Total</strong><span class="adm-home-kpi-foot">@(sunat.Total == 0 ? "Todo enviado y aceptado" : $"{sunat.FacturasPorEnviar} por enviar · {sunat.BoletasSinResumen} boletas · {sunat.ConError + sunat.Rechazados} con error")@(sunat.Borradores > 0 ? $" · {sunat.Borradores} borrador(es)" : "")</span></a>
+    }
+</section>
+
+<div class="adm-home-grid">
+    @if (billing is not null)
+    {
+        <section class="adm-home-card" aria-labelledby="home-chart"><header><h2 id="home-chart">Facturación de los últimos 6 meses</h2><span>En soles; los dólares al tipo de cambio de cada comprobante.</span></header>
+            <ol class="adm-home-bars">
+                @foreach (var month in months)
+                {
+                    var height = month.TotalPen <= 0 ? 0 : Math.Max(4, (int)Math.Round(month.TotalPen / peak * 100));
+                    var current = month.Mes.Year == today.Year && month.Mes.Month == today.Month;
+                    <li class="@(current ? "is-current" : "")"><span class="adm-home-bar-value">@(month.TotalPen == 0 ? "—" : month.TotalPen >= 1000 ? (month.TotalPen / 1000).ToString("0.#", culture) + " mil" : month.TotalPen.ToString("N0", culture))</span>
+                        <span class="adm-home-bar" style="--h:@height%" title="S/ @Display.Money(month.TotalPen)"></span><span class="adm-home-bar-label">@month.Mes.ToString("MMM", culture).TrimEnd('.')</span></li>
+                }
+            </ol>
+        </section>
+    }
+    @if (quotes is not null)
+    {
+        <section class="adm-home-card" aria-labelledby="home-next"><header><h2 id="home-next">Próximas acciones</h2><a href="/Comercial/Cotizaciones">Ver cotizaciones</a></header>
+            @if (Model.Acciones!.Count == 0) { <p class="adm-home-empty">No hay cotizaciones aceptadas por facturar ni por vencer esta semana.</p> }
+            else
+            {
+                <ul class="adm-home-list">
+                    @foreach (var item in Model.Acciones!)
+                    {
+                        var accepted = item.Estado == "ACEPTADA"; var days = item.Vence.DayNumber - today.DayNumber;
+                        <li><a href="/Comercial/Cotizaciones/@item.Id"><span class="adm-home-tag @(accepted ? "is-ok" : "is-warning")">@(accepted ? "Facturar" : days <= 0 ? "Vence hoy" : $"Vence en {days} d")</span>
+                            <span class="adm-home-list-main"><strong>@item.Numero · v@(item.Version)</strong><span>@item.Cliente@(item.Asunto is null ? "" : " · " + item.Asunto)</span></span>
+                            <span class="adm-home-list-amount">@(item.Moneda == "USD" ? "US$" : "S/") @Display.Money(item.Total)</span></a></li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+</div>
+
+@if (Model.Recientes!.Count > 0)
+{
+    <section class="adm-home-card" aria-labelledby="home-recent"><header><h2 id="home-recent">Últimos comprobantes</h2><a href="/Facturacion/Comprobantes">Ver todos</a></header>
+        <div class="adm-table-wrap" tabindex="0"><table class="adm-table adm-home-table"><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th class="adm-home-num">Total</th><th>Estado SUNAT</th></tr></thead><tbody>
+        @foreach (var item in Model.Recientes!)
+        {
+            <tr><td><a href="/Facturacion/Comprobantes/@item.Id">@InvoiceTypes.Short(item.Tipo) @InvoiceTypes.Number(item.Serie, item.Numero)</a></td><td>@Display.Date(item.Fecha)</td><td>@item.Cliente</td>
+                <td class="adm-home-num">@(item.Moneda == "USD" ? "US$" : "S/") @Display.Money(item.Total)</td>
+                <td><span class="adm-quote-badge adm-quote-badge-@((item.EstadoSunat ?? item.Estado).ToLowerInvariant())">@InvoiceTypes.SunatLabel(item.EstadoSunat ?? item.Estado)</span></td></tr>
+        }
+        </tbody></table></div>
+    </section>
+}
+@section Scripts { <link rel="stylesheet" href="~/adm-commercial.css" asp-append-version="true" /><link rel="stylesheet" href="~/adm-home.css" asp-append-version="true" /> }

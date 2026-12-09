@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Firma: FRANCO LARA - 05/12/2026 | Proyecto web AdmFralsetech basado en la arquitectura de HYT (MVC + ADO.NET + SP). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>022f37ac-e9e9-4d20-ab8c-cb8212eab75a</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AdmFralsetech.Application/AdmFralsetech.Application.csproj" />
+    <ProjectReference Include="../AdmFralsetech.Infrastructure/AdmFralsetech.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="3.7.415" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 08/12/2026 | Registra la posicion de OC como texto y oculta el importe manual. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Muestra el avance documental de la OC en la ficha. Muestra los formatos de adjuntos disponibles en Guía. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
@@ -30,6 +31,7 @@
 @foreach(var field in DocumentFields.For(Model.Kind))
 {
     var name="Fields["+field.Name+"]";var id="document-"+field.Name;var value=Value(field.Name);
+    var required = field.Required && !(field.Kind == "OrderPosition" && input.Id.HasValue && value.Length == 0);
     <div class="hyt-field">
     @if(field.Kind=="Date")
     {<partial name="_DatePicker" model="@(new DatePickerModel(name,field.Label,DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null,Required:field.Required,ReadOnly:Model.ReadOnly))" />}
@@ -41,13 +43,13 @@
     }
     else
     {
-        <label for="@id">@field.Label @(field.Required?"*":"")</label>
+        <label for="@id">@field.Label @(required?"*":"")</label>
         @if(field.Kind=="LongText")
         {<textarea id="@id" name="@name" maxlength="@field.Maximum" rows="3">@value</textarea>}
         else if(field.Kind=="Money")
         {<input data-hyt-money id="@id" name="@name" value="@value" inputmode="decimal" pattern="[0-9]{1,17}([.][0-9]{1,2})?" maxlength="20" /><small>Moneda de la revisión. Hasta dos decimales; usa punto decimal.</small>}
         else
-        {<input id="@id" name="@name" value="@value" maxlength="@field.Maximum" required="@field.Required" />}
+        {<input id="@id" name="@name" value="@value" maxlength="@field.Maximum" required="@required" />}
     }
     </div>
 }

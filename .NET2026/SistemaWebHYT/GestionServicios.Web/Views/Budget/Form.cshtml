@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 08/12/2026 | Aclara el uso de la fecha de ejecucion para emergencias e invitaciones. Indica como reordenar las partidas del detalle. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA | Create date: 03/12/2026 | Selecciona el tipo de formato junto al tipo de atención y carga el catálogo de unidades para las partidas manuales. Muestra las acciones de documento permitidas por la revisión. *@
 @* Firma: FRANCO LARA | Create date: 02/12/2026 | Conserva el tipo de atención al editar un presupuesto numerado por serie y muestra la posición de cada partida. Permite descargar la revisión en Excel y editar su firmante y cargo. Aplica el aviso verde a las confirmaciones de guardado. Muestra el estado comercial y la fecha de envío en la consulta. Muestra la hora de envío cuando está disponible. Muestra Ejecutado en la ficha del presupuesto. *@
@@ -116,7 +117,13 @@
     var value=Header(field.Name);var name="Draft.Revision["+field.Name+"]";var id="budget-"+field.Name;
     <div class="hyt-field">
     @if(field.Kind=="Date")
-    { <partial name="_DatePicker" model="@(new DatePickerModel(name,field.Label,DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null,Model.ReadOnly,field.Required))" /> }
+    {
+        <partial name="_DatePicker" model="@(new DatePickerModel(name,field.Label,DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null,Model.ReadOnly,field.Required))" />
+        @if (field.Name == "FechaEjecucion" && !input.Id.HasValue && !Model.ReadOnly)
+        {
+            <small>En una emergencia, indica cuándo se realizó el trabajo. En una invitación, esta fecha es referencial.</small>
+        }
+    }
     else
     { <label for="@id">@field.Label @(field.Required?"*":"")</label>
         @if(field.Kind is "Currency" or "Tax")
@@ -133,12 +140,17 @@
 <input type="hidden" name="Draft.Revision[CodigoTipoIGV]" value="SIN_IGV"/>
 <section class="hyt-budget-lines"><h2>Detalle</h2><p>Precios unitarios sin IGV. El subtotal se calcula con la cantidad ingresada; el IGV se muestra en el resumen.</p>
 <p class="hyt-budget-scroll-hint">Desplaza la tabla horizontalmente para consultar todas las columnas.</p>
-@if(!Model.ReadOnly){<div class="hyt-master-related"><button type="button" class="hyt-button-primary" data-manual-line>Agregar ítem</button></div>}
+@if(!Model.ReadOnly)
+{
+    <p>Arrastra el ítem desde su asa o usa las flechas para cambiar el orden.</p>
+    <div class="hyt-master-related"><button type="button" class="hyt-button-primary" data-manual-line>Agregar ítem</button></div>
+    <p class="hyt-sr-only" data-budget-order-status role="status"></p>
+}
 <div class="hyt-table-wrap" tabindex="0" aria-label="Partidas del presupuesto"><table class="hyt-table hyt-budget-table"><thead><tr><th class="hyt-col-item">Ítem</th><th class="hyt-col-material">Material / servicio</th><th class="hyt-col-position">Posición</th><th class="hyt-col-sap">Código Material SAP</th><th class="hyt-col-need">N° necesidad</th><th class="hyt-col-service">Tipo de servicio</th><th class="hyt-col-unit">U.M</th><th class="hyt-col-quantity">Cantidad</th><th class="hyt-col-price">Precio sin IGV</th><th class="hyt-col-subtotal">Subtotal</th><th class="hyt-col-action">Acción</th></tr></thead><tbody data-budget-lines>
 @for(var index=0;index<input.Draft.Partidas.Count;index++){
     var stored=record is not null&&index<record.Data.GetProperty("Partidas").GetArrayLength()?record.Data.GetProperty("Partidas")[index]:default;
     string? Amount(string key)=>stored.ValueKind==JsonValueKind.Object&&stored.GetProperty(key).ValueKind!=JsonValueKind.Null?stored.GetProperty(key).GetDecimal().ToString("N2",CultureInfo.GetCultureInfo("es-PE")):null;
-    <partial name="_Line" model="@(new BudgetLineModel(input.Draft.Partidas[index],index.ToString(),Amount("PrecioUnitario"),Amount("BaseImponible"),units,Header("TipoFormato")=="ANTERIOR"))" />
+    <partial name="_Line" model="@(new BudgetLineModel(input.Draft.Partidas[index],index.ToString(),Amount("PrecioUnitario"),Amount("BaseImponible"),units,Header("TipoFormato")=="ANTERIOR",CanReorder:!Model.ReadOnly))" />
 }
 </tbody></table></div><p data-empty-lines hidden="@(input.Draft.Partidas.Count>0)">Todavía no hay ítems. Agrega un ítem para comenzar.</p>
 </section>
@@ -210,6 +222,6 @@
 {
 <partial name="_TraceSummary" model="@(TraceSummary.From(record.Text))" />
 }
-<template id="budget-line-template"><partial name="_Line" model="@(new BudgetLineModel(new BudgetDraftLine{Cantidad=""},"__index__",Units:units))" /></template>
+<template id="budget-line-template"><partial name="_Line" model="@(new BudgetLineModel(new BudgetDraftLine{Cantidad=""},"__index__",Units:units,CanReorder:!Model.ReadOnly))" /></template>
 <dialog id="budget-lookup" class="hyt-modal" aria-labelledby="budget-lookup-title"><header class="hyt-modal-header"><h2 id="budget-lookup-title">Seleccionar registro</h2><button type="button" class="hyt-modal-close" data-budget-close aria-label="Cerrar ayuda">×</button></header><div class="hyt-modal-body"><form data-budget-search class="hyt-filters"><label>Buscar por código o descripción<input name="search" maxlength="200" type="search" /></label><button class="hyt-button-secondary">Buscar</button></form><p data-budget-lookup-status role="status"></p><div class="hyt-table-wrap"><table class="hyt-table"><thead data-budget-lookup-head></thead><tbody data-budget-lookup-body></tbody></table></div><footer class="hyt-pagination"><button type="button" class="hyt-button-secondary" data-budget-prev>Anterior</button><span data-budget-page></span><button type="button" class="hyt-button-secondary" data-budget-next>Siguiente</button></footer></div><footer class="hyt-modal-footer"><button type="button" class="hyt-button-secondary" data-budget-close>Cerrar</button></footer></dialog>
 @section Scripts{<script type="module" src="~/hyt-budget.js" asp-append-version="true"></script>}

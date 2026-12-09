@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 08/12/2026 | Permite ordenar los PDF y elegir y editar el nombre de descarga. *@
 @* Firma: FRANCO LARA - 03/12/2026 | Permite ordenar varios PDF y descargar el resultado desde el navegador. Agrupa las acciones a la derecha de cada archivo. *@
 @{ ViewData["Title"] = "Unir PDF"; }
 <header class="hyt-page-header">
@@ -12,15 +13,27 @@
         <input id="pdf-merge-files" type="file" accept=".pdf,application/pdf" multiple aria-describedby="pdf-merge-help" disabled />
         <small id="pdf-merge-help">Hasta 50 MB en total. Los archivos se procesan en tu navegador.</small>
     </div>
+    <div class="hyt-field hyt-pdf-output">
+        <label for="pdf-output-name">Nombre del archivo</label>
+        <input id="pdf-output-name" data-pdf-output-name type="text" value="PDF-unificado" maxlength="200" aria-describedby="pdf-output-help" disabled />
+        <small id="pdf-output-help">Escribe un nombre o selecciona «Usar nombre» junto a un PDF.</small>
+    </div>
     <ol class="hyt-pdf-files" aria-label="Orden de los archivos PDF" hidden></ol>
     <template>
         <li class="hyt-pdf-file">
             <div class="hyt-pdf-file-content">
+                <span class="hyt-pdf-drag-handle" data-pdf-drag aria-hidden="true" title="Arrastrar PDF">
+                    <svg width="16" height="18" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1"/><circle cx="9" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="9" cy="8" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg>
+                </span>
                 <span class="hyt-pdf-file-name"></span>
+                <label class="hyt-pdf-use-name">
+                    <input type="radio" name="pdf-name-source" data-pdf-name-source />
+                    <span>Usar nombre</span>
+                </label>
                 <div class="hyt-pdf-file-actions">
-                    <button type="button" class="hyt-button-secondary" data-pdf-action="up">Subir</button>
-                    <button type="button" class="hyt-button-secondary" data-pdf-action="down">Bajar</button>
-                    <button type="button" class="hyt-button-secondary" data-pdf-action="remove">Quitar</button>
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="up" title="Subir"><span aria-hidden="true">↑</span> Subir</button>
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="down" title="Bajar"><span aria-hidden="true">↓</span> Bajar</button>
+                    <button type="button" class="hyt-button-secondary" data-pdf-action="remove" title="Quitar">Quitar</button>
                 </div>
             </div>
         </li>

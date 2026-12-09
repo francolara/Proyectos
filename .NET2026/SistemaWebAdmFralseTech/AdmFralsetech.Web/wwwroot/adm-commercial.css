@@ -1,0 +1,67 @@
+/* Firma: FRANCO LARA - 05/12/2026 | Pantallas comerciales (cotizaciones, comprobantes y envíos SUNAT): ítems en tarjetas, totales, estados, historial y acciones. */
+.adm-quote-form { display: flex; flex-direction: column; gap: 20px; }
+.adm-quote-form .adm-panel, .adm-quote-summary, .adm-quote-actions-panel, .adm-quote-two { padding: 20px 24px; overflow: visible; margin-bottom: 20px; }
+.adm-quote-form .adm-panel { margin-bottom: 0; }
+.adm-quote-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.adm-quote-item { border: 1px solid var(--adm-border); border-left: 4px solid var(--adm-red); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; background: var(--adm-surface, #fff); }
+.adm-quote-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.adm-quote-item-head strong { margin-right: 4px; }
+.adm-quote-product { color: var(--adm-muted); font-size: 13px; margin-right: auto; }
+.adm-quote-item-head .adm-button-secondary { min-height: 36px; padding: 6px 10px; }
+.adm-quote-item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; align-items: end; }
+.adm-quote-item-grid .adm-field, .adm-quote-row .adm-field, .adm-quote-section .adm-field { margin: 10px 0; font-weight: 600; font-size: 13px; }
+.adm-quote-span2 { grid-column: span 2; } .adm-quote-span4 { grid-column: 1 / -1; }
+.adm-quote-form select, .adm-quote-form textarea, .adm-quote-item-grid input, .adm-quote-row input, .adm-quote-section input { width: 100%; border: 1px solid var(--adm-control-border, #aaa); border-radius: 6px; padding: 9px 10px; min-height: 42px; background: var(--adm-input, #fff); color: var(--adm-text, #0F1B2D); font-weight: 400; }
+.adm-quote-form textarea { min-height: 64px; resize: vertical; line-height: 1.5; }
+.adm-quote-item-grid output { min-height: 42px; display: flex; align-items: center; justify-content: flex-end; font-weight: 700; font-variant-numeric: tabular-nums; border-bottom: 1px dashed var(--adm-border); }
+.adm-check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 10px 0; min-height: 42px; }
+.adm-check input { width: 18px; height: 18px; accent-color: var(--adm-red); }
+.adm-quote-totals { margin: 16px 0 0 auto; max-width: 380px; display: flex; flex-direction: column; gap: 4px; }
+.adm-quote-totals div { display: flex; justify-content: space-between; gap: 16px; }
+.adm-quote-totals dt { color: var(--adm-muted); } .adm-quote-totals dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.adm-quote-grand { border-top: 2px solid var(--adm-text, #0F1B2D); padding-top: 6px; font-size: 18px; }
+.adm-quote-grand dt { color: var(--adm-text, #0F1B2D) !important; font-weight: 700; }
+.adm-quote-muted { color: var(--adm-muted); font-size: 13px; }
+.adm-quote-warning { color: #B42318; }
+.adm-quote-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 140px auto; gap: 12px; align-items: end; }
+.adm-quote-section .adm-quote-row { grid-template-columns: minmax(0, 1fr) auto; }
+.adm-quote-section { border-bottom: 1px solid var(--adm-border); padding-bottom: 8px; margin-bottom: 8px; }
+.adm-quote-row output { align-self: center; text-align: right; }
+.adm-quote-actions { display: flex; gap: 12px; }
+.adm-quote-actions-panel { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.adm-quote-actions-panel form { margin: 0; }
+.adm-quote-inline { display: flex; gap: 8px; align-items: flex-end; }
+.adm-quote-inline .adm-field { margin: 0; } .adm-quote-inline input { min-height: 44px; }
+.adm-quote-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 0 0 12px; }
+.adm-quote-facts dt { font-size: 12px; font-weight: 600; color: var(--adm-muted); text-transform: uppercase; letter-spacing: .04em; }
+.adm-quote-facts dd { margin: 4px 0 0; }
+.adm-quote-amount { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-quote-text { white-space: pre-line; line-height: 1.6; margin: 8px 0 0; }
+.adm-quote-h2 { padding: 16px 20px 8px; }
+.adm-quote-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.adm-quote-two .adm-quote-h2 { padding: 0 0 8px; }
+.adm-quote-timeline { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.adm-quote-list { padding-left: 18px; }
+.adm-quote-optional td { opacity: .75; }
+.adm-quote-badge { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--adm-surface-alt, #DDE9F4); color: var(--adm-text, #0F1B2D); letter-spacing: 0; }
+.adm-quote-badge-enviada, .adm-quote-badge-emitido { background: #BDE6F7; }
+.adm-quote-badge-aceptada, .adm-quote-badge-facturada, .adm-quote-badge-aceptado { background: #D1FADF; color: #054F31; }
+.adm-quote-badge-rechazada, .adm-quote-badge-rechazado, .adm-quote-badge-anulado { background: #FEE4E2; color: #7A271A; }
+.adm-quote-badge-vencida, .adm-quote-badge-observado, .adm-quote-badge-baja_pendiente { background: #FEF0C7; color: #7A2E0E; }
+@media (max-width: 1000px) { .adm-quote-item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adm-quote-two { grid-template-columns: 1fr; } .adm-quote-row { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .adm-quote-item-grid { grid-template-columns: 1fr; } .adm-quote-span2 { grid-column: auto; } }
+/* Firma: FRANCO LARA - 05/12/2026 | Comprobantes: tabla de ítems editable, totales, detracción y cuotas. */
+.adm-invoice-table { min-width: 1180px; table-layout: fixed; }
+.adm-invoice-table td { vertical-align: top; padding: 6px; }
+.adm-invoice-table input, .adm-invoice-table select, .adm-invoice-table textarea { width: 100%; min-height: 40px; border: 1px solid var(--adm-control-border, #aaa); border-radius: 6px; padding: 8px; font: inherit; background: var(--adm-surface, #fff); color: var(--adm-text, #0F1B2D); }
+.adm-invoice-table th:nth-child(1) { width: 110px; } .adm-invoice-table th:nth-child(2) { width: 300px; }
+.adm-invoice-desc { display: flex; gap: 6px; align-items: flex-start; } .adm-invoice-desc textarea { resize: vertical; min-height: 40px; } .adm-invoice-desc button { min-height: 40px; white-space: nowrap; }
+.adm-invoice-num { text-align: right; font-variant-numeric: tabular-nums; }
+.adm-invoice-code { text-transform: uppercase; }
+.adm-invoice-out { text-align: right; font-variant-numeric: tabular-nums; padding-top: 16px !important; white-space: nowrap; }
+.adm-invoice-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 20px; align-items: start; margin-top: 16px; }
+.adm-invoice-withholding { grid-column: 1; border: 1px solid #F5D78E; background: #FFFAEB; color: #7A2E0E; border-radius: 8px; padding: 12px 14px; }
+.adm-invoice-withholding p { margin: 4px 0 0; line-height: 1.5; }
+.adm-invoice-summary > dl, .adm-invoice-summary > .adm-quote-totals { grid-column: 2; }
+:root[data-adm-theme=dark] .adm-invoice-withholding { background: #3A2A0A; border-color: #7A5A12; color: #FCE7B2; }
+@media (max-width: 900px) { .adm-invoice-summary { grid-template-columns: 1fr; } .adm-invoice-withholding, .adm-invoice-summary > dl, .adm-invoice-summary > .adm-quote-totals { grid-column: auto; } }

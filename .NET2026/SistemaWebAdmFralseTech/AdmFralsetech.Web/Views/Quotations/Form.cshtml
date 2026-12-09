@@ -1,0 +1,129 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Formulario de cotización: cliente y contacto, ítems con producto del catálogo, opcionales y totales en vivo, hitos de pago, secciones y condiciones. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Application.Maintenance
+@using AdmFralsetech.Web.ViewModels.Commercial
+@using System.Globalization
+@model QuotationFormModel
+@{
+    ViewData["Title"] = Model.Title;
+    var input = Model.Input;
+    var units = Model.Catalog("Units"); var affectations = Model.Catalog("TaxAffectation"); var withholdings = Model.Catalog("Withholding");
+    var modalities = MaintenanceDefinitions.Modalities;
+}
+@{
+    async Task ItemRow(QuotationItemForm item, string index)
+    {
+        <article class="adm-quote-item" data-item>
+            <input type="hidden" name="Items[@index].ProductoId" value="@item.ProductoId" data-name="ProductoId" />
+            <div class="adm-quote-item-head">
+                <strong data-item-number>Ítem</strong>
+                <span data-product-label class="adm-quote-product">@(item.ProductoId.HasValue ? "Producto del catálogo" : "Ítem libre")</span>
+                <button type="button" class="adm-button-secondary" data-pick-product>Elegir del catálogo</button>
+                <button type="button" class="adm-button-secondary" data-move="-1" aria-label="Subir ítem">↑</button>
+                <button type="button" class="adm-button-secondary" data-move="1" aria-label="Bajar ítem">↓</button>
+                <button type="button" class="adm-button-secondary" data-remove-item>Quitar</button>
+            </div>
+            <div class="adm-quote-item-grid">
+                <label class="adm-field adm-quote-span2">Descripción *<input name="Items[@index].Descripcion" data-name="Descripcion" value="@item.Descripcion" maxlength="250" /></label>
+                <label class="adm-field">Sección (agrupa en la impresión)<input name="Items[@index].Seccion" data-name="Seccion" value="@item.Seccion" maxlength="150" list="quote-sections" /></label>
+                <label class="adm-field">Modalidad<select name="Items[@index].Modalidad" data-name="Modalidad">@foreach (var option in Modalities()) { <option value="@option.Code" selected="@(item.Modalidad == option.Code)">@option.Label</option> }</select></label>
+                <label class="adm-field adm-quote-span4">Detalle del ítem<textarea name="Items[@index].DescripcionLarga" data-name="DescripcionLarga" maxlength="4000" rows="2">@item.DescripcionLarga</textarea></label>
+                <label class="adm-field">Cantidad *<input name="Items[@index].Cantidad" data-name="Cantidad" value="@item.Cantidad" inputmode="decimal" data-quantity /></label>
+                <label class="adm-field">Unidad<select name="Items[@index].UnidadMedida" data-name="UnidadMedida">@foreach (var option in UnitsList()) { <option value="@option.Code" selected="@(item.UnidadMedida == option.Code)">@option.Label</option> }</select></label>
+                <label class="adm-field">Precio unitario *<input name="Items[@index].PrecioUnitario" data-name="PrecioUnitario" value="@item.PrecioUnitario" inputmode="decimal" data-price /></label>
+                <label class="adm-field">Importe<output data-amount>0.00</output></label>
+                <label class="adm-field">Afectación IGV<select name="Items[@index].AfectacionIGV" data-name="AfectacionIGV" data-affectation>@foreach (var option in AffectationList()) { <option value="@option.Code" selected="@(item.AfectacionIGV == option.Code)">@option.Label</option> }</select></label>
+                <label class="adm-field">Detracción<select name="Items[@index].CodigoDetraccion" data-name="CodigoDetraccion"><option value="">No aplica</option>@foreach (var option in WithholdingList()) { <option value="@option.Code" selected="@(item.CodigoDetraccion == option.Code)">@option.Label</option> }</select></label>
+                <label class="adm-check"><input type="checkbox" name="Items[@index].Opcional" data-name="Opcional" value="true" checked="@item.Opcional" data-optional /> Opcional (no suma al total)</label>
+            </div>
+        </article>
+    }
+    async Task MilestoneRow(QuotationMilestoneForm item, string index)
+    {
+        <div class="adm-quote-row" data-milestone>
+            <label class="adm-field">Hito<input name="Hitos[@index].Descripcion" data-name="Descripcion" value="@item.Descripcion" maxlength="250" /></label>
+            <label class="adm-field adm-quote-percent">Porcentaje<input name="Hitos[@index].Porcentaje" data-name="Porcentaje" value="@item.Porcentaje" inputmode="decimal" data-percent /></label>
+            <output data-milestone-amount class="adm-quote-muted"></output>
+            <button type="button" class="adm-button-secondary" data-remove-row>Quitar</button>
+        </div>
+    }
+    async Task SectionRow(QuotationSectionForm item, string index)
+    {
+        <div class="adm-quote-section" data-section>
+            <div class="adm-quote-row"><label class="adm-field">Título<input name="Secciones[@index].Titulo" data-name="Titulo" value="@item.Titulo" maxlength="150" /></label>
+            <button type="button" class="adm-button-secondary" data-remove-row>Quitar</button></div>
+            <label class="adm-field">Contenido (las secciones vacías no se imprimen)<textarea name="Secciones[@index].Contenido" data-name="Contenido" maxlength="4000" rows="4">@item.Contenido</textarea></label>
+        </div>
+    }
+    IReadOnlyList<CatalogOption> Modalities() => modalities;
+    IReadOnlyList<CatalogOption> UnitsList() => units;
+    IReadOnlyList<CatalogOption> AffectationList() => affectations;
+    IReadOnlyList<CatalogOption> WithholdingList() => withholdings;
+}
+<header class="adm-page-header"><div><h1>@Model.Title</h1><p>@(Model.Numero is null ? "El número se asigna al guardar, según el correlativo configurado." : "Cotización " + Model.Numero + " · solo se edita mientras está en borrador.")</p></div>
+<div class="adm-master-related">@if (input.Id.HasValue) { <a class="adm-button-secondary" asp-action="Details" asp-route-id="@input.Id">Volver a la ficha</a> } else { <a class="adm-button-secondary" asp-action="Index">Volver al listado</a> }</div></header>
+<form method="post" asp-action="Save" class="adm-quote-form" data-quotation-form data-adm-save
+      data-rate="@Model.Rate.ToString(CultureInfo.InvariantCulture)" data-exchange="@Model.ExchangeRate?.ToString(CultureInfo.InvariantCulture)">
+@if (Model.Errors.Count > 0) { <div class="adm-validation" role="alert"><p>Revisa la cotización:</p><ul>@foreach (var error in Model.Errors) { <li>@error</li> }</ul></div> }
+<input type="hidden" name="Id" value="@input.Id" /><input type="hidden" name="RowVersion" value="@input.RowVersion" />
+<section class="adm-panel adm-master-form"><h2>Datos generales</h2>
+<div class="adm-master-fields">
+    <div class="adm-field adm-field-wide"><label>Cliente *</label>
+        <div class="adm-reference" data-client><input type="hidden" name="ClienteId" value="@input.ClienteId" data-client-id /><input type="hidden" name="ClienteLabel" value="@input.ClienteLabel" data-client-text />
+        <span data-client-label>@(input.ClienteLabel ?? "Sin seleccionar")</span>
+        <button type="button" class="adm-button-secondary" data-pick-client>Buscar cliente</button></div></div>
+    <div class="adm-field"><label for="quote-contact">Contacto (atención)</label><select id="quote-contact" name="ContactoId" data-contact data-value="@input.ContactoId"><option value="">Sin contacto</option></select></div>
+    <div class="adm-field"><partial name="_DatePicker" model="@(new DatePickerModel("FechaEmision", "Fecha de emisión *", DateOnly.TryParseExact(input.FechaEmision, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var issued) ? issued : null, Required: true))" /></div>
+    <div class="adm-field"><label for="quote-validity">Validez (días) *</label><input id="quote-validity" name="ValidezDias" value="@input.ValidezDias" type="number" min="1" max="365" required /></div>
+    <div class="adm-field"><label for="quote-currency">Moneda *</label><select id="quote-currency" name="Moneda" data-currency><option value="PEN" selected="@(input.Moneda == "PEN")">Soles (S/)</option><option value="USD" selected="@(input.Moneda == "USD")">Dólares (US$)</option></select>
+        <small>@(Model.ExchangeRate.HasValue ? "Tipo de cambio de referencia: " + Model.ExchangeRate.Value.ToString("0.000", CultureInfo.InvariantCulture) : "Sin tipo de cambio registrado.")</small></div>
+    <label class="adm-check"><input type="checkbox" name="PreciosIncluyenIGV" value="true" checked="@input.PreciosIncluyenIGV" data-includes-tax /> Los precios incluyen IGV</label>
+    <div class="adm-field adm-field-wide"><label for="quote-subject">Asunto *</label><input id="quote-subject" name="Asunto" value="@input.Asunto" maxlength="250" required placeholder="Por ejemplo: Desarrollo del portal de clientes" /></div>
+    <div class="adm-field adm-field-wide"><label for="quote-summary">Resumen de la propuesta</label><textarea id="quote-summary" name="Resumen" maxlength="4000" rows="3">@input.Resumen</textarea></div>
+</div></section>
+
+<section class="adm-panel adm-master-form"><div class="adm-quote-panel-head"><h2>Ítems</h2><button type="button" class="adm-button-secondary" data-add-item>Agregar ítem</button></div>
+<datalist id="quote-sections">@foreach (var sectionName in input.Items.Select(item => item.Seccion).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct()) { <option value="@sectionName"></option> }</datalist>
+<div data-items>@for (var index = 0; index < input.Items.Count; index++) { await ItemRow(input.Items[index], index.ToString(CultureInfo.InvariantCulture)); }</div>
+<dl class="adm-quote-totals" aria-live="polite">
+    <div><dt>Subtotal (valor de venta)</dt><dd data-total-subtotal>0.00</dd></div>
+    <div><dt>IGV (@Display.Percent(Model.Rate))</dt><dd data-total-tax>0.00</dd></div>
+    <div class="adm-quote-grand"><dt>Total</dt><dd data-total>0.00</dd></div>
+    <div class="adm-quote-muted"><dt>Opcionales (no incluidos)</dt><dd data-total-optional>0.00</dd></div>
+</dl>
+<p class="adm-quote-muted" data-withholding-note hidden>Algún ítem está afecto a detracción: al facturar se descontará del pago si el total supera S/ 700.</p>
+</section>
+
+<section class="adm-panel adm-master-form"><div class="adm-quote-panel-head"><h2>Hitos de pago</h2><button type="button" class="adm-button-secondary" data-add-milestone>Agregar hito</button></div>
+<p class="adm-quote-muted">Opcional. Si registras hitos, deben sumar 100 %. <strong data-milestone-sum></strong></p>
+<div data-milestones>@for (var index = 0; index < input.Hitos.Count; index++) { await MilestoneRow(input.Hitos[index], index.ToString(CultureInfo.InvariantCulture)); }</div>
+</section>
+
+<section class="adm-panel adm-master-form"><div class="adm-quote-panel-head"><h2>Secciones de la propuesta</h2><button type="button" class="adm-button-secondary" data-add-section>Agregar sección</button></div>
+<div data-sections>@for (var index = 0; index < input.Secciones.Count; index++) { await SectionRow(input.Secciones[index], index.ToString(CultureInfo.InvariantCulture)); }</div>
+</section>
+
+<section class="adm-panel adm-master-form"><h2>Condiciones y firma</h2>
+<div class="adm-master-fields">
+    <div class="adm-field"><label for="quote-payment">Condiciones de pago</label><textarea id="quote-payment" name="CondicionesPago" maxlength="1000" rows="2">@input.CondicionesPago</textarea></div>
+    <div class="adm-field"><label for="quote-delivery">Plazo de entrega</label><textarea id="quote-delivery" name="PlazoEntrega" maxlength="500" rows="2">@input.PlazoEntrega</textarea></div>
+    <div class="adm-field adm-field-wide"><label for="quote-terms">Consideraciones</label><textarea id="quote-terms" name="Consideraciones" maxlength="20000" rows="5">@input.Consideraciones</textarea></div>
+    <div class="adm-field"><label for="quote-signer">Firmante</label><input id="quote-signer" name="NombreFirmante" value="@input.NombreFirmante" maxlength="150" /></div>
+    <div class="adm-field"><label for="quote-role">Cargo del firmante</label><input id="quote-role" name="CargoFirmante" value="@input.CargoFirmante" maxlength="150" /></div>
+</div></section>
+
+<div class="adm-quote-actions"><button type="submit" class="adm-button-primary">Guardar cotización</button>
+@if (input.Id.HasValue) { <a class="adm-button-secondary" asp-action="Details" asp-route-id="@input.Id">Cancelar</a> } else { <a class="adm-button-secondary" asp-action="Index">Cancelar</a> }</div>
+</form>
+
+<template data-item-template>@{ await ItemRow(new QuotationItemForm(), "__i__"); }</template>
+<template data-milestone-template>@{ await MilestoneRow(new QuotationMilestoneForm(), "__i__"); }</template>
+<template data-section-template>@{ await SectionRow(new QuotationSectionForm(), "__i__"); }</template>
+
+<dialog id="commercial-lookup" class="adm-modal" aria-labelledby="commercial-lookup-title"><header class="adm-modal-header"><h2 id="commercial-lookup-title">Seleccionar</h2><button type="button" class="adm-modal-close" data-close-lookup aria-label="Cerrar ayuda">×</button></header>
+<div class="adm-modal-body"><form data-lookup-search class="adm-filters"><label>Buscar<input name="search" maxlength="200" type="search" /></label><button class="adm-button-secondary">Buscar</button></form><p data-lookup-status role="status"></p>
+<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Código</th><th>Nombre</th><th>Detalle</th><th>Seleccionar</th></tr></thead><tbody data-lookup-rows></tbody></table></div>
+<footer class="adm-pagination"><button type="button" data-lookup-prev class="adm-button-secondary">Anterior</button><span data-lookup-page></span><button type="button" data-lookup-next class="adm-button-secondary">Siguiente</button></footer></div>
+<footer class="adm-modal-footer"><button type="button" class="adm-button-primary" data-close-lookup>Cerrar</button></footer></dialog>
+@section Scripts { <link rel="stylesheet" href="~/adm-commercial.css" asp-append-version="true" /><script type="module" src="~/adm-quotation.js" asp-append-version="true"></script> }

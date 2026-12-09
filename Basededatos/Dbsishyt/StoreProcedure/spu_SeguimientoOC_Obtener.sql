@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 08/12/2026 | Devuelve la posicion de la OC en la ficha.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Presenta el estado comercial del presupuesto en la ficha documental. Devuelve el avance comercial de la OC para la ficha.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -31,7 +32,7 @@ BEGIN
             p.VersionFila AS VersionPadre,oc.OrdenCompraId,oc.NumeroRegistroInterno AS NumeroInternoOC,oc.NumeroOCCliente,oc.Estado AS EstadoOC,flujoOC.Estado AS EstadoComercialOC,
             guia.GuiaId,guia.NumeroActa,guia.Estado AS EstadoGuia,ejecucion.EjecucionId,ejecucion.Estado AS EstadoEjecucion,
             confirmacion.ConfirmacionId,confirmacion.NumeroConfirmacion,confirmacion.FechaConfirmacion,
-            JSON_QUERY((SELECT documento.OrdenCompraId, documento.PresupuestoId, documento.RevisionId, documento.NumeroOCCliente, documento.FechaEmisionOC, documento.FechaRecepcionOC, documento.Importe, documento.Observacion, documento.NumeroRegistroInterno, documento.CodigoMoneda, documento.Estado, documento.FechaRegistro, documento.FechaActualizacion, documento.VersionFila,creador.Nombres AS UsuarioRegistro,editor.Nombres AS UsuarioActualizacion,documento.Estado AS EstadoDocumento
+            JSON_QUERY((SELECT documento.OrdenCompraId, documento.PresupuestoId, documento.RevisionId, documento.NumeroOCCliente, documento.Posicion, documento.FechaEmisionOC, documento.FechaRecepcionOC, documento.Importe, documento.Observacion, documento.NumeroRegistroInterno, documento.CodigoMoneda, documento.Estado, documento.FechaRegistro, documento.FechaActualizacion, documento.VersionFila,creador.Nombres AS UsuarioRegistro,editor.Nombres AS UsuarioActualizacion,documento.Estado AS EstadoDocumento
                 FROM dbo.OrdenCompraCliente AS documento INNER JOIN dbo.AspNetUsers AS creador ON creador.Id=documento.UsuarioRegistro
                 LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id=documento.UsuarioActualizacion WHERE documento.OrdenCompraId=@Id FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)) AS Documento,
             JSON_QUERY((SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.CodigoMoneda,r.Total,r.Estado FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC FOR JSON PATH,INCLUDE_NULL_VALUES)) AS Revisiones,

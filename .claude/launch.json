@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admfralsetech",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", ".NET2026/SistemaWebAdmFralseTech/AdmFralsetech.Web", "--launch-profile", "http", "--", "--CloudflareTurnstile:Enabled=false"],
+      "port": 5260
+    }
+  ]
+}

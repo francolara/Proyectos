@@ -1,0 +1,39 @@
+﻿@* Firma: FRANCO LARA - 05/12/2026 | Marca FralseTech, menú sin mapa operativo ni utilitarios y scripts de los módulos vigentes. *@
+@* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
+@* Firma: FRANCO LARA - 19/11/2026 | Agrega el acceso al mapa operativo debajo de Inicio y adapta la tarjeta Apariencia al menú de HYT. *@
+@* Firma: FRANCO LARA | Create date: 01/12/2026 | Carga el formato común de campos monetarios. *@
+@* Firma: FRANCO LARA - 07/11/2026 | Acceso al cambio de contraseña desde la cabecera y control común de visibilidad. *@
+@* Firma: FRANCO LARA - 06/11/2026 | Botón de cerrar sesión rojo con icono. *@
+@using AdmFralsetech.Web.Navigation
+@using AdmFralsetech.Web.Security
+@* Firma: FRANCO LARA - 03/11/2026 | Layout MVC HYT, menú por permisos, popup documental y presentación adaptable. *@
+@* Firma: FRANCO LARA - 05/11/2026 | Indicador común para consultas, navegación y envíos, visible sobre ventanas; Temas persistentes, selector en menú y ancho por tipo de vista. *@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><script src="~/adm-theme-switch.js" asp-append-version="true"></script><title>@ViewData["Title"] | FralseTech</title><link rel="stylesheet" href="~/adm-theme.css" asp-append-version="true" /><link rel="stylesheet" href="~/adm-components.css" asp-append-version="true" /><link rel="stylesheet" href="~/adm-loading.css" asp-append-version="true" /><link rel="stylesheet" href="~/adm-interface.css" asp-append-version="true" /><script src="~/adm-loading.js" asp-append-version="true" defer></script><script src="~/adm-money.js" asp-append-version="true" defer></script></head>
+<body><a class="skip-link" href="#contenido">Ir al contenido</a><div class="adm-app-shell">
+<aside class="adm-sidebar"><a class="adm-brand" asp-controller="Home" asp-action="Index" aria-label="FralseTech, inicio"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /></a>
+<section class="adm-theme-card" aria-label="Apariencia">
+    <div class="adm-theme-copy">
+        <span>Apariencia</span>
+        <strong data-adm-theme-label aria-live="polite">Modo claro</strong>
+    </div>
+    <button type="button" class="adm-theme-toggle" data-adm-theme-toggle aria-label="Modo oscuro" aria-pressed="false">
+        <span class="adm-theme-track" aria-hidden="true">
+            <svg class="adm-theme-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11 1.5 1.5M19 5l-1.5 1.5m-11 11L5 19" />
+            </svg>
+            <svg class="adm-theme-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />
+            </svg>
+        </span>
+    </button>
+</section>
+<button type="button" class="adm-menu-toggle" aria-expanded="false" aria-controls="adm-navigation" data-adm-menu>Menú de navegación</button>
+<nav id="adm-navigation" aria-label="Navegación principal">@if (!User.HasClaim(AccessService.MandatoryPasswordClaim, "true")) { <a class="adm-nav-link @(Context.Request.Path == "/" ? "active" : "")" asp-controller="Home" asp-action="Index">Inicio</a> }
+@foreach (var group in AdmMenu.Items.Where(item => User.HasClaim(AccessService.PermissionClaim, item.Permission) || item.Code == "usuarios" && User.HasClaim(AccessService.PermissionClaim, "PERFILES.CONSULTAR")).GroupBy(item => item.Group))
+{ <p class="adm-nav-group">@group.Key</p>@foreach (var item in group) { <a class="adm-nav-link @(Context.Request.Path.Equals("/modulo/" + item.Code) ? "active" : "")" href="@Url.Action("Index", "Module", new { code = item.Code })">@item.Label</a> } }
+</nav><span class="adm-sidebar-company">FRALSE TECH S.A.C.</span></aside>
+<div class="adm-main-shell"><header class="adm-topbar"><span>Administración FralseTech</span><div>@if (User.Identity?.IsAuthenticated == true) { <span class="adm-user-name">@User.Identity.Name</span><a class="adm-button-secondary" href="/Cuenta/CambiarClave">Cambiar contraseña</a><a class="adm-button-primary adm-logout-button" asp-controller="Access" asp-action="Logout"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 17v4H3V3h7v4M8 12h13m-4-4 4 4-4 4"/></svg><span>Cerrar sesión</span></a> }</div></header><main id="contenido" class="adm-workspace @(ViewData["Wide"] is true ? "adm-workspace-wide" : null)">@if (TempData["PasswordChanged"] is true) { <p class="adm-success-notice" role="status">Contraseña actualizada.</p> }
+@if (TempData["SuccessMessage"] is string successMessage) { <p class="adm-success-notice" role="status">@successMessage</p> }
+@RenderBody()</main><footer class="adm-footer">FralseTech · Clientes, cotizaciones y facturación electrónica</footer></div></div>
+<script type="module" src="~/adm-ui.js" asp-append-version="true"></script><script src="~/adm-dates.js" asp-append-version="true" defer></script><script src="~/adm-password.js" asp-append-version="true" defer></script>@await RenderSectionAsync("Scripts", required: false)</body></html>

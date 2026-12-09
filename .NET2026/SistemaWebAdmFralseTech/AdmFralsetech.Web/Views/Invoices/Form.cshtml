@@ -1,0 +1,108 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Borrador de comprobante: tipo y serie, cliente, moneda y tipo de cambio, ítems con cálculo SUNAT en vivo, detracción, forma de pago con cuotas y datos de la nota de crédito. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Application.Maintenance
+@using AdmFralsetech.Web.ViewModels.Commercial
+@using System.Globalization
+@using System.Text.Json
+@model InvoiceFormModel
+@{
+    ViewData["Title"] = Model.Title;
+    var input = Model.Input; var company = Model.Company;
+    var units = Model.Catalog("Units"); var affectations = Model.Catalog("TaxAffectation"); var withholdings = Model.Catalog("Withholding");
+    var detractions = JsonSerializer.Serialize(company.Detracciones.ToDictionary(item => item.Codigo, item => new { item.Porcentaje, item.MontoMinimo }));
+    var series = JsonSerializer.Serialize(company.Series);
+    var isNote = input.TipoComprobante == "07";
+}
+@{
+    async Task ItemRow(InvoiceItemForm item, string index)
+    {
+        <tr data-item>
+            <td><input type="hidden" name="Items[@index].ProductoId" value="@item.ProductoId" data-name="ProductoId" /><input name="Items[@index].Codigo" data-name="Codigo" value="@item.Codigo" maxlength="40" aria-label="Código" class="adm-invoice-code" /></td>
+            <td><div class="adm-invoice-desc"><textarea name="Items[@index].Descripcion" data-name="Descripcion" maxlength="500" rows="1" aria-label="Descripción">@item.Descripcion</textarea><button type="button" class="adm-button-secondary" data-pick-product title="Elegir del catálogo" aria-label="Elegir del catálogo">⌕</button></div></td>
+            <td><select name="Items[@index].UnidadMedida" data-name="UnidadMedida" aria-label="Unidad">@foreach (var option in units) { <option value="@option.Code" selected="@(item.UnidadMedida == option.Code)" title="@option.Label">@option.Label</option> }</select></td>
+            <td><input name="Items[@index].Cantidad" data-name="Cantidad" value="@item.Cantidad" inputmode="decimal" data-quantity aria-label="Cantidad" class="adm-invoice-num" /></td>
+            <td><input name="Items[@index].PrecioUnitario" data-name="PrecioUnitario" value="@item.PrecioUnitario" inputmode="decimal" data-price aria-label="Precio unitario" class="adm-invoice-num" /></td>
+            <td><select name="Items[@index].AfectacionIGV" data-name="AfectacionIGV" data-affectation aria-label="Afectación IGV">@foreach (var option in affectations) { <option value="@option.Code" selected="@(item.AfectacionIGV == option.Code)" title="@option.Label">@option.Code</option> }</select></td>
+            <td data-withholding-cell><select name="Items[@index].CodigoDetraccion" data-name="CodigoDetraccion" data-withholding aria-label="Detracción"><option value="">—</option>@foreach (var option in withholdings) { <option value="@option.Code" selected="@(item.CodigoDetraccion == option.Code)" title="@option.Label">@option.Code</option> }</select></td>
+            <td class="adm-invoice-out" data-value>0.00</td><td class="adm-invoice-out" data-tax>0.00</td><td class="adm-invoice-out" data-amount>0.00</td>
+            <td><button type="button" class="adm-button-secondary" data-remove-item aria-label="Quitar ítem">✕</button></td>
+        </tr>
+    }
+    async Task InstallmentRow(InvoiceInstallmentForm item, string index)
+    {
+        <div class="adm-quote-row adm-invoice-installment" data-installment>
+            <label class="adm-field">Vencimiento<input type="date" name="Cuotas[@index].FechaVencimiento" data-name="FechaVencimiento" value="@item.FechaVencimiento" /></label>
+            <label class="adm-field">Monto<input name="Cuotas[@index].Monto" data-name="Monto" value="@item.Monto" inputmode="decimal" data-installment-amount /></label>
+            <span></span><button type="button" class="adm-button-secondary" data-remove-row>Quitar</button>
+        </div>
+    }
+}
+<header class="adm-page-header"><div><h1>@Model.Title</h1><p>El número se asigna al emitir. Un borrador puede corregirse; un comprobante emitido solo se corrige con nota de crédito o baja.</p></div>
+<div class="adm-master-related">@if (input.Id.HasValue) { <a class="adm-button-secondary" asp-action="Details" asp-route-id="@input.Id">Volver a la ficha</a> } else { <a class="adm-button-secondary" asp-action="Index">Volver al listado</a> }</div></header>
+<form method="post" asp-action="Save" class="adm-quote-form" data-invoice-form data-adm-save
+      data-rate="@Model.Rate.ToString(CultureInfo.InvariantCulture)" data-exchange="@company.TipoCambio?.ToString(CultureInfo.InvariantCulture)"
+      data-detractions="@detractions" data-series="@series" data-account="@(string.IsNullOrWhiteSpace(company.CuentaDetraccion) ? "" : "1")">
+@if (Model.Errors.Count > 0) { <div class="adm-validation" role="alert"><p>Revisa el comprobante:</p><ul>@foreach (var error in Model.Errors) { <li>@error</li> }</ul></div> }
+<input type="hidden" name="Id" value="@input.Id" /><input type="hidden" name="RowVersion" value="@input.RowVersion" />
+<input type="hidden" name="CotizacionId" value="@input.CotizacionId" /><input type="hidden" name="CotizacionNumero" value="@input.CotizacionNumero" />
+<section class="adm-panel adm-master-form"><h2>Documento</h2>
+<div class="adm-master-fields">
+    <div class="adm-field"><label for="invoice-type">Tipo *</label><select id="invoice-type" name="TipoComprobante" data-type>@foreach (var code in new[] { "01", "03", "07" }) { <option value="@code" selected="@(input.TipoComprobante == code)">@InvoiceTypes.Label(code)</option> }</select></div>
+    <div class="adm-field"><label for="invoice-series">Serie *</label><select id="invoice-series" name="Serie" data-series-select data-value="@input.Serie">@foreach (var item in company.Series.Where(item => item.Tipo == input.TipoComprobante)) { <option value="@item.Serie" selected="@(input.Serie == item.Serie)">@item.Serie</option> }</select></div>
+    <div class="adm-field"><partial name="_DatePicker" model="@(new DatePickerModel("FechaEmision", "Fecha de emisión *", DateOnly.TryParseExact(input.FechaEmision, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var issued) ? issued : null, Required: true))" /></div>
+    @if (input.CotizacionNumero is not null) { <div class="adm-field"><label>Cotización</label><p class="adm-quote-muted">@input.CotizacionNumero (se marcará como facturada al emitir)</p></div> }
+    <div class="adm-field adm-field-wide"><label>Cliente *</label>
+        <div class="adm-reference"><input type="hidden" name="ClienteId" value="@input.ClienteId" data-client-id /><input type="hidden" name="ClienteLabel" value="@input.ClienteLabel" data-client-text />
+        <span data-client-label>@(input.ClienteLabel ?? "Sin seleccionar")</span><button type="button" class="adm-button-secondary" data-pick-client>Buscar cliente</button></div>
+        <small>La factura requiere cliente con RUC. La boleta mayor a S/ 700 requiere DNI, CE o RUC.</small></div>
+    <div class="adm-field"><label for="invoice-contact">Contacto (correo del comprobante)</label><select id="invoice-contact" name="ContactoId" data-contact data-value="@input.ContactoId"><option value="">Sin contacto</option></select></div>
+    <div class="adm-field"><label for="invoice-currency">Moneda *</label><select id="invoice-currency" name="Moneda" data-currency><option value="PEN" selected="@(input.Moneda == "PEN")">Soles (S/)</option><option value="USD" selected="@(input.Moneda == "USD")">Dólares (US$)</option></select></div>
+    <div class="adm-field" data-exchange-field><label for="invoice-exchange">Tipo de cambio (venta)</label><input id="invoice-exchange" name="TipoCambio" value="@input.TipoCambio" inputmode="decimal" data-exchange-input />
+        <small>@(company.FechaTipoCambio is { } fx ? "Último registrado: " + Display.Date(fx) : "Registra el tipo de cambio del día.")</small></div>
+    <label class="adm-check"><input type="checkbox" name="PreciosIncluyenIGV" value="true" checked="@input.PreciosIncluyenIGV" data-includes-tax /> Los precios incluyen IGV</label>
+    <div class="adm-field" data-payment-field><label for="invoice-payment">Forma de pago *</label><select id="invoice-payment" name="FormaPago" data-payment><option value="CONTADO" selected="@(input.FormaPago == "CONTADO")">Contado</option><option value="CREDITO" selected="@(input.FormaPago == "CREDITO")">Crédito</option></select></div>
+    <div class="adm-field" data-payment-field><partial name="_DatePicker" model="@(new DatePickerModel("FechaVencimiento", "Vencimiento", DateOnly.TryParseExact(input.FechaVencimiento, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) ? due : null))" /></div>
+    <div class="adm-field"><label for="invoice-order">Orden de compra</label><input id="invoice-order" name="OrdenCompra" value="@input.OrdenCompra" maxlength="30" /></div>
+    <div class="adm-field adm-field-wide"><label for="invoice-notes">Observaciones</label><textarea id="invoice-notes" name="Observaciones" maxlength="1000" rows="2">@input.Observaciones</textarea></div>
+</div></section>
+
+<section class="adm-panel adm-master-form" data-note-section hidden="@(!isNote)"><h2>Nota de crédito</h2>
+<div class="adm-master-fields">
+    <div class="adm-field adm-field-wide"><label for="invoice-reference">Comprobante que modifica *</label><select id="invoice-reference" name="ReferenciaComprobanteId" data-reference data-value="@input.ReferenciaComprobanteId"><option value="">Selecciona el cliente y el comprobante</option>
+        @foreach (var item in Model.References) { <option value="@item.Id" selected="@(input.ReferenciaComprobanteId == item.Id)">@InvoiceTypes.Short(item.TipoComprobante) @InvoiceTypes.Number(item.Serie, item.Numero) · @Display.Date(item.FechaEmision) · @item.Moneda @Display.Money(item.Saldo)</option> }</select>
+        <small>Solo facturas y boletas emitidas del cliente con saldo. La serie de la nota debe ser de la misma familia (F o B).</small></div>
+    <div class="adm-field"><label for="invoice-reason">Motivo *</label><select id="invoice-reason" name="MotivoNotaCredito"><option value="">Selecciona</option>@foreach (var option in InvoiceTypes.CreditNoteReasons) { <option value="@option.Code" selected="@(input.MotivoNotaCredito == option.Code)">@option.Label</option> }</select></div>
+    <div class="adm-field adm-field-wide"><label for="invoice-support">Sustento *</label><input id="invoice-support" name="SustentoNotaCredito" value="@input.SustentoNotaCredito" maxlength="500" /></div>
+</div></section>
+
+<section class="adm-panel adm-master-form"><div class="adm-quote-panel-head"><h2>Ítems</h2><button type="button" class="adm-button-secondary" data-add-item>Agregar ítem</button></div>
+<div class="adm-table-wrap"><table class="adm-table adm-invoice-table"><thead><tr><th>Código</th><th>Descripción *</th><th>Unidad</th><th>Cantidad</th><th data-price-label>Valor unitario</th><th>IGV</th><th data-withholding-cell>Detracción</th><th>Valor venta</th><th>IGV</th><th>Importe</th><th><span class="adm-sr-only">Quitar</span></th></tr></thead>
+<tbody data-items>@for (var index = 0; index < input.Items.Count; index++) { await ItemRow(input.Items[index], index.ToString(CultureInfo.InvariantCulture)); }</tbody></table></div>
+<div class="adm-invoice-summary">
+    <div class="adm-invoice-withholding" data-withholding-box hidden><strong>Detracción</strong><p data-withholding-text></p></div>
+    <dl class="adm-quote-totals" aria-live="polite">
+        <div><dt>Op. gravadas</dt><dd data-total-taxed>0.00</dd></div><div><dt>Op. exoneradas</dt><dd data-total-exempt>0.00</dd></div><div><dt>Op. inafectas</dt><dd data-total-unaffected>0.00</dd></div>
+        <div><dt>IGV (@Display.Percent(Model.Rate))</dt><dd data-total-tax>0.00</dd></div><div class="adm-quote-grand"><dt>Total</dt><dd data-total>0.00</dd></div>
+        <div data-net-row hidden><dt>Neto pendiente de pago</dt><dd data-net>0.00</dd></div>
+    </dl>
+</div>
+</section>
+
+<section class="adm-panel adm-master-form" data-installments-section hidden="@(input.FormaPago != "CREDITO")"><div class="adm-quote-panel-head"><h2>Cuotas</h2>
+<div><button type="button" class="adm-button-secondary" data-single-installment>Una cuota por el neto</button> <button type="button" class="adm-button-secondary" data-add-installment>Agregar cuota</button></div></div>
+<p class="adm-quote-muted">Las cuotas deben sumar el neto pendiente de pago (total menos detracción). <strong data-installment-sum></strong></p>
+<div data-installments>@for (var index = 0; index < input.Cuotas.Count; index++) { await InstallmentRow(input.Cuotas[index], index.ToString(CultureInfo.InvariantCulture)); }</div>
+</section>
+
+<div class="adm-quote-actions"><button type="submit" class="adm-button-primary">Guardar borrador</button>
+@if (input.Id.HasValue) { <a class="adm-button-secondary" asp-action="Details" asp-route-id="@input.Id">Cancelar</a> } else { <a class="adm-button-secondary" asp-action="Index">Cancelar</a> }</div>
+</form>
+<template data-item-template>@{ await ItemRow(new InvoiceItemForm(), "__i__"); }</template>
+<template data-installment-template>@{ await InstallmentRow(new InvoiceInstallmentForm(), "__i__"); }</template>
+<dialog id="commercial-lookup" class="adm-modal" aria-labelledby="commercial-lookup-title"><header class="adm-modal-header"><h2 id="commercial-lookup-title">Seleccionar</h2><button type="button" class="adm-modal-close" data-close-lookup aria-label="Cerrar ayuda">×</button></header>
+<div class="adm-modal-body"><form data-lookup-search class="adm-filters"><label>Buscar<input name="search" maxlength="200" type="search" /></label><button class="adm-button-secondary">Buscar</button></form><p data-lookup-status role="status"></p>
+<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Código</th><th>Nombre</th><th>Detalle</th><th>Seleccionar</th></tr></thead><tbody data-lookup-rows></tbody></table></div>
+<footer class="adm-pagination"><button type="button" data-lookup-prev class="adm-button-secondary">Anterior</button><span data-lookup-page></span><button type="button" data-lookup-next class="adm-button-secondary">Siguiente</button></footer></div>
+<footer class="adm-modal-footer"><button type="button" class="adm-button-primary" data-close-lookup>Cerrar</button></footer></dialog>
+@section Scripts { <link rel="stylesheet" href="~/adm-commercial.css" asp-append-version="true" /><script type="module" src="~/adm-invoice.js" asp-append-version="true"></script> }

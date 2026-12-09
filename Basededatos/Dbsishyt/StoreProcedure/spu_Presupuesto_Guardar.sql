@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 08/12/2026 | Registra y audita la ejecucion terminada al guardar una emergencia con fecha y sin ejecucion previa. Corrige las fechas reales de la ejecucion automatica cuando cambia la fecha de la cotizacion.
 -- Firma: FRANCO LARA | Create date: 03/12/2026 | Actualiza la dirección fiscal y el ubigeo del cliente. Guarda el tipo de formato y valida material o unidad según el detalle.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Asigna PS o PPTO con contador propio y protege el tipo del numero emitido y registra la posicion del maestro de materiales. Conserva el formato historico de las partidas con posicion entera en el maestro.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Asigna un correlativo global sin reinicio por mes ni año.
@@ -62,7 +63,8 @@ BEGIN
             (N'Especialidad',150),(N'Coordinador',150),(N'Encargado',150),(N'Firmante',150),(N'CargoFirmante',150),(N'ZonaTexto',200),(N'Consideraciones',20000);
         IF EXISTS (SELECT 1 FROM OPENJSON(@Datos,N'$.Revision') AS dato INNER JOIN @Campos AS campo ON campo.Nombre=dato.[key] COLLATE DATABASE_DEFAULT WHERE LEN(dato.value)>campo.Limite)
             THROW 51306,N'[HYT_VALIDACION] Un campo de cabecera excede su longitud permitida.',1;
-        IF JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion') IS NOT NULL AND TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion'),23) IS NULL
+        DECLARE @FechaEjecucion DATE=TRY_CONVERT(DATE,NULLIF(TRIM(JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion')),N''),23);
+        IF NULLIF(TRIM(JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion')),N'') IS NOT NULL AND @FechaEjecucion IS NULL
             THROW 51305,N'[HYT_VALIDACION] Fecha de ejecución no válida.',1;
         BEGIN TRANSACTION;
         SET @Propia=1;
@@ -276,7 +278,7 @@ BEGIN
             SET @RevisionId=CONVERT(BIGINT,SCOPE_IDENTITY());
         END;
         UPDATE dbo.PresupuestoRevision SET FechaEmision=@Emision,ClienteNombre=@ClienteNombre,ClienteDocumento=@ClienteDocumento,ClienteDireccion=@ClienteDireccion,TiendaNombre=@TiendaNombre,TiendaDireccion=@TiendaDireccion,TiendaCodigo=@TiendaCodigo,
-            NumeroCotizacionCliente=(SELECT p.NumeroPresupuesto FROM dbo.Presupuesto AS p WHERE p.PresupuestoId=@PresupuestoId),FechaEjecucion=TRY_CONVERT(DATE,JSON_VALUE(@Datos,N'$.Revision.FechaEjecucion'),23),Trimestre=JSON_VALUE(@Datos,N'$.Revision.Trimestre'),
+            NumeroCotizacionCliente=(SELECT p.NumeroPresupuesto FROM dbo.Presupuesto AS p WHERE p.PresupuestoId=@PresupuestoId),FechaEjecucion=@FechaEjecucion,Trimestre=JSON_VALUE(@Datos,N'$.Revision.Trimestre'),
             VigenciaTexto=JSON_VALUE(@Datos,N'$.Revision.VigenciaTexto'),CodigoSAPProveedor=JSON_VALUE(@Datos,N'$.Revision.CodigoSAPProveedor'),ContratoMarco=JSON_VALUE(@Datos,N'$.Revision.ContratoMarco'),Especialidad=JSON_VALUE(@Datos,N'$.Revision.Especialidad'),
             Coordinador=JSON_VALUE(@Datos,N'$.Revision.Coordinador'),Encargado=JSON_VALUE(@Datos,N'$.Revision.Encargado'),Consideraciones=(SELECT dato.value FROM OPENJSON(@Datos,N'$.Revision') AS dato WHERE dato.[key]=N'Consideraciones'),
             Firmante=JSON_VALUE(@Datos,N'$.Revision.Firmante'),CargoFirmante=JSON_VALUE(@Datos,N'$.Revision.CargoFirmante'),ZonaTexto=JSON_VALUE(@Datos,N'$.Revision.ZonaTexto'),EmpresaSnapshotJson=@Empresa,DescripcionTrabajo=@Descripcion,TipoFormato=@Formato,
@@ -302,6 +304,56 @@ BEGIN
         SET @Registro=CONVERT(NVARCHAR(100),@PresupuestoId);
         SET @Cambios=(SELECT JSON_QUERY(@Anterior) AS Anterior,@ClienteId AS ClienteId,@TiendaId AS TiendaId,@Tipo AS TipoAtencion,@Descripcion AS Descripcion,@FechaSolicitud AS FechaSolicitud,@RevisionId AS RevisionId FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'Presupuesto',@Registro,@Accion,NULL,NULL,NULL,NULL,@Cambios;
+        DECLARE @MotivoEjecucionAutomatica NVARCHAR(1000)=N'Registro automático al guardar la cotización de emergencia.';
+        IF @Tipo=N'EMERGENCIA' AND @FechaEjecucion IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM dbo.Ejecucion AS ejecucion WHERE ejecucion.PresupuestoId=@PresupuestoId)
+        BEGIN
+            DECLARE @ResponsableEjecucion NVARCHAR(150)=NULLIF(TRIM(JSON_VALUE(@Datos,N'$.Revision.Encargado')),N'');
+            INSERT INTO dbo.Ejecucion
+                (PresupuestoId,Responsable,FechaInicioReal,FechaTerminoReal,Descripcion,Estado,UsuarioRegistro)
+            VALUES
+                (@PresupuestoId,@ResponsableEjecucion,@FechaEjecucion,@FechaEjecucion,@Descripcion,N'TERMINADA',@UsuarioId);
+
+            DECLARE @RegistroEjecucion NVARCHAR(100)=CONVERT(NVARCHAR(100),SCOPE_IDENTITY());
+            DECLARE @CambiosEjecucion NVARCHAR(MAX)=(SELECT @RevisionId AS RevisionId,@ResponsableEjecucion AS Responsable,
+                @FechaEjecucion AS FechaInicioReal,@FechaEjecucion AS FechaTerminoReal,@Descripcion AS Descripcion
+                FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
+            EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'Ejecucion',@RegistroEjecucion,N'CREAR',
+                NULL,N'TERMINADA',NULL,@MotivoEjecucionAutomatica,@CambiosEjecucion;
+        END
+        ELSE IF @Tipo=N'EMERGENCIA' AND @FechaEjecucion IS NOT NULL
+            AND @FechaEjecucion IS DISTINCT FROM TRY_CONVERT(DATE,JSON_VALUE(@AnteriorRevision,N'$.FechaEjecucion'),23)
+        BEGIN
+            DECLARE @EjecucionCorregidaId BIGINT,@InicioAnterior DATETIME2(3),@TerminoAnterior DATETIME2(3);
+            SELECT @EjecucionCorregidaId=ejecucion.EjecucionId,
+                @InicioAnterior=ejecucion.FechaInicioReal,@TerminoAnterior=ejecucion.FechaTerminoReal
+            FROM dbo.Ejecucion AS ejecucion WITH (UPDLOCK,HOLDLOCK)
+            WHERE ejecucion.PresupuestoId=@PresupuestoId AND ejecucion.Estado=N'TERMINADA'
+                AND (ejecucion.FechaInicioReal IS DISTINCT FROM @FechaEjecucion OR ejecucion.FechaTerminoReal IS DISTINCT FROM @FechaEjecucion)
+                AND EXISTS (
+                    SELECT 1 FROM dbo.EventoAuditoria AS evento
+                    WHERE evento.Entidad=N'Ejecucion' AND evento.RegistroId=CONVERT(NVARCHAR(100),ejecucion.EjecucionId)
+                        AND evento.Accion=N'CREAR' AND evento.Motivo=@MotivoEjecucionAutomatica
+                );
+
+            IF @EjecucionCorregidaId IS NOT NULL
+            BEGIN
+                UPDATE dbo.Ejecucion
+                SET FechaInicioReal=@FechaEjecucion,FechaTerminoReal=@FechaEjecucion,
+                    FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId
+                WHERE EjecucionId=@EjecucionCorregidaId;
+
+                DECLARE @RegistroCorregido NVARCHAR(100)=CONVERT(NVARCHAR(100),@EjecucionCorregidaId);
+                DECLARE @CambiosCorreccion NVARCHAR(MAX)=(SELECT @RevisionId AS RevisionId,
+                    JSON_QUERY((SELECT @InicioAnterior AS FechaInicioReal,@TerminoAnterior AS FechaTerminoReal
+                        FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES)) AS Anterior,
+                    JSON_QUERY((SELECT @FechaEjecucion AS FechaInicioReal,@FechaEjecucion AS FechaTerminoReal
+                        FOR JSON PATH,WITHOUT_ARRAY_WRAPPER)) AS Nuevo
+                    FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
+                EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'Ejecucion',@RegistroCorregido,N'ACTUALIZAR',
+                    N'TERMINADA',N'TERMINADA',NULL,N'Corrección de fecha desde la cotización de emergencia.',@CambiosCorreccion;
+            END;
+        END;
         DROP TABLE #Lineas;
         COMMIT TRANSACTION;
         SELECT p.PresupuestoId,r.RevisionId,p.NumeroPresupuesto AS NumeroInterno,r.NumeroRevision,p.VersionFila AS VersionPresupuesto,r.VersionFila AS VersionRevision

@@ -1,0 +1,45 @@
+@model AdmFralsetech.Web.Controllers.ChangePasswordInput
+@using AdmFralsetech.Web.Security
+@* Firma: FRANCO LARA - 07/11/2026 | Formulario de cambio de contraseña propio en una columna con controles de visibilidad. *@
+@{
+    var mandatory = User.HasClaim(AccessService.MandatoryPasswordClaim, "true");
+    ViewData["Title"] = mandatory ? "Cambia tu contraseña" : "Cambiar contraseña";
+}
+<header class="adm-page-header">
+    <div><h1>@ViewData["Title"]</h1>
+    <p>@(mandatory ? "Reemplaza la contraseña temporal para entrar a FralseTech." : "Usa tu contraseña actual para confirmar el cambio.")</p></div>
+</header>
+<form method="post" asp-controller="Account" asp-action="Index" class="adm-panel adm-master-form">
+    <div asp-validation-summary="All" class="adm-validation" role="alert"></div>
+    <div class="adm-master-fields adm-password-fields">
+        @if (!mandatory)
+        {
+            <div class="adm-field">
+                <label for="CurrentPassword">Contraseña actual</label>
+                <div class="adm-password-control">
+                    <input id="CurrentPassword" name="CurrentPassword" type="password" required maxlength="128" autocomplete="current-password" />
+                    <partial name="_PasswordToggle" model="@("CurrentPassword")" />
+                </div>
+            </div>
+        }
+        <div class="adm-field">
+            <label for="NewPassword">Nueva contraseña</label>
+            <div class="adm-password-control">
+                <input id="NewPassword" name="NewPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-rule" />
+                <partial name="_PasswordToggle" model="@("NewPassword")" />
+            </div>
+            <small id="password-rule">Usa al menos 12 caracteres.</small>
+        </div>
+        <div class="adm-field">
+            <label for="ConfirmPassword">Confirmar nueva contraseña</label>
+            <div class="adm-password-control">
+                <input id="ConfirmPassword" name="ConfirmPassword" type="password" required maxlength="128" autocomplete="new-password" />
+                <partial name="_PasswordToggle" model="@("ConfirmPassword")" />
+            </div>
+        </div>
+    </div>
+    <div class="adm-master-related">
+        <button class="adm-button-primary" type="submit">Guardar contraseña</button>
+        @if (!mandatory) { <a class="adm-button-secondary" href="/">Cancelar</a> }
+    </div>
+</form>

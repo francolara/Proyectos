@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 08/12/2026 | Muestra la posicion y el importe del presupuesto en el listado y la impresion de OC. Coloca Posicion junto al numero de OC.
 // Firma: FRANCO LARA - 02/12/2026 | Explica el requisito de envío al intentar registrar una OC o guía desde Seguimiento. Exige la aceptación al abrir un alta de Ejecución. Usa el avance documental para filtrar la OC del cliente y mostrar solo el siguiente paso disponible. Unifica el acceso a Guía y OC del cliente con Consultar según el permiso. Agrega la leyenda de estados de OC en el encabezado. Abre la guía desde la OC en el modo permitido por el perfil.
 // Firma: FRANCO LARA - 17/11/2026 | Abre en la OC el diálogo Facturado para referencias manuales y de Emisión.
 // Firma: FRANCO LARA - 10/11/2026 | Abre el comprobante emitido vinculado desde la acción Facturado de OC.
@@ -74,7 +75,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         return View(new DocumentListModel(definition,new GridModel{
             Label=definition.Title,Controller="Followup",Page=page,TotalRecords=data.Total,Query=query,RowQuery=new(){["kind"]=kind},
             Headers=GridHeaders(definition),
-            HeaderPartials=definition.Code=="OC"?new Dictionary<int,string>{[4]="_OrderStatusLegend"}:null,
+            HeaderPartials=definition.Code=="OC"?new Dictionary<int,string>{[5]="_OrderStatusLegend"}:null,
             Rows=data.Rows.Select(row=>BuildRow(definition,row)).ToArray()
         },new FilterModel{Texts=definition.Code is "OC" or "GUIA"?[]:[new("client","Cliente (nombre)",client??""),new("store","Tienda (nombre)",store??"")],
             Controller="Followup",WithDates=true,From=first,To=last,Search=search??"",Placeholder="Número, presupuesto, cliente o tienda",
@@ -94,7 +95,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
                     ListingReport.Text(row,"PresupuestoNumero"), ListingReport.Text(row,"ClienteNombre"), ListingReport.Text(row,"TiendaNombre"),
                     order ? ListingReport.Text(row,"NumeroOCCliente") : "", ListingReport.Text(row,"Adjuntos") }));
 
-        return new(null, ["OC del cliente", "Emisión", "Recepción", "Presupuesto", "Cliente", "Tienda", "Estado", "Moneda", "Importe", "Seguimiento"],
+        return new(null, ["OC del cliente", "Posición", "Emisión", "Recepción", "Presupuesto", "Cliente", "Tienda", "Estado", "Moneda", "Importe del presupuesto", "Seguimiento"],
             rows.Select(row =>
             {
                 row.TryGetProperty("Facturado", out var invoice);
@@ -109,7 +110,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
                     Add("Comprobante emitido", ListingReport.Text(row,"NumeroComprobante"));
                     if (number.Length > 0) Add("Comprobante", series.Length > 0 ? $"{series}-{number}" : number);
                 }
-                return new[] { ListingReport.Text(row,"NumeroDocumento"), ListingReport.Date(row,"FechaDocumento"), ListingReport.Date(row,"FechaRecepcionOC"),
+                return new[] { ListingReport.Text(row,"NumeroDocumento"), ListingReport.Text(row,"Posicion"), ListingReport.Date(row,"FechaDocumento"), ListingReport.Date(row,"FechaRecepcionOC"),
                     ListingReport.Text(row,"PresupuestoNumero"), ListingReport.Text(row,"ClienteNombre"), ListingReport.Text(row,"TiendaNombre"),
                     ReportDisplay.State(ListingReport.Text(row,"Estado")), ListingReport.Text(row,"CodigoMoneda"),
                     ListingReport.Money(ListingReport.Amount(row,"Importe")), string.Join("\n", references) };
@@ -319,13 +320,14 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         var cells=new[]{"NumeroInterno","NumeroDocumento","PresupuestoNumero","ClienteNombre","Estado","FechaDocumento","FechaRegistro","UsuarioRegistro","FechaActualizacion","UsuarioActualizacion","Adjuntos"}.Where(name=>(kind.Code!="OC"||name is not ("FechaRegistro" or "UsuarioRegistro" or "FechaActualizacion" or "UsuarioActualizacion"))&&(kind.Code!="GUIA"||name!="Estado")).Select(name=>name=="ClienteNombre"?BudgetRecord.Text(row,name)+" / "+BudgetRecord.Text(row,"TiendaNombre"):DocumentDetailsModel.Display(row,name)).ToList();
         if(kind.Code=="OC")
         {
-            cells[4]=ReportDisplay.State(BudgetRecord.Text(row,"Estado"));
+            cells.Insert(2, DocumentDetailsModel.Display(row,"Posicion"));
+            cells[5]=ReportDisplay.State(BudgetRecord.Text(row,"Estado"));
             if(User.HasClaim(AccessService.PermissionClaim,"PRESUPUESTOS.CONSULTAR")&&long.TryParse(BudgetRecord.Text(row,"PresupuestoId"),out var budgetId))
-                cellActions[2]=new(Url.Action("Details","Budget",new{id=budgetId})!,Label:"Abrir presupuesto",Navigate:true);
+                cellActions[3]=new(Url.Action("Details","Budget",new{id=budgetId})!,Label:"Abrir presupuesto",Navigate:true);
             cells.Add(DocumentDetailsModel.Display(row,"CodigoMoneda"));cells.Add(DocumentDetailsModel.Display(row,"Importe"));
             var confirmation=BudgetRecord.Text(row,"NumeroConfirmacion");cells.Add(string.IsNullOrEmpty(confirmation)?"Pendiente":confirmation);
             if(long.TryParse(BudgetRecord.Text(row,"Adjuntos"),out var ocFiles)&&ocFiles>0)
-                cellActions[6]=new(Url.Action(nameof(Attachments),new{kind="oc-cliente",id=BudgetRecord.Text(row,"Id")})!,Label:"Ver adjuntos de la OC");
+                cellActions[7]=new(Url.Action(nameof(Attachments),new{kind="oc-cliente",id=BudgetRecord.Text(row,"Id")})!,Label:"Ver adjuntos de la OC");
             if(User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.CONSULTAR")&&long.TryParse(BudgetRecord.Text(row,"ConfirmacionId"),out var confirmationId))
             {
                 var canEditConfirmation=BudgetRecord.Text(row,"Estado")=="CONFIRMADO" && User.HasClaim(AccessService.PermissionClaim,"CONFIRMACIONES.MODIFICAR");
@@ -356,7 +358,7 @@ public sealed class FollowupController(IDocumentRepository repository,IDocumentF
         catch(MaintenanceException error){return Conflict(error.Message);}
     }    private IReadOnlyList<string> GridHeaders(DocumentKind kind)
     {
-        var headers=(kind.Code=="OC"?new[]{"Registro interno","OC del cliente","Presupuesto","Cliente / tienda","Estado","Emisión","Adjuntos","Moneda","Importe","Confirmación del cliente","Guía"}:new[]{"Registro","Documento","Presupuesto","Cliente / tienda","Estado","Fecha","Registro","Registrado por","Actualización","Actualizado por","Adjuntos"}).ToList();
+        var headers=(kind.Code=="OC"?new[]{"Registro interno","OC del cliente","Posición","Presupuesto","Cliente / tienda","Estado","Emisión","Adjuntos","Moneda","Importe del presupuesto","Confirmación del cliente","Guía"}:new[]{"Registro","Documento","Presupuesto","Cliente / tienda","Estado","Fecha","Registro","Registrado por","Actualización","Actualizado por","Adjuntos"}).ToList();
         if(kind.Code=="GUIA")headers.Remove("Estado");
         return headers;
     }}

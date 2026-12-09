@@ -1,0 +1,86 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Configuración de FralseTech en tres bloques (empresa, cotización y SUNAT), firmas y accesos a IGV, correlativo y series. *@
+@using AdmFralsetech.Web.ViewModels.Maintenance
+@using AdmFralsetech.Application.Maintenance
+@model CompanyModel
+@{
+    ViewData["Title"] = "Configuración";
+    var sections = new[]
+    {
+        ("company", "Datos de la empresa", "Identificación del emisor que aparece en cotizaciones y comprobantes.", CompanySettings.Definition.Fields.Where(f => !CompanySettings.QuotationFields.Contains(f.Name) && !CompanySettings.SunatFields.Contains(f.Name))),
+        ("quotation", "Cotizaciones", "Encabezado, validez, firmante y consideraciones que se proponen al crear una cotización.", CompanySettings.Definition.Fields.Where(f => CompanySettings.QuotationFields.Contains(f.Name))),
+        ("sunat", "Facturación electrónica", "Parámetros para emitir directamente a SUNAT.", CompanySettings.Definition.Fields.Where(f => CompanySettings.SunatFields.Contains(f.Name)))
+    };
+}
+<header class="adm-page-header"><div><h1>Configuración</h1><p>Datos del emisor, formato de cotización y parámetros de facturación electrónica.</p></div>
+<div class="adm-master-related"><a class="adm-button-secondary" asp-controller="TaxRate" asp-action="Index">Vigencias del IGV</a><a class="adm-button-secondary" asp-action="QuotationNumber">Correlativo de cotizaciones</a><a class="adm-button-secondary" asp-action="Series">Series de comprobantes</a></div></header>
+@if (TempData["Notice"] is string notice) { <p class="adm-alert" role="status">@notice</p> }
+<form asp-action="Save" method="post" class="adm-master-form adm-config-form" data-adm-save><div asp-validation-summary="All" class="adm-validation" role="alert"></div>
+<input name="Id" type="hidden" value="@Model.Input.Id" /><input name="RowVersion" type="hidden" value="@Model.Input.RowVersion" />
+<fieldset disabled="@(!Model.CanEdit)" class="adm-budget-fieldset"><legend class="adm-sr-only">Configuración</legend>
+@foreach (var (key, title, help, fields) in sections)
+{
+    <section class="adm-panel adm-config-section" aria-labelledby="config-@key"><h2 id="config-@key">@title</h2><p class="adm-muted">@help</p><div class="adm-master-fields">
+    @foreach (var field in fields)
+    {
+        var value = Model.Input.Fields.GetValueOrDefault(field.Name);
+        <div class="adm-field @(field.Kind is "LongText" or "Ubigeo" ? "adm-field-wide" : null)"><label for="company-@field.Name">@field.Label @(field.Required ? "*" : "")</label>
+        @if (field.Kind == "Ubigeo")
+        {
+            <div data-ubigeo data-value="@value"><div class="adm-master-fields">
+            @foreach (var level in new[] { ("Departments", "Departamento"), ("Provinces", "Provincia"), ("Districts", "Distrito") })
+            { <div class="adm-field"><label for="company-@level.Item1">@level.Item2</label><select id="company-@level.Item1" data-ubigeo-level="@level.Item1" name="@(level.Item1 == "Districts" ? "Fields[CodigoUbigeo]" : null)"><option value="">Selecciona</option>@foreach (var option in Model.Catalogs.GetValueOrDefault(level.Item1) ?? []) { <option value="@option.Code">@option.Label</option> }</select></div> }
+            </div></div>
+        }
+        else if (field.Kind == "LongText") { <textarea id="company-@field.Name" name="Fields[@field.Name]" rows="@(field.Name switch { "ConsideracionesCotizacion" => 7, "CuentasBancarias" => 4, _ => 2 })" maxlength="@field.MaxLength">@value</textarea> }
+        else if (field.Kind == "Select")
+        {
+            <select id="company-@field.Name" name="Fields[@field.Name]" required="@field.Required">@foreach (var option in Model.Catalogs.GetValueOrDefault(field.Catalog ?? "") ?? []) { <option value="@option.Code" selected="@(option.Code == value)">@option.Label</option> }</select>
+        }
+        else { <input id="company-@field.Name" name="Fields[@field.Name]" value="@value" maxlength="@field.MaxLength" required="@field.Required" type="@(field.Kind == "Email" ? "email" : "text")" inputmode="@(field.Kind == "Integer" || field.Name is "Ruc" or "CodigoEstablecimiento" ? "numeric" : null)" /> }
+        @if (field.Hint is not null) { <small>@field.Hint</small> }
+        </div>
+    }
+    </div>
+    @if (key == "sunat") { <p class="adm-muted">La emisión usa tu usuario secundario SOL y el certificado digital gratuito de SUNAT; se configuran en la etapa de facturación.</p> }
+    </section>
+}
+@if (Model.CanEdit) { <button type="submit" class="adm-button-primary">Guardar configuración</button> }</fieldset></form>
+<section class="adm-panel adm-master-form" aria-labelledby="company-signature-heading">
+    <h2 id="company-signature-heading">Firmas para cotizaciones</h2>
+    @if (Model.CanEdit)
+    {
+        <form method="post" asp-action="UploadSignature" enctype="multipart/form-data" data-adm-save>
+            <div class="adm-master-fields">
+                <div class="adm-field"><label for="signature-name">Nombre de la firma</label><input id="signature-name" name="signatureName" maxlength="150" required /></div>
+                <div class="adm-field"><label for="budget-signature">Firma en JPG o PNG (hasta 2 MB)</label><input id="budget-signature" type="file" name="signature" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required /></div>
+            </div>
+            <label class="adm-budget-revalue"><input type="checkbox" name="defaultSignature" value="true" /> Usar como predeterminada</label>
+            <p><button type="submit" class="adm-button-primary">Agregar firma</button></p>
+        </form>
+    }
+    @if (Model.Signatures.Count > 0)
+    {
+        <div class="adm-table-wrap"><table class="adm-table">
+            <thead><tr><th>Firma</th><th>Nombre</th><th>Estado</th><th>Predeterminada</th>@if (Model.CanEdit) { <th>Acciones</th> }</tr></thead>
+            <tbody>
+            @foreach (var signature in Model.Signatures)
+            {
+                <tr>
+                    <td><img src="@Url.Action("Signature", new { id = signature.FirmaId })" alt="Firma @signature.Nombre" class="adm-signature-preview" loading="lazy" /></td>
+                    <td>@signature.Nombre</td><td>@(signature.Activo ? "Activa" : "Inactiva")</td><td>@(signature.Predeterminada ? "Sí" : "—")</td>
+                    @if (Model.CanEdit)
+                    {
+                        <td><div class="adm-grid-actions">
+                            @if (signature.Activo && !signature.Predeterminada) { <form method="post" asp-action="SignatureState"><input type="hidden" name="id" value="@signature.FirmaId" /><button class="adm-button-secondary" type="submit">Usar por defecto</button></form> }
+                            <form method="post" asp-action="SignatureState"><input type="hidden" name="id" value="@signature.FirmaId" /><input type="hidden" name="active" value="@(!signature.Activo ? "true" : "false")" /><button class="adm-button-secondary" type="submit">@(signature.Activo ? "Inactivar" : "Reactivar")</button></form>
+                        </div></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    else { <p class="adm-muted">Aún no hay firmas registradas.</p> }
+</section>
+@if (Model.Record is not null) { <partial name="_TraceSummary" model="@(AdmFralsetech.Web.ViewModels.Shared.TraceSummary.From(Model.Record.Text))" /> }
+@section Scripts { <script src="~/adm-ubigeo.js" asp-append-version="true" defer></script> }

@@ -210,6 +210,7 @@
     "Script/032_PermisosAdministracion.sql",
     "Tablas/ProveedorHYT.sql",
     "Script/093_ReferenciaComprobantePagoProveedorHYT.sql",
+    "Script/095_PosicionOrdenCompraCliente.sql",
     "Tablas/CostoProveedorPresupuesto.sql",
     "Tablas/ComprobanteHYT.sql",
     "Script/048_FechaVencimientoComprobanteHYT.sql",

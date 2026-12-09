@@ -6,7 +6,8 @@ public sealed record FieldDefinition(string Name, string Label, string Kind, boo
 public sealed record EntityDefinition(string Key, string Title, string DatabaseName, string Permission,
     IReadOnlyList<FieldDefinition> Fields, string? ParentField, bool HasZones);
 public sealed record MaintenanceRow(long Id, string Code, string Description, string Status, string? Extra,
-    DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? UpdatedAt, string? UpdatedBy, string? ClientCode = null, string? ClientName = null, string? StoreName = null, bool? AffectedByWithholding = null, string? SapCode = null, decimal? PricePen = null, decimal? PriceUsd = null, int? Position = null, string? UnitName = null, string? StoreFico = null);
+    DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? UpdatedAt, string? UpdatedBy, string? ClientCode = null, string? ClientName = null, string? StoreName = null, bool? AffectedByWithholding = null, string? SapCode = null, decimal? PricePen = null, decimal? PriceUsd = null, int? Position = null, string? UnitName = null, string? StoreFico = null,
+    string? UnitCode = null, string? PriceTaxTreatment = null);
 public sealed record MaintenancePage(IReadOnlyList<MaintenanceRow> Rows, long Total, int Page);
 public sealed record AuditEntry(string Action, string User, DateTimeOffset RecordedAt, string? PreviousState, string? NewState, string? Changes);
 public sealed record RecordSnapshot(long Id, IReadOnlyDictionary<string, JsonElement> Values,

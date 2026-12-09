@@ -1,0 +1,49 @@
+# Firma: FRANCO LARA - 05/12/2026 | Servicio AdmFralsetech en Contabo. Plantilla sin activar: revisar redes, dominio y secretos antes de usar.
+name: admfralsetech
+services:
+  admfralsetech-web:
+    image: ${ADM_IMAGE:?Definir imagen versionada de AdmFralsetech}
+    restart: unless-stopped
+    env_file:
+      - ${ADM_ENV_FILE:-./admfralsetech.env}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Security__DataProtectionPath: /var/lib/admfralsetech/keys
+      Sunat__CertificatePath: /run/secrets/sunat-certificado.pfx
+      ReverseProxy__KnownProxy: ${ADM_TRUSTED_PROXY_IP:?Verificar IP del proxy vista desde el contenedor}
+      AllowedHosts: ${ADM_DOMAIN:?Definir dominio real de AdmFralsetech}
+    ports:
+      - "127.0.0.1:${ADM_HOST_PORT:-5260}:8080"
+    volumes:
+      - admfralsetech-keys:/var/lib/admfralsetech/keys
+    secrets:
+      - source: sunat-certificado
+        target: /run/secrets/sunat-certificado.pfx
+    networks:
+      - backend
+      - egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+secrets:
+  sunat-certificado:
+    file: ${ADM_SUNAT_CERT_FILE:?Ruta del certificado digital PFX fuera de Git (root:root 0640 legible por el UID de la app)}
+volumes:
+  admfralsetech-keys:
+networks:
+  backend:
+    external: true
+    name: ${ADM_BACKEND_NETWORK:?Verificar red privada SQL existente}
+  egress:
+    external: true
+    name: ${ADM_EGRESS_NETWORK:?Verificar red de salida existente (SUNAT y Cloudflare)}

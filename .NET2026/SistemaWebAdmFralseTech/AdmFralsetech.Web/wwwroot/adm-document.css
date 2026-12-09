@@ -1,0 +1,73 @@
+/* Firma: FRANCO LARA - 05/12/2026 | Documentos A4 de FralseTech (cotización y comprobantes): cabecera con logo en recuadro oscuro, paleta de marca y salida de impresión. */
+:root { --doc-ink: #0F1B2D; --doc-brand: #448EF7; --doc-blue: #2F74DB; --doc-link: #1F5FC4; --doc-steel: #DDE9F4; --doc-cyan: #BDE6F7; --doc-muted: #5B6676; --doc-line: #DCE3EC; }
+* { box-sizing: border-box; }
+body.adm-doc-body { margin: 0; background: #E9EEF5; color: var(--doc-ink); font: 13px/1.5 "Segoe UI", Arial, sans-serif; }
+.adm-doc-toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; align-items: center; padding: 10px 24px; background: var(--doc-ink); color: #fff; }
+.adm-doc-toolbar button { background: var(--doc-blue); color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; min-height: 40px; cursor: pointer; font: inherit; font-weight: 600; }
+.adm-doc-toolbar button:hover { background: var(--doc-link); }
+.adm-doc-toolbar span { font-size: 13px; color: #C9D6E8; }
+.adm-doc { width: 210mm; min-height: 297mm; margin: 24px auto; background: #fff; padding: 14mm 14mm 12mm; box-shadow: 0 10px 30px rgba(15, 27, 45, .12); display: flex; flex-direction: column; gap: 14px; }
+.adm-doc h1, .adm-doc h2, .adm-doc h3, .adm-doc p { margin: 0; }
+.adm-doc-header { display: flex; justify-content: space-between; align-items: stretch; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid var(--doc-brand); }
+.adm-doc-brand { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.adm-doc-logo { background: var(--doc-ink); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; justify-content: center; min-width: 120px; }
+.adm-doc-logo img { width: 104px; height: auto; display: block; }
+.adm-doc-brand h1 { font-size: 18px; letter-spacing: -.01em; }
+.adm-doc-brand p { color: var(--doc-muted); font-size: 12px; }
+.adm-doc-brand .adm-doc-ruc { color: var(--doc-ink); font-weight: 700; font-size: 12.5px; }
+.adm-doc-id { border: 2px solid var(--doc-ink); border-radius: 10px; min-width: 62mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; gap: 2px; }
+.adm-doc-id span { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--doc-link); }
+.adm-doc-id strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.adm-doc-id small { font-size: 11px; color: var(--doc-muted); }
+.adm-doc-meta { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+.adm-doc-meta > div, .adm-doc-meta dl { background: #F6F9FD; border: 1px solid var(--doc-line); border-radius: 8px; padding: 10px 12px; margin: 0; }
+.adm-doc-meta h2, .adm-doc-block h3 { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--doc-link); margin-bottom: 4px; }
+.adm-doc-attn { margin-top: 6px !important; color: var(--doc-muted); }
+.adm-doc dl div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.adm-doc dt { color: var(--doc-muted); }
+.adm-doc dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-doc-subject h2 { font-size: 16px; }
+.adm-doc-subject p { color: var(--doc-muted); white-space: pre-line; margin-top: 4px; }
+.adm-doc-table { width: 100%; border-collapse: collapse; }
+.adm-doc-table th { background: var(--doc-ink); color: #fff; font-size: 11px; font-weight: 600; text-align: left; padding: 7px 8px; }
+.adm-doc-table th:first-child { border-radius: 6px 0 0 0; } .adm-doc-table th:last-child { border-radius: 0 6px 0 0; }
+.adm-doc-table td { padding: 7px 8px; border-bottom: 1px solid var(--doc-line); vertical-align: top; }
+.adm-doc-table td p { color: var(--doc-muted); font-size: 12px; white-space: pre-line; margin-top: 2px; }
+.adm-doc-table tbody tr:nth-child(even) td { background: #FAFCFE; }
+.adm-doc-group td { background: var(--doc-steel) !important; font-weight: 700; color: var(--doc-ink); }
+.adm-doc-table-light td { background: #fff !important; }
+.adm-doc-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adm-doc-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--doc-cyan); font-size: 10.5px; font-weight: 600; }
+.adm-doc-totals { display: grid; grid-template-columns: minmax(0, 1fr) 72mm; gap: 14px; align-items: start; }
+.adm-doc-words { background: #F6F9FD; border-left: 3px solid var(--doc-brand); padding: 8px 10px; font-weight: 600; font-size: 12px; }
+.adm-doc-totals dl { margin: 0; border: 1px solid var(--doc-line); border-radius: 8px; padding: 8px 12px; }
+.adm-doc-grand { border-top: 2px solid var(--doc-ink); margin-top: 4px; padding-top: 6px !important; font-size: 15px; }
+.adm-doc-grand dt { color: var(--doc-ink) !important; font-weight: 700; }
+.adm-doc-note { font-size: 11.5px; color: var(--doc-muted); border: 1px dashed var(--doc-line); border-radius: 6px; padding: 6px 10px; }
+.adm-doc-block { break-inside: avoid; }
+.adm-doc-text { white-space: pre-line; }
+.adm-doc-milestones { margin: 0; padding-left: 18px; }
+.adm-doc-milestones li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dotted var(--doc-line); }
+.adm-doc-conditions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.adm-doc-signature { margin-top: auto; align-self: flex-end; text-align: center; min-width: 70mm; padding-top: 8px; break-inside: avoid; }
+.adm-doc-signature img { max-height: 70px; max-width: 200px; display: block; margin: 0 auto 2px; }
+.adm-doc-signature p:first-of-type { border-top: 1px solid var(--doc-ink); padding-top: 4px; }
+.adm-doc-signature p { font-size: 12px; }
+.adm-doc-footer { border-top: 1px solid var(--doc-line); padding-top: 8px; text-align: center; font-size: 11px; color: var(--doc-muted); }
+/* Comprobante electrónico */
+.adm-doc-legal { display: grid; grid-template-columns: 30mm minmax(0, 1fr); gap: 12px; align-items: center; border: 1px solid var(--doc-line); border-radius: 8px; padding: 8px 10px; }
+.adm-doc-legal img { width: 30mm; height: 30mm; image-rendering: pixelated; }
+.adm-doc-legal p { font-size: 11px; color: var(--doc-muted); word-break: break-all; }
+.adm-doc-state { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--doc-steel); font-weight: 700; font-size: 11px; }
+.adm-doc-watermark { position: fixed; inset: 40% 0 auto; text-align: center; font-size: 72px; font-weight: 800; color: rgba(47, 116, 219, .08); transform: rotate(-24deg); pointer-events: none; }
+@page { size: A4; margin: 0; }
+@media print {
+    body.adm-doc-body { background: #fff; }
+    .adm-doc-toolbar { display: none; }
+    .adm-doc { margin: 0; box-shadow: none; width: auto; min-height: 297mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* 08/12/2026: cuentas bancarias de la empresa en la cotización. */
+.adm-doc-bank { border: 1px solid #DDE9F4; border-left: 4px solid #448EF7; border-radius: 8px; padding: 10px 14px; background: #F5F9FE; break-inside: avoid; }
+.adm-doc-bank h3 { margin-top: 0; }
+.adm-doc-bank .adm-doc-text { font-variant-numeric: tabular-nums; }

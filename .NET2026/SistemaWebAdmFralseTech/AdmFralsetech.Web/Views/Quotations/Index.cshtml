@@ -1,0 +1,21 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Listado de cotizaciones vigentes con KPI por estado, búsqueda, filtro de estado e impresión. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model QuotationListModel
+@{ ViewData["Title"] = "Cotizaciones"; }
+<header class="adm-page-header"><div><h1>Cotizaciones</h1><p>Propuestas comerciales por cliente, con versiones, estados y conversión a comprobante.</p></div>
+<div class="adm-master-related">
+@if (Model.CanPrint) { <a class="adm-button-secondary" asp-action="Index" asp-all-route-data="@Model.Grid.PrintQuery()" target="_blank" rel="noopener">Imprimir listado</a> }
+@if (Model.CanCreate) { <a class="adm-button-primary" asp-action="New">Nueva cotización</a> }
+</div></header>
+@if (TempData["Notice"] is string notice) { <p class="adm-success-notice" role="status">@notice</p> }
+<section class="adm-state-kpis" style="--adm-kpi-count:@Model.Kpis.Count" aria-label="Cotizaciones por estado">
+@foreach (var kpi in Model.Kpis) { <article><h2><a asp-action="Index" asp-route-state="@kpi.Code">@kpi.Label</a></h2><strong>@kpi.Count.ToString("N0")</strong></article> }
+</section>
+<form method="get" class="adm-filters" asp-action="Index">
+<div class="adm-field"><label for="quotation-search">Buscar por número, cliente o asunto</label><input id="quotation-search" name="search" value="@Model.Search" maxlength="200" type="search" /></div>
+<div class="adm-field"><label for="quotation-state">Estado</label><select id="quotation-state" name="state"><option value="">Todos</option>@foreach (var code in QuotationStates.Filter) { <option value="@code" selected="@(Model.State == code)">@QuotationStates.Label(code)</option> }</select></div>
+<button class="adm-button-primary" type="submit">Buscar</button><a class="adm-button-secondary" asp-action="Index">Limpiar</a>
+</form>
+<partial name="_Grid" model="Model.Grid" />

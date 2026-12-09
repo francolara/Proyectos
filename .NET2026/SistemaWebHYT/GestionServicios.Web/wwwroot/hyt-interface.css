@@ -105,6 +105,15 @@ body{color:var(--hyt-text);background:var(--hyt-background)}
 form[data-budget-form] .hyt-budget-table{table-layout:fixed;width:100%;min-width:1300px}
 form[data-budget-form] .hyt-budget-table th,form[data-budget-form] .hyt-budget-table td{min-width:0;padding:10px 8px;vertical-align:middle}
 form[data-budget-form] .hyt-budget-table .hyt-col-item{width:3%}
+form[data-budget-form][data-read-only="false"] .hyt-budget-table .hyt-col-item{width:7%}
+.hyt-budget-item-order{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.hyt-budget-drag-handle{display:grid;place-items:center;min-width:18px;min-height:32px;cursor:grab;color:var(--hyt-muted)}
+.hyt-budget-drag-handle:active{cursor:grabbing}
+.hyt-budget-order-buttons{display:flex;gap:2px;margin-inline-start:auto}
+.hyt-budget-table .hyt-budget-order-buttons button{min-width:24px;min-height:28px;padding:2px 4px}
+.hyt-budget-order-buttons button[aria-disabled="true"]{opacity:.45;cursor:default}
+.hyt-budget-table tr[data-line-drop="before"] td{box-shadow:inset 0 2px var(--hyt-link)}
+.hyt-budget-table tr[data-line-drop="after"] td{box-shadow:inset 0 -2px var(--hyt-link)}
 form[data-budget-form] .hyt-budget-table .hyt-col-material{width:34%}
 form[data-budget-form] .hyt-budget-table .hyt-col-position{width:6%}
 form[data-budget-form] .hyt-budget-table .hyt-col-sap{width:9%}
@@ -769,8 +778,21 @@ input[data-hyt-money] {
 .hyt-pdf-merge [role="status"]:empty { display: none; }
 .hyt-pdf-files { margin: 0; padding-inline-start: 32px; }
 .hyt-pdf-file { padding: 8px 0; border-bottom: 1px solid var(--hyt-border); }
-.hyt-pdf-file[draggable="true"] { cursor: grab; }
+.hyt-pdf-output > input { max-width: 32rem; }
+.hyt-pdf-drag-handle { display: inline-grid; place-items: center; width: 24px; min-height: 32px; color: var(--hyt-muted); }
+.hyt-pdf-drag-handle[draggable="true"] { cursor: grab; }
+.hyt-pdf-drag-handle[draggable="true"]:active { cursor: grabbing; }
+.hyt-pdf-use-name { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.hyt-pdf-file[data-pdf-drop="before"] { box-shadow: inset 0 2px var(--hyt-link); }
+.hyt-pdf-file[data-pdf-drop="after"] { box-shadow: inset 0 -2px var(--hyt-link); }
 .hyt-pdf-file-content { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .hyt-pdf-file-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .hyt-pdf-file-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .hyt-pdf-file-actions button { min-height: 44px; }
+
+/* Firma: FRANCO LARA | Create date: 08/12/2026 | Compacta el boton Seleccionar en la ayuda de materiales. Estiliza los controles y el destino de reordenamiento de partidas y PDF. */
+#budget-lookup .hyt-budget-material-select {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 0.875rem;
+}

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 08/12/2026 | Usa el subtotal sin IGV para el reporte Presupuesto y sus sumas por moneda. Reporta la posicion de OC y el total de la revision de presupuesto vinculada. Incluye la fecha y hora de envio de esa revision.
 -- Firma: FRANCO LARA | Create date: 04/12/2026 | Agrega Cuadro de envío con datos de la revisión y contactos activos por cargo y nombre de tienda en Tienda/Centro PEW. Agrega Cuadro de pendientes de OC y Cuadro de pendientes HES con sus filtros y referencias.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Aplica el estado comercial en reportes, filtros y presupuestos ganados. Usa los estados calculados de OC para mostrar, imprimir y filtrar.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Consulta la referencia vigente como fuente de facturación de la OC.
@@ -72,8 +73,10 @@ BEGIN
             CASE WHEN @EsPresupuesto=1 THEN flujo.Estado ELSE flujoOC.Estado END AS Estado,
             CASE WHEN @EsPresupuesto=1 THEN p.FechaRegistro ELSE oc.FechaRegistro END AS FechaRegistro,
             CASE WHEN @EsPresupuesto=1 THEN actual.CodigoMoneda ELSE fuente.CodigoMoneda END AS CodigoMoneda,
-            CASE WHEN @EsCuadro=1 THEN actual.Subtotal WHEN @EsPresupuesto=1 THEN actual.Total ELSE COALESCE(oc.Importe,fuente.Total) END AS Total,
-            CASE WHEN @VerOC=1 THEN oc.NumeroRegistroInterno END AS OCInterno,CASE WHEN @VerOC=1 THEN oc.NumeroOCCliente END AS NumeroCliente,CASE WHEN @VerOC=1 THEN oc.FechaRegistro END AS OCRegistro,
+            CASE WHEN @EsPresupuesto=1 THEN actual.Subtotal ELSE fuente.Total END AS Total,
+            CASE WHEN @Reporte=N'OC_CLIENTE' AND @VerPresupuesto=1 THEN fuente.FechaEnvio END AS FechaEnvioPresupuesto,
+            CASE WHEN @Reporte=N'OC_CLIENTE' AND @VerPresupuesto=1 THEN fuente.HoraEnvio END AS HoraEnvioPresupuesto,
+            CASE WHEN @VerOC=1 THEN oc.NumeroRegistroInterno END AS OCInterno,CASE WHEN @VerOC=1 THEN oc.NumeroOCCliente END AS NumeroCliente,CASE WHEN @VerOC=1 THEN oc.Posicion END AS PosicionOC,CASE WHEN @VerOC=1 THEN oc.FechaRegistro END AS OCRegistro,
             CASE WHEN @VerOC=1 AND oc.OrdenCompraId IS NOT NULL THEN flujoOC.Estado END AS EstadoOC,
             CASE WHEN @VerGuia=1 THEN guia.NumeroActa END AS Guia,CASE WHEN @VerGuia=1 AND guia.GuiaId IS NOT NULL THEN N'Guía' END AS TipoGuia,
             CASE WHEN @VerGuia=1 THEN guia.FechaRegistro END AS GuiaRegistro,CASE WHEN @VerGuia=1 THEN guia.FechaActa END AS GuiaFecha,
@@ -132,7 +135,7 @@ BEGIN
         DELETE reporte FROM #Reporte AS reporte WHERE @Situacion IS NOT NULL AND NOT
             ((@Situacion=N'SIN_CONFIRMAR' AND reporte.Situacion=N'SIN CONFIRMAR') OR (@Situacion=N'CONFIRMADAS' AND reporte.Situacion IN(N'TRABAJO PENDIENTE',N'GUÍA PENDIENTE',N'LISTA PARA MARCAR')) OR (@Situacion=N'LISTAS' AND reporte.Situacion=N'LISTA PARA MARCAR') OR (@Situacion=N'FACTURADAS' AND reporte.Situacion=N'FACTURADA'));
         SELECT COALESCE((SELECT reporte.Id,reporte.Numero,reporte.PresupuestoNumero,reporte.PresupuestoRegistro,reporte.TipoAtencion,reporte.Coordinador,reporte.Encargado,reporte.FechaEmision,reporte.Fico,reporte.CentroPew,reporte.FechaEjecucion,reporte.Realizado,reporte.AnularHes,reporte.DescripcionTrabajo,reporte.ClienteNombre,reporte.TiendaNombre,reporte.EstadoPresupuesto,reporte.Estado,reporte.FechaRegistro,reporte.CodigoMoneda,reporte.Total,
-            reporte.OCInterno,reporte.NumeroCliente,reporte.OCRegistro,reporte.EstadoOC,reporte.Guia,reporte.TipoGuia,reporte.GuiaRegistro,reporte.GuiaFecha,
+            reporte.FechaEnvioPresupuesto,reporte.HoraEnvioPresupuesto,reporte.OCInterno,reporte.NumeroCliente,reporte.PosicionOC,reporte.OCRegistro,reporte.EstadoOC,reporte.Guia,reporte.TipoGuia,reporte.GuiaRegistro,reporte.GuiaFecha,
             reporte.EjecucionId,reporte.EjecucionRegistro,reporte.EjecucionInicio,reporte.EjecucionTermino,reporte.Confirmacion,reporte.ConfirmacionRegistro,reporte.ConfirmacionFecha,
             reporte.TipoComprobante,reporte.Serie,reporte.NumeroComprobante,reporte.FacturadoRegistro,reporte.ComprobanteFecha,reporte.Facturado,
             CASE WHEN @VerFactura=1 AND @VerConfirmacion=1 THEN reporte.Situacion END AS Situacion

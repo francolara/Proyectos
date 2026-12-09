@@ -1,0 +1,10 @@
+/* Firma: FRANCO LARA - 05/11/2026 | Indicador HYT accesible, visible sobre popups, sin interrumpir campos, con movimiento reducido y contraste en ambos temas. */
+.adm-loading{position:fixed;inset:auto 20px 20px auto;margin:0;max-width:min(420px,calc(100vw - 32px));display:flex;align-items:center;gap:14px;padding:18px 22px;border:1px solid var(--adm-border,#DCE3EC);border-left:4px solid #2F74DB;border-radius:10px;background:var(--adm-surface,#fff);color:var(--adm-text,#0F1B2D);box-shadow:0 8px 30px #0002;font:14px/1.5 "Segoe UI",Arial,sans-serif;z-index:2147483647;pointer-events:none}
+.adm-loading[hidden]{display:none!important}.adm-loading::backdrop{background:transparent;pointer-events:none}
+.adm-loading-spinner{width:24px;height:24px;flex:0 0 24px;border:3px solid var(--adm-border,#e4e4e4);border-top-color:#2F74DB;border-radius:50%;animation:adm-loading-turn .8s linear infinite}
+.adm-is-submitting{opacity:.65;cursor:wait;pointer-events:none}
+.adm-captcha{margin:16px 0;padding:16px;border:1px solid var(--adm-border,#DCE3EC);border-radius:10px;background:var(--adm-surface-alt,#fafafa)}.adm-captcha[hidden],.adm-turnstile[hidden]{display:none}.adm-captcha img{display:block;width:260px;max-width:100%;height:auto;margin:0 0 12px}.adm-captcha input{text-transform:uppercase;letter-spacing:.15em}.adm-captcha-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.adm-captcha button,.adm-captcha-switch{min-height:44px;padding:8px 12px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;background:var(--adm-surface,#fff);color:var(--adm-text,#0F1B2D);cursor:pointer}.adm-captcha-status{font-size:13px;color:var(--adm-muted,#5B6676)}.adm-captcha p{line-height:1.5}
+@keyframes adm-loading-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.adm-loading-spinner{animation:none;border-style:dotted}}
+@media(max-width:600px){.adm-loading{right:16px;bottom:16px;padding:14px 16px}}
+@media print{.adm-loading{display:none!important}}

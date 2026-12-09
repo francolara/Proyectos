@@ -1,0 +1,31 @@
+@* Firma: FRANCO LARA - 19/11/2026 | Retira la leyenda de la barra de impresión de reportes HYT. *@
+@* Firma: FRANCO LARA - 10/11/2026 | Barra de impresión y exportación CSV con estilo compartido. *@
+@* Firma: FRANCO LARA - 09/11/2026 | Plantilla común de impresión horizontal para reportes HYT. *@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] | FralseTech</title>
+    <link rel="stylesheet" href="~/adm-reports.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/adm-report-toolbar.css" asp-append-version="true" />
+    <script src="~/adm-report-actions.js" asp-append-version="true" defer></script>
+</head>
+<body class="adm-report-print">
+    <nav class="adm-print-toolbar" aria-label="Impresión del reporte">
+        <button type="button" data-report-print>Imprimir / Guardar PDF</button>
+        <button type="button" data-report-csv>Exportar CSV</button>
+    </nav>
+    <main class="adm-report">
+        <header class="adm-report-brand">
+            <img src="~/images/logo-fralsetech.webp" alt="FralseTech" />
+            <div>
+                <h1>FRALSE TECH S.A.C.</h1>
+                <p>@ViewData["ReportSubtitle"]</p>
+            </div>
+        </header>
+        @RenderBody()
+        <footer class="adm-report-footer">@ViewData["ReportFooter"]</footer>
+    </main>
+</body>
+</html>

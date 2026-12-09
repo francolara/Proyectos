@@ -1,0 +1,86 @@
+@* Firma: FRANCO LARA - 05/12/2026 | Ficha de cotización: estado efectivo, acciones por transición (enviar, aceptar, rechazar, vencer), nueva versión, comprobante, versiones e historial. *@
+@{ViewData["Wide"]=true;}
+@using AdmFralsetech.Application.Commercial
+@using AdmFralsetech.Web.ViewModels.Commercial
+@model QuotationDetailModel
+@{
+    var record = Model.Record;
+    ViewData["Title"] = "Cotización " + record.Titulo;
+    var state = record.Estado;
+    string Money(decimal value) => Display.Money(record.MonedaSimbolo, value);
+}
+<header class="adm-page-header"><div><h1>Cotización @record.Titulo <span class="adm-quote-badge adm-quote-badge-@state.ToLowerInvariant()">@QuotationStates.Label(state)</span></h1>
+<p>@record.Asunto</p></div>
+<div class="adm-master-related">
+<a class="adm-button-secondary" asp-action="Index">Volver al listado</a>
+@if (Model.CanPrint) { <a class="adm-button-secondary" asp-action="Print" asp-route-id="@record.Id" target="_blank" rel="noopener">Imprimir / PDF</a> }
+@if (Model.CanEdit && record.Editable) { <a class="adm-button-primary" asp-action="Edit" asp-route-id="@record.Id">Editar</a> }
+</div></header>
+@if (TempData["Notice"] is string notice) { <p class="adm-success-notice" role="status">@notice</p> }
+@if (TempData["Error"] is string failure) { <p class="adm-validation" role="alert">@failure</p> }
+@if (!record.Vigente) { <p class="adm-validation" role="status">Esta versión fue reemplazada. Consulta la versión vigente en el bloque de versiones.</p> }
+
+@if (record.Vigente)
+{
+<section class="adm-panel adm-quote-actions-panel" aria-label="Acciones de la cotización">
+@if (Model.CanChangeState && state == "BORRADOR") { <form method="post" asp-action="State" asp-route-id="@record.Id"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><input type="hidden" name="state" value="ENVIADA" /><button class="adm-button-primary">Marcar como enviada</button></form> }
+@if (Model.CanChangeState && state is "ENVIADA" or "VENCIDA")
+{
+    <form method="post" asp-action="State" asp-route-id="@record.Id"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><input type="hidden" name="state" value="ACEPTADA" /><button class="adm-button-primary">Aceptada por el cliente</button></form>
+    <form method="post" asp-action="State" asp-route-id="@record.Id" class="adm-quote-inline"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><input type="hidden" name="state" value="RECHAZADA" /><label class="adm-field">Motivo del rechazo<input name="reason" maxlength="500" required /></label><button class="adm-button-secondary">Rechazada</button></form>
+    @if (record.EstadoRegistrado == "ENVIADA" && state == "ENVIADA") { <form method="post" asp-action="State" asp-route-id="@record.Id"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><input type="hidden" name="state" value="VENCIDA" /><button class="adm-button-secondary">Marcar vencida</button></form> }
+}
+@if (Model.CanEdit && state is "ENVIADA" or "RECHAZADA" or "VENCIDA") { <form method="post" asp-action="NewVersion" asp-route-id="@record.Id"><input type="hidden" name="rowVersion" value="@record.VersionFila" /><button class="adm-button-secondary">Crear nueva versión</button></form> }
+@if (Model.CanInvoice && state == "ACEPTADA") { <a class="adm-button-primary" asp-controller="Invoices" asp-action="FromQuotation" asp-route-quotationId="@record.Id">Generar comprobante</a> }
+@if (state == "BORRADOR" && !Model.CanChangeState) { <p class="adm-quote-muted">Un usuario con permiso de estados debe marcarla como enviada.</p> }
+</section>
+}
+
+<section class="adm-panel adm-quote-summary">
+<dl class="adm-quote-facts">
+    <div><dt>Cliente</dt><dd>@record.ClienteCodigo · @record.ClienteNombre<br /><span class="adm-quote-muted">@record.ClienteTipoDocumentoLabel @record.ClienteNumeroDocumento</span></dd></div>
+    <div><dt>Atención</dt><dd>@(record.ContactoNombre ?? "—")@if (record.ContactoCargo is not null) { <br /><span class="adm-quote-muted">@record.ContactoCargo</span> }</dd></div>
+    <div><dt>Emisión · vence</dt><dd>@Display.Date(record.FechaEmision) · @Display.Date(record.FechaVencimiento) (@record.ValidezDias días)</dd></div>
+    <div><dt>Moneda · IGV</dt><dd>@record.Moneda · @Display.Percent(record.TasaIGV) · @(record.PreciosIncluyenIGV ? "precios con IGV" : "precios sin IGV")</dd></div>
+    <div><dt>Total</dt><dd class="adm-quote-amount">@Money(record.Total)</dd></div>
+    @if (record.CodigoDetraccion is not null) { <div><dt>Detracción</dt><dd>Código @record.CodigoDetraccion · @Display.Percent((record.PorcentajeDetraccion ?? 0) / 100)</dd></div> }
+    @if (record.MotivoEstado is not null) { <div><dt>Motivo del estado</dt><dd>@record.MotivoEstado</dd></div> }
+</dl>
+@if (record.Resumen is not null) { <p class="adm-quote-text">@record.Resumen</p> }
+</section>
+
+<section class="adm-panel"><h2 class="adm-quote-h2">Ítems</h2>
+<div class="adm-table-wrap" tabindex="0"><table class="adm-table"><thead><tr><th>#</th><th>Sección</th><th>Descripción</th><th>Modalidad</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>IGV</th><th>Detracción</th></tr></thead><tbody>
+@foreach (var item in record.Items)
+{
+    <tr class="@(item.Opcional ? "adm-quote-optional" : null)"><td>@item.Orden</td><td>@(item.Seccion ?? "—")</td><td><strong>@item.Descripcion</strong>@if (item.Opcional) { <span class="adm-quote-badge">Opcional</span> }@if (item.DescripcionLarga is not null) { <br /><span class="adm-quote-muted">@item.DescripcionLarga</span> }@if (item.ProductoCodigo is not null) { <br /><span class="adm-quote-muted">@item.ProductoCodigo</span> }</td>
+    <td>@QuotationStates.Modality(item.Modalidad)</td><td>@Display.Quantity(item.Cantidad) @item.UnidadMedida</td><td>@Display.Money(item.PrecioUnitario)</td><td>@Display.Money(item.Importe)</td><td>@item.AfectacionIGV</td><td>@(item.CodigoDetraccion ?? "—")</td></tr>
+}
+</tbody></table></div>
+<dl class="adm-quote-totals"><div><dt>Subtotal</dt><dd>@Money(record.Subtotal)</dd></div><div><dt>IGV</dt><dd>@Money(record.Igv)</dd></div><div class="adm-quote-grand"><dt>Total</dt><dd>@Money(record.Total)</dd></div></dl>
+</section>
+
+@if (record.Hitos.Count > 0)
+{
+<section class="adm-panel"><h2 class="adm-quote-h2">Hitos de pago</h2><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>#</th><th>Hito</th><th>Porcentaje</th><th>Monto</th></tr></thead><tbody>
+@foreach (var hito in record.Hitos) { <tr><td>@hito.Orden</td><td>@hito.Descripcion</td><td>@hito.Porcentaje.ToString("0.##") %</td><td>@Money(Math.Round(record.Total * hito.Porcentaje / 100, 2, MidpointRounding.AwayFromZero))</td></tr> }
+</tbody></table></div></section>
+}
+
+@foreach (var block in record.Secciones) { <section class="adm-panel"><h2 class="adm-quote-h2">@block.Titulo</h2><p class="adm-quote-text">@block.Contenido</p></section> }
+
+<section class="adm-panel adm-quote-two">
+<div><h2 class="adm-quote-h2">Versiones</h2><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Versión</th><th>Emisión</th><th>Estado</th><th>Total</th></tr></thead><tbody>
+@foreach (var version in record.Versiones) { <tr><td>@if (version.Id == record.Id) { <strong>v@(version.Version) (esta)</strong> } else { <a asp-action="Details" asp-route-id="@version.Id">v@(version.Version)</a> }</td><td>@Display.Date(version.FechaEmision)</td><td>@QuotationStates.Label(version.Estado)</td><td>@Money(version.Total)</td></tr> }
+</tbody></table></div>
+@if (record.Comprobantes.Count > 0)
+{
+    <h2 class="adm-quote-h2">Comprobantes</h2><ul class="adm-quote-list">@foreach (var invoice in record.Comprobantes) { <li><a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.Id">@invoice.Serie-@(invoice.Numero?.ToString("00000000") ?? "borrador")</a> · @invoice.Estado · @Money(invoice.Total)</li> }</ul>
+}
+</div>
+<div><h2 class="adm-quote-h2">Historial</h2><ol class="adm-quote-timeline">
+@foreach (var item in record.Historial) { <li><strong>@item.Accion</strong> · @item.Usuario · @PeruDate.Display(item.FechaRegistro)@if (item.EstadoNuevo is not null) { <br /><span class="adm-quote-muted">@(item.EstadoAnterior is null ? "" : QuotationStates.Label(item.EstadoAnterior) + " → ")@QuotationStates.Label(item.EstadoNuevo)</span> }@if (item.Motivo is not null) { <br /><span class="adm-quote-muted">@item.Motivo</span> }</li> }
+</ol>
+<p class="adm-quote-muted">Registrado por @record.UsuarioRegistro el @PeruDate.Display(record.FechaRegistro)@if (record.FechaActualizacion.HasValue) { <text> · actualizado por @record.UsuarioActualizacion el @PeruDate.Display(record.FechaActualizacion.Value)</text> }</p></div>
+</section>
+@section Scripts { <link rel="stylesheet" href="~/adm-commercial.css" asp-append-version="true" /> }

@@ -1,0 +1,375 @@
+/* Componentes reutilizables FralseTech. Los colores se heredan del tema del host. */
+.adm-modal{width:min(960px,calc(100vw - 32px));max-height:calc(100dvh - 32px);border:1px solid var(--adm-border,#DCE3EC);border-radius:14px;padding:0;color:var(--adm-black,#0F1B2D);background:var(--adm-surface,white);box-shadow:0 24px 80px #0003}.adm-modal::backdrop{background:#0008}.adm-modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px;border-bottom:1px solid var(--adm-border,#DCE3EC)}.adm-modal-header h2{font-size:20px;margin:0}.adm-modal-header p{font-size:14px;color:var(--adm-muted,#5B6676);margin:8px 0 0}.adm-modal-close{font:inherit;font-size:24px;width:44px;height:44px;flex-shrink:0;cursor:pointer;background:var(--adm-surface,white);border:1px solid var(--adm-border,#ddd);border-radius:6px}.adm-modal-body{padding:24px;overflow-x:auto}.adm-modal-footer{padding:16px 24px;border-top:1px solid var(--adm-border,#DCE3EC);display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}.adm-date-picker label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}.adm-date-control{display:flex;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;background:var(--adm-surface,white);overflow:hidden;min-width:0}.adm-date-control input{border:0;min-width:0;width:100%;padding:12px;color:var(--adm-text,#0F1B2D);background:var(--adm-surface,white);font:inherit;cursor:pointer}.adm-date-trigger{border:0;background:var(--adm-surface,white);min-width:44px;min-height:44px;display:grid;place-items:center;cursor:pointer;color:var(--adm-text,#333)}.adm-date-control:focus-within{outline:3px solid var(--adm-red,#2F74DB);outline-offset:2px}.adm-date-control input:focus,.adm-date-trigger:focus{outline:none}.adm-date-control:has(input.invalid){border-color:var(--adm-red,#2F74DB)}.adm-calendar{max-width:400px;margin:auto}.adm-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;text-transform:capitalize}.adm-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.adm-calendar-grid button{min-height:44px;border:1px solid transparent;background:var(--adm-surface,white);border-radius:6px;font:inherit;color:var(--adm-text,#0F1B2D);cursor:pointer}.adm-calendar-grid button:hover{background:var(--adm-surface-alt,#F5F8FC)}.adm-calendar-grid button.is-selected{background:var(--adm-red,#2F74DB);color:white;font-weight:700}.adm-calendar-grid button:focus-visible{outline:2px solid var(--adm-red,#2F74DB);outline-offset:1px}.adm-calendar-weekday{text-align:center;color:var(--adm-muted,#5B6676);font-size:11px;padding:8px 0}.adm-filters{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:20px;border:1px solid var(--adm-border,#DCE3EC);border-radius:10px;background:var(--adm-surface,white);margin-bottom:24px}.adm-filters .adm-field{flex:1;min-width:200px;margin:0}.adm-filters .adm-date-picker{width:180px}.adm-filters-actions{display:flex;gap:8px}.adm-filter-error{flex-basis:100%;color:var(--adm-red,#2F74DB);font-size:14px}@media(max-width:600px){.adm-modal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.adm-modal-header,.adm-modal-body{padding:16px}.adm-modal-footer{padding:12px 16px}.adm-filters{padding:16px}.adm-filters .adm-field,.adm-filters .adm-date-picker{width:100%;flex-basis:100%}.adm-filters-actions{width:100%}.adm-filters-actions button{flex:1}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+.adm-modal.adm-modal-compact{width:min(440px,calc(100vw - 16px))}
+
+.adm-date-field{width:180px}.adm-date-field label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}.adm-pagination nav{display:flex;gap:8px}.adm-button-secondary{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}[aria-disabled="true"]{opacity:.5;cursor:default}@media(max-width:600px){.adm-filters .adm-date-field{width:100%;flex-basis:100%}}
+
+.app-date-picker {
+  position: relative;
+  width: 100%;
+}
+
+.app-date-picker-native {
+  position: absolute !important;
+  inset: auto !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.app-date-picker-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid rgba(145, 164, 189, 0.28);
+  border-radius: 0.95rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 249, 255, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.app-date-picker-control:focus-within,
+.app-date-picker.is-open .app-date-picker-control {
+  border-color: rgba(13, 110, 253, 0.46);
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12), 0 14px 26px rgba(15, 46, 89, 0.08);
+}
+
+.app-date-picker-display {
+  min-height: 3rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none !important;
+  font-weight: 700;
+  color: var(--adm-black);
+}
+
+.app-date-picker-display:focus {
+  box-shadow: none !important;
+}
+
+.app-date-picker-display::placeholder {
+  color: rgba(96, 112, 137, 0.78);
+  font-weight: 600;
+}
+
+.app-date-picker-trigger {
+  min-width: 3.1rem;
+  padding-inline: 0.85rem;
+  border: 0;
+  border-left: 1px solid rgba(145, 164, 189, 0.2);
+  border-radius: 0 0.95rem 0.95rem 0;
+  background: linear-gradient(180deg, rgba(248, 252, 255, 0.98) 0%, rgba(235, 243, 255, 0.96) 100%);
+  color: var(--adm-black);
+  font-size: 1rem;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.app-date-picker-trigger:hover,
+.app-date-picker-trigger:focus {
+  background: linear-gradient(180deg, rgba(237, 245, 255, 1) 0%, rgba(225, 236, 255, 1) 100%);
+  color: #0b63f1;
+}
+
+.app-date-picker-control.is-disabled {
+  background: #eef3f8;
+  opacity: 0.74;
+}
+
+.app-date-picker-control.is-disabled .app-date-picker-display,
+.app-date-picker-control.is-disabled .app-date-picker-trigger {
+  cursor: not-allowed;
+}
+
+.app-date-picker-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2000;
+  width: 20rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.9rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(145, 164, 189, 0.24);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 24px 48px rgba(15, 46, 89, 0.18);
+  backdrop-filter: blur(14px);
+}
+
+.app-date-picker-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.app-date-picker-nav {
+  width: 2.35rem;
+  height: 2.35rem;
+  border: 1px solid rgba(145, 164, 189, 0.2);
+  border-radius: 0.8rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f6ff 100%);
+  color: var(--adm-black);
+  font-weight: 900;
+}
+
+/* Firma: FRANCO LARA - 01/12/2026 | Controles de mes y año del calendario HYT. */
+.app-date-picker-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 5rem);
+  gap: 4px;
+}
+
+.app-date-picker-title select,
+.app-date-picker-title input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+  border: 1px solid var(--adm-border, #DCE3EC);
+  border-radius: 6px;
+  background: var(--adm-input, white);
+  color: var(--adm-text, #0F1B2D);
+  font: inherit;
+}
+
+.app-date-picker-title select {
+  text-transform: capitalize;
+}
+
+.app-date-picker-weekdays,
+.app-date-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.app-date-picker-weekdays {
+  margin-bottom: 0.55rem;
+}
+
+.app-date-picker-weekdays span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.75rem;
+  color: var(--adm-muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.app-date-picker-day {
+  min-height: 2.2rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--adm-black);
+  font-size: 0.88rem;
+  font-weight: 700;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.app-date-picker-day:hover,
+.app-date-picker-day:focus {
+  background: #e9f2ff;
+  color: #0d56c9;
+  transform: translateY(-1px);
+}
+
+.app-date-picker-day.is-other-month {
+  color: rgba(96, 112, 137, 0.45);
+}
+
+.app-date-picker-day.is-today {
+  border: 1px solid rgba(13, 110, 253, 0.3);
+  background: rgba(13, 110, 253, 0.08);
+  color: #0d56c9;
+}
+
+.app-date-picker-day.is-selected {
+  background: linear-gradient(135deg, var(--adm-black) 0%, var(--adm-red) 100%);
+  color: #fff;
+  box-shadow: 0 10px 18px rgba(13, 89, 198, 0.24);
+}
+
+.app-date-picker-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(145, 164, 189, 0.18);
+}
+
+.app-date-picker-footer button {
+  min-height: 2.2rem;
+  padding: 0.45rem 0.7rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--adm-muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.app-date-picker-footer button:hover,
+.app-date-picker-footer button:focus {
+  background: #eef4ff;
+  color: var(--adm-black);
+}
+
+
+.app-date-picker-control{border-radius:6px;background:var(--adm-surface,white);border-color:#aaa}.app-date-picker-display{width:100%;padding:12px;font:inherit;color:var(--adm-text,#0F1B2D);min-width:0}.app-date-picker-trigger{border-radius:0 6px 6px 0;background:var(--adm-surface,white);color:var(--adm-text,#333);cursor:pointer;display:grid;place-items:center}.app-date-picker-control:focus-within,.app-date-picker.is-open .app-date-picker-control{border-color:var(--adm-red);box-shadow:0 0 0 3px #2F74DB20}.app-date-picker-trigger:hover,.app-date-picker-trigger:focus{background:var(--adm-hover,#EEF5FE);color:var(--adm-red)}.app-date-picker-nav{background:var(--adm-surface,white);cursor:pointer;font-size:20px}.app-date-picker-day:hover,.app-date-picker-day:focus,.app-date-picker-day.is-today{background:var(--adm-hover,#EEF5FE);color:var(--adm-red)}.app-date-picker-day.is-today{border-color:var(--adm-red)}.app-date-picker-day.is-selected{background:var(--adm-red);color:white;box-shadow:none}.app-date-picker-footer button{cursor:pointer}.app-date-picker-footer button:hover{background:var(--adm-hover,#EEF5FE);color:var(--adm-red)}.app-date-picker-panel[hidden]{display:none}
+
+/* Firma: FRANCO LARA - 03/11/2026 | Fichas, ayudas y presupuestos HYT adaptables, precisión de dos decimales, contención de etiquetas accesibles y consulta documental. */
+.adm-page-header{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:24px}.adm-page-header h1{margin:0;letter-spacing:-.025em}.adm-page-header p{color:var(--adm-muted)}.adm-page-header a{text-decoration:none}.adm-master-form,.adm-master-trace{padding:24px;margin-bottom:24px}.adm-master-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.adm-master-fields .adm-field{min-width:0;margin:12px 0}.adm-master-fields select{width:100%;min-height:46px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:10px;background:var(--adm-surface,white);color:var(--adm-text,#0F1B2D)}.adm-reference{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:46px}.adm-reference [data-reference-label]{flex:1;min-width:100px;color:var(--adm-text,#0F1B2D);overflow-wrap:anywhere}.adm-master-fields small{color:var(--adm-muted)}
+/* Firma: FRANCO LARA - 04/12/2026 | Presenta los selectores emergentes con borde rojo según la selección y texto en negrita. */
+.adm-store-form [data-field="Nombre"] > input { min-height: 60px; }
+.adm-store-picker-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 12px;
+    border: 1px solid var(--adm-control-border, #aaa);
+    border-radius: 6px;
+    background: var(--adm-surface, white);
+    color: var(--adm-text, #0F1B2D);
+    font: inherit;
+    text-align: start;
+}
+button.adm-store-picker-box, .adm-store-picker-clear { cursor: pointer; }
+button.adm-store-picker-box {
+    border-color: color-mix(in srgb, var(--adm-red) 48%, var(--adm-control-border, #aaa));
+}
+button.adm-store-picker-box:hover,
+.adm-store-picker[data-has-selection="true"] > button.adm-store-picker-box {
+    border-color: var(--adm-red);
+}
+.adm-store-picker-box:focus-visible, .adm-store-picker-clear:focus-visible {
+    outline: 2px solid var(--adm-red);
+    outline-offset: 2px;
+}
+.adm-store-picker-box span,
+:root[data-adm-theme=dark] .adm-field .adm-store-picker-box span { color: var(--adm-text, #0F1B2D); font-weight: 700; }
+.adm-popup-picker {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+}
+.adm-popup-picker .adm-store-picker-clear {
+    justify-self: start;
+    width: auto;
+}
+.adm-popup-picker .adm-popup-picker-source {
+    position: absolute !important;
+    width: 1px !important;
+    min-width: 0 !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+button.adm-popup-inline-action,
+.adm-field .adm-popup-inline-value {
+    border-color: color-mix(in srgb, var(--adm-red) 48%, var(--adm-control-border, #aaa));
+    color: var(--adm-text, #0F1B2D);
+    font-weight: 700;
+}
+button.adm-popup-inline-action:hover,
+.adm-field .adm-popup-inline-value[data-has-selection="true"] {
+    border-color: var(--adm-red);
+}
+
+.adm-store-picker-empty { display: flex; align-items: center; gap: 10px; }
+.adm-store-picker-search {
+    position: relative;
+    flex: 0 0 14px;
+    height: 14px;
+    margin-inline-end: 3px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+}
+.adm-store-picker-search::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 2px;
+    inset-inline-start: 9px;
+    inset-block-start: 9px;
+    transform: rotate(45deg);
+    transform-origin: left center;
+    background: currentColor;
+}
+.adm-store-picker-value { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.adm-store-picker-name { font-size: 1rem; }
+.adm-store-picker-code { font-size: .8125rem; }
+.adm-store-picker-code:empty { display: none; }
+.adm-store-picker-change { flex: none; text-decoration: underline; font-size: .875rem; }
+.adm-store-picker-clear {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--adm-muted);
+    font: inherit;
+    font-size: .875rem;
+    text-decoration: underline;
+}
+.adm-store-picker[data-has-selection="true"] .adm-store-picker-empty,
+.adm-store-picker[data-has-selection="false"] button .adm-store-picker-value,
+.adm-store-picker[data-has-selection="false"] .adm-store-picker-change,
+.adm-store-picker[data-has-selection="false"] .adm-store-picker-clear {
+    display: none;
+}
+
+.adm-master-zones{margin:24px 0;border-top:1px solid var(--adm-border);padding-top:16px}.adm-master-zones h2,.adm-master-trace h2{font-size:18px}.adm-master-zones [data-zone-values]{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.adm-master-zones label{display:flex;gap:8px;align-items:center;min-height:44px;padding:8px;border:1px solid var(--adm-border);border-radius:6px}.adm-master-related{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.adm-audit-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:12px}.adm-master-trace article{padding:12px 0;border-bottom:1px solid var(--adm-border)}.adm-master-trace summary{padding:12px 0;cursor:pointer}.adm-master-trace nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:16px}.adm-validation.validation-summary-errors{padding:16px;background:var(--adm-hover,#EEF5FE);border-left:3px solid var(--adm-red);margin-bottom:16px}.adm-validation.validation-summary-valid{display:none}#master-lookup input[type=search]{min-height:44px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:10px;width:100%}#master-lookup input[type=checkbox]{width:24px;height:24px;accent-color:var(--adm-red)}@media(max-width:700px){.adm-master-fields{grid-template-columns:minmax(0,1fr)}.adm-master-form,.adm-master-trace{padding:16px}.adm-page-header{gap:12px}.adm-page-header h1{font-size:26px}}
+
+.adm-master-form input[type=checkbox]{accent-color:var(--adm-red)}
+
+.adm-budget-fieldset{border:0;margin:0;padding:0;min-width:0}.adm-budget-fieldset legend{font-size:20px;font-weight:600;margin-bottom:16px}.adm-budget-fieldset textarea{width:100%;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:12px;font:inherit;resize:vertical;min-width:0}.adm-budget-fieldset h2{font-size:20px;margin-top:32px}.adm-budget-lines{margin-top:24px}.adm-budget-table{min-width:1380px}.adm-budget-table td{vertical-align:top}.adm-budget-table input,.adm-budget-table select,.adm-budget-table textarea,.adm-commercial-detail :is(input,textarea){width:100%;min-height:44px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:8px;background:var(--adm-surface,white);color:var(--adm-text,#0F1B2D)}.adm-budget-table input[readonly]{background:var(--adm-surface-alt,#f4f4f4)}.adm-budget-table th:nth-child(2){min-width:320px}.adm-budget-table td:nth-child(3),.adm-budget-table td:nth-child(4){min-width:100px}.adm-budget-table td:nth-child(5),.adm-budget-table td:nth-child(6){min-width:180px}.adm-budget-table label:not(.adm-sr-only){font-size:12px;display:block;margin:12px 0 6px}.adm-budget-table summary{padding:12px 0;cursor:pointer;min-height:44px}.adm-budget-table .adm-master-fields{grid-template-columns:minmax(0,1fr)}.adm-budget-table td:last-child button{margin-bottom:8px}.adm-budget-revalue{display:flex;align-items:flex-start;gap:12px;line-height:1.6;margin:24px 0}.adm-budget-revalue input{width:20px;height:20px;flex-shrink:0}.adm-budget-totals{border-top:1px solid var(--adm-border);margin:24px 0;padding-top:16px}.adm-budget-totals dl{display:grid;grid-template-columns:1fr auto;gap:12px 32px;max-width:460px;margin-left:auto}.adm-budget-totals dt,.adm-budget-totals dd{margin:0;font-variant-numeric:tabular-nums}.adm-budget-totals dd{text-align:right;font-weight:600}.adm-budget-totals p{color:var(--adm-muted)}#budget-lookup{width:min(1200px,calc(100vw - 32px))}#budget-lookup input[type=search]{padding:10px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;min-height:44px;width:100%}@media(max-width:700px){#budget-lookup{width:calc(100vw - 16px)}.adm-budget-totals dl{width:100%}.adm-budget-fieldset h2{font-size:18px}}
+
+.adm-budget-lines .adm-table-wrap{position:relative}.adm-budget-table .adm-sr-only{left:0;top:0}
+
+.adm-budget-scroll-hint{font-size:13px;color:var(--adm-muted)}
+
+
+.adm-document-summary{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,3fr);gap:12px 24px}.adm-document-summary dt{color:var(--adm-muted)}.adm-document-summary dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}@media(max-width:700px){.adm-document-summary{grid-template-columns:minmax(0,1fr);gap:4px}.adm-document-summary dd{margin-bottom:12px}}
+
+[data-document-form] textarea{width:100%;min-width:0;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:12px;font:inherit;resize:vertical}[data-document-form] .adm-form-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+
+.adm-grid-actions{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:150px}.adm-grid-actions a{display:flex;align-items:center;min-height:44px;padding:4px 0}
+
+.adm-document-attachment{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 0;border-bottom:1px solid var(--adm-border);overflow-wrap:anywhere}.adm-document-attachment>a,.adm-document-attachment>label{display:inline-flex;align-items:center;gap:8px;min-height:44px}.adm-document-attachment small{flex-basis:100%;color:var(--adm-muted)}
+
+.adm-filters select{width:100%;min-height:46px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:10px;background:var(--adm-surface,white);color:var(--adm-text,#0F1B2D)}
+
+/* Firma: FRANCO LARA - 05/11/2026 | Tarifas contextuales, tablas móviles, código en encabezado y campos por persona y columnas de cliente, enlaces y colores semánticos para ambos temas. */
+.adm-material-tariffs{margin-top:24px;padding:20px}.adm-material-tariffs .adm-table{min-width:1350px}.adm-material-tariffs .adm-table-wrap{max-width:100%;overflow-x:auto}.adm-material-tariffs .adm-grid-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:16px}.adm-material-tariffs .adm-grid-actions a{padding:10px 16px;text-decoration:none;justify-content:center}.adm-material-price-dialog{width:calc(100vw - 32px);max-width:1200px;max-height:94dvh}.adm-material-price-dialog iframe{display:block;width:100%;height:calc(90dvh - 80px);border:0;background:var(--adm-surface,white)}.adm-compact-master main{padding:16px;max-width:1200px;margin:auto}.adm-compact-master .adm-page-header{margin-bottom:16px}@media(max-width:600px){.adm-material-price-dialog{width:calc(100vw - 16px)}.adm-material-tariffs{padding:16px}}
+
+.adm-price-row-actions{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:130px}.adm-price-row-actions a{display:inline-flex;align-items:center;min-height:44px}
+
+.adm-master-heading-actions{display:flex;flex-direction:column;align-items:flex-end;gap:12px;max-width:100%}.adm-internal-code{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px;line-height:1.5}.adm-internal-code span{color:var(--adm-muted,#5B6676)}.adm-internal-code output{font-weight:600;color:var(--adm-black,#0F1B2D);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}@media(max-width:700px){.adm-master-heading-actions,.adm-internal-code{align-items:flex-start}}
+
+[data-client-form="true"] input:disabled{background:#efefef;color:var(--adm-muted,#5B6676);border-color:#d4d4d4;cursor:not-allowed}[data-client-form="true"] .adm-field:has(input:disabled)>label{color:var(--adm-muted,#5B6676)}
+
+.adm-client-related-list .adm-table{min-width:1500px}.adm-client-related-list .adm-table th:nth-child(3),.adm-client-related-list .adm-table td:nth-child(3){min-width:140px;white-space:nowrap}.adm-client-related-list .adm-table th:nth-child(4),.adm-client-related-list .adm-table td:nth-child(4){min-width:240px}
+
+.adm-client-links{margin:24px 0;padding-top:20px;border-top:1px solid var(--adm-border,#DCE3EC)}.adm-client-links h2{font-size:20px}.adm-client-links .adm-table{min-width:760px}.adm-client-links .adm-table th:first-child{width:32%}.adm-client-links .adm-table th:nth-child(2){width:48%}.adm-client-links input:not([type=hidden]){width:100%;min-height:44px;border:1px solid var(--adm-control-border,#aaa);border-radius:6px;padding:10px;font:inherit}.adm-client-links td{vertical-align:middle;overflow-wrap:anywhere}.adm-client-links .adm-link-open{width:44px;min-height:44px;padding:0}.adm-client-links [hidden]{display:none!important}.adm-client-links [data-client-link-add]{margin-top:16px}

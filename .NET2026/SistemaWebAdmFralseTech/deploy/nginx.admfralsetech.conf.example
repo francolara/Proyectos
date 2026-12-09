@@ -1,0 +1,19 @@
+# Firma: FRANCO LARA - 05/12/2026 | Plantilla sin activar. Reemplazar dominio, certificados y puerto, y validar con nginx -t.
+# Conservar la protección de origen y la configuración real-IP de Cloudflare de la infraestructura FRALSE.
+server {
+    listen 443 ssl;
+    server_name adm.example.invalid;
+    ssl_certificate /RUTA/AL/CERTIFICADO_ORIGIN_CA.pem;
+    ssl_certificate_key /RUTA/A/LA/CLAVE_ORIGIN_CA.key;
+    client_max_body_size 12m;
+    location / {
+        proxy_pass http://127.0.0.1:5260;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host "";
+        # Los envíos y consultas a SUNAT pueden tardar; el cliente SOAP corta a los 60 s.
+        proxy_read_timeout 120s;
+    }
+}

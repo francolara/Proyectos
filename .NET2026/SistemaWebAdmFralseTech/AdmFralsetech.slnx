@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="AdmFralsetech.Domain/AdmFralsetech.Domain.csproj" />
+  <Project Path="AdmFralsetech.Contracts/AdmFralsetech.Contracts.csproj" />
+  <Project Path="AdmFralsetech.Application/AdmFralsetech.Application.csproj" />
+  <Project Path="AdmFralsetech.Infrastructure/AdmFralsetech.Infrastructure.csproj" />
+  <Project Path="AdmFralsetech.Web/AdmFralsetech.Web.csproj" />
+  <Project Path="tools/AdmFralsetech.Admin/AdmFralsetech.Admin.csproj" />
+</Solution>

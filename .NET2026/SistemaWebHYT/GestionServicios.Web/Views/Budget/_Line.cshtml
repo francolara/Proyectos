@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 08/12/2026 | Permite arrastrar, subir y bajar las partidas editables. *@
 @* Firma: FRANCO LARA | Create date: 03/12/2026 | Lista abreviatura y nombre de la unidad, muestra solo la abreviatura al seleccionarla y bloquea el número de necesidad en las partidas del formato Anterior. *@
 @* Firma: FRANCO LARA | Create date: 02/12/2026 | Muestra la posición del material en el detalle con separadores de miles. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Retira el botón de búsqueda de tarifa por partida. *@
@@ -10,7 +11,23 @@
 @* Firma: FRANCO LARA - 06/11/2026 | Ayudas compactas con lupa, necesidad reducida y eliminación con icono. Servicio por nombre, SAP visible y anchos reducidos de unidad/cantidad/precio. *@
 @{var line=Model.Line;var prefix="Draft.Partidas["+Model.Index+"].";var element="budget-line-"+Model.Index+"-";}
 <tr data-budget-line>
-<td class="hyt-col-item"><span data-line-number></span>
+<td class="hyt-col-item">
+<div class="hyt-budget-item-order">
+@if(Model.CanReorder)
+{
+    <span class="hyt-budget-drag-handle" data-line-drag draggable="true" aria-hidden="true" title="Arrastrar ítem">
+        <svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1"/><circle cx="9" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="9" cy="8" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg>
+    </span>
+}
+<span data-line-number></span>
+@if(Model.CanReorder)
+{
+    <div class="hyt-budget-order-buttons">
+        <button type="button" class="hyt-button-secondary" data-line-move="up" aria-label="Subir ítem" title="Subir ítem"><span aria-hidden="true">↑</span></button>
+        <button type="button" class="hyt-button-secondary" data-line-move="down" aria-label="Bajar ítem" title="Bajar ítem"><span aria-hidden="true">↓</span></button>
+    </div>
+}
+</div>
 @foreach(var hidden in new (string,string?)[]{("PartidaId",line.PartidaId?.ToString()),("PartidaTarifarioId",line.PartidaTarifarioId?.ToString()),("MaterialId",line.MaterialId?.ToString()),("Grupo",line.Grupo),("CodigoInterno",line.CodigoInterno),("CentroSAPFICO",line.CentroSAPFICO),("ZonasTexto",line.ZonasTexto),("OrigenPrecio","MANUAL"),("CodigoMonedaOrigen",line.CodigoMonedaOrigen),("CodigoTipoIGVOrigen","SIN_IGV"),("MotivoPrecioManual","Precio neto del detalle del presupuesto")}){<input type="hidden" name="@(prefix+hidden.Item1)" value="@hidden.Item2"/>}
 </td>
 <td class="hyt-budget-description hyt-col-material"><div class="hyt-detail-reference"><button type="button" class="hyt-button-secondary hyt-detail-icon" data-line-material title="Buscar material" aria-label="Buscar material"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button><small data-line-material-code class="hyt-sr-only">@line.CodigoInterno</small><label class="hyt-sr-only" for="@(element+"description")">Descripción del material</label><textarea id="@(element+"description")" name="@(prefix+"Descripcion")" rows="1" maxlength="1500" title="@line.Descripcion">@line.Descripcion</textarea></div></td>

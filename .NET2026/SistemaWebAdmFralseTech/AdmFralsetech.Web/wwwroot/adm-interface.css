@@ -1,0 +1,782 @@
+/* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto, leyenda de vigencia de SCTR y acciones Consultar sin iconos en Maestros y fondo verde para confirmaciones de guardado. Ajusta el ancho y la lectura de la leyenda de estados del presupuesto. Corrige el fondo de la leyenda en ambos temas. Iguala los botones de acciones en Presupuestos. Unifica los encabezados de las leyendas y el ancho de los indicadores en SCTR. Alinea las acciones de adjuntos de planillas. */
+/* Firma: FRANCO LARA - 19/11/2026 | Adapta la tarjeta de tema al menú y a la paleta de HYT. */
+/* Firma: FRANCO LARA - 05/11/2026 | Interfaz HYT uniforme, acciones, trazabilidad, cabeceras, temas claro/oscuro y ventana compacta de tarifario simple. Detalle de presupuesto al ancho completo. */
+:root{--adm-neutral-0:#fff;--adm-neutral-50:#F5F8FC;--adm-neutral-100:#ededed;--adm-neutral-200:#DCE3EC;--adm-neutral-600:#5B6676;--adm-neutral-800:#252525;--adm-neutral-900:#0F1B2D;--adm-surface:var(--adm-neutral-0);--adm-surface-alt:var(--adm-neutral-50);--adm-input:var(--adm-neutral-0);--adm-text:var(--adm-neutral-900);--adm-muted:var(--adm-neutral-600);--adm-border:var(--adm-neutral-200);--adm-control-border:#aaa;--adm-background:var(--adm-neutral-50);--adm-hover:#EEF5FE;--adm-subtle:#F5F9FF;--adm-link:#1F5FC4;--adm-disabled:#efefef;--adm-chart-ink:#0F1B2D;--adm-chart-muted:#969696;color-scheme:light;color:var(--adm-text);background:var(--adm-background)}
+:root[data-adm-theme=dark]{--adm-surface:#222225;--adm-surface-alt:#2b2b2f;--adm-input:#1b1b1e;--adm-text:#f2f2f3;--adm-muted:#bcbcc4;--adm-border:#44444c;--adm-control-border:#73737d;--adm-background:#151517;--adm-hover:#1E2A3D;--adm-subtle:#1A2433;--adm-link:#8FB8FF;--adm-disabled:#303035;--adm-chart-ink:#ededf0;--adm-chart-muted:#b3b3bd;color-scheme:dark}
+body{color:var(--adm-text);background:var(--adm-background)}
+.adm-app-shell .adm-workspace{width:100%}.adm-app-shell .adm-workspace-wide{max-width:none}
+.adm-page-header,.adm-page-heading{background:var(--adm-surface);border:1px solid var(--adm-border);border-left:5px solid var(--adm-red);border-radius:10px;padding:20px 24px;margin-bottom:24px;min-width:0}
+.adm-page-header h1,.adm-page-heading h1{margin:0 0 8px;font-size:28px;color:var(--adm-text)}.adm-page-header p,.adm-page-heading p{margin-bottom:0;color:var(--adm-muted)}
+.adm-button-primary,.adm-button-secondary,.adm-action-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;line-height:1.4;font-weight:600}
+.adm-grid-actions{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:180px;max-width:360px}.adm-grid-actions .adm-action-button,.adm-price-row-actions .adm-action-button{min-height:44px;padding:8px 12px;white-space:nowrap;text-decoration:none}
+.adm-price-row-actions{gap:8px}.adm-action-button:hover{border-color:var(--adm-red);color:var(--adm-link)}
+.adm-theme-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    margin-bottom: 12px;
+    padding: 4px 10px;
+    color: white;
+    background: var(--adm-neutral-800);
+    border: 1px solid #444;
+    border-radius: 10px;
+}
+.adm-theme-copy { display: grid; gap: 2px; }
+.adm-theme-copy span { color: #ccc; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.adm-theme-copy strong { font-size: 13px; }
+.adm-theme-toggle {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.adm-theme-toggle:focus-visible { outline: 2px solid #8FB8FF; outline-offset: 2px; }
+.adm-theme-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    place-items: center;
+    width: 62px;
+    height: 30px;
+    color: #ddd;
+    background: #353535;
+    border: 1px solid #696969;
+    border-radius: inherit;
+}
+.adm-theme-toggle:hover .adm-theme-track { border-color: #8FB8FF; }
+.adm-theme-track::before {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 24px;
+    height: 24px;
+    background: #fff;
+    border-radius: 50%;
+    content: "";
+}
+.adm-theme-track svg { position: relative; }
+.adm-theme-toggle[aria-pressed="true"] .adm-theme-track::before { transform: translateX(32px); }
+.adm-theme-toggle[aria-pressed="false"] .adm-theme-sun,
+.adm-theme-toggle[aria-pressed="true"] .adm-theme-moon { color: var(--adm-red); }
+.adm-trace-summary{margin:24px 0;border:1px solid var(--adm-border);border-left:3px solid var(--adm-red);border-radius:8px;background:var(--adm-subtle);padding:14px 16px}.adm-trace-summary h2{display:flex;align-items:center;gap:8px;color:var(--adm-link);font-size:14px;margin:0 0 14px}.adm-trace-summary dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}.adm-trace-summary dt{font-size:12px;color:var(--adm-muted);margin-bottom:4px}.adm-trace-summary dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.adm-modal{overflow:hidden;background:var(--adm-surface);color:var(--adm-text)}.adm-modal-header{background:var(--adm-red);color:white;position:sticky;top:0;z-index:2;padding:20px 24px;border-bottom:3px solid #1F5FC4}.adm-modal-header h2{color:white;font-size:24px;font-weight:700;line-height:1.25}.adm-modal-header p{color:#fff;margin-top:8px}.adm-modal-close{background:transparent;color:white;border-color:#ffffff80;border-radius:6px}.adm-modal-close:hover{background:#ffffff20}.adm-modal-close:focus-visible{outline-color:white}.adm-modal-body{max-height:calc(100dvh - 210px);overflow:auto;overscroll-behavior:contain}.adm-modal-footer{background:var(--adm-surface);position:sticky;bottom:0}.adm-modal-body .adm-master-form{margin:0}.adm-modal-body .adm-trace-summary{margin-bottom:0}
+.adm-compact-master .adm-page-header{background:transparent;border:0;padding:0;margin:0 0 16px}.adm-compact-master .adm-page-header h1,.adm-compact-master .adm-page-header>div:first-child>p{display:none}.adm-compact-master .adm-page-header{justify-content:flex-end}.adm-material-price-dialog iframe{background:var(--adm-surface)}
+.app-date-picker-banner{background:var(--adm-red);color:white;font-size:15px;font-weight:700;padding:12px 14px;margin:-12px -12px 10px;border-radius:8px 8px 0 0}.app-date-picker-panel{color:var(--adm-text);background:var(--adm-surface);border-color:var(--adm-border)}
+.adm-field-wide{grid-column:1/-1}.adm-master-fields textarea{font:inherit;line-height:1.6;padding:12px;min-height:100px;resize:vertical;width:100%;border:1px solid var(--adm-control-border);border-radius:6px;background:var(--adm-input);color:var(--adm-text)}
+.adm-table td{overflow-wrap:anywhere}.adm-table td:has(.adm-action-button){vertical-align:middle}.adm-table td a.adm-action-button{color:var(--adm-text)}
+:root[data-adm-theme=dark] .adm-field span{color:var(--adm-muted)}:root[data-adm-theme=dark] .adm-validation,:root[data-adm-theme=dark] .adm-alert{color:#ffb0b6;background:var(--adm-subtle)}
+:root[data-adm-theme=dark] .adm-budget-table input[readonly],:root[data-adm-theme=dark] [data-client-form=true] input:disabled{background:var(--adm-disabled);color:var(--adm-muted)}
+.adm-dashboard-chart svg text{fill:var(--adm-muted)}
+@media(max-width:900px){.adm-trace-summary dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.adm-page-header,.adm-page-heading{padding:16px}.adm-page-header h1,.adm-page-heading h1{font-size:24px}.adm-modal-header{padding:16px}.adm-modal-header h2{font-size:21px}.adm-modal-body{max-height:calc(100dvh - 190px)}.adm-trace-summary dl{grid-template-columns:1fr;gap:12px}.adm-grid-actions{min-width:160px}}
+@media print{:root[data-adm-theme],:root{--adm-surface:#fff;--adm-surface-alt:#F5F8FC;--adm-input:#fff;--adm-text:#0F1B2D;--adm-muted:#5B6676;--adm-border:#DCE3EC;--adm-background:#fff;--adm-hover:#fff;--adm-subtle:#fff;--adm-link:#1F5FC4;--adm-chart-ink:#0F1B2D;--adm-chart-muted:#969696;color-scheme:light;background:white;color:#0F1B2D}.adm-theme-card{display:none!important}.adm-page-header,.adm-page-heading{background:white;box-shadow:none}.adm-trace-summary{break-inside:avoid}}
+
+.app-date-picker-control,.app-date-picker-display,.app-date-picker-trigger{background:var(--adm-input);color:var(--adm-text)}.app-date-picker-title strong,.app-date-picker-day{color:var(--adm-text)}.app-date-picker-nav{background:var(--adm-surface-alt);color:var(--adm-text);border-color:var(--adm-border)}.app-date-picker-day.is-other-month{color:var(--adm-muted);opacity:.7}.app-date-picker-day:hover,.app-date-picker-day:focus,.app-date-picker-day.is-today{color:var(--adm-link);background:var(--adm-hover)}.app-date-picker-day.is-selected{background:var(--adm-red);color:white;box-shadow:none}.app-date-picker-control.is-disabled{background:var(--adm-disabled)}.app-date-picker-banner{margin:-.9rem -.9rem 12px;border-radius:1.1rem 1.1rem 0 0}.app-date-picker-nav,.app-date-picker-footer button{min-height:44px;min-width:44px}
+.adm-field input,.adm-field select,.adm-field textarea,.adm-budget-table input,.adm-budget-table select,.adm-budget-table textarea,.adm-commercial-detail :is(input,textarea){color:var(--adm-text);background:var(--adm-input)}
+.adm-table th{background:var(--adm-surface-alt);color:var(--adm-text)}.adm-button-secondary{background:var(--adm-surface);color:var(--adm-text);border-color:var(--adm-control-border)}a{color:var(--adm-link)}.adm-button-primary{color:white}.adm-modal-header .adm-button-secondary{background:transparent;color:white;border-color:#ffffff80}
+
+.app-date-picker-panel{max-height:calc(100dvh - 24px);overflow:auto;padding:12px}.app-date-picker-banner{margin:-12px -12px 12px}.app-date-picker-grid{gap:4px}.app-date-picker-day{min-height:44px}
+
+.adm-internal-code output{color:var(--adm-text)}
+
+[hidden]{display:none!important}.adm-workspace-wide>.adm-master-form{max-width:1376px;margin-inline:auto}
+
+.adm-material-price-dialog{max-width:900px}.adm-material-price-dialog iframe{height:min(560px,calc(90dvh - 90px))}
+
+.adm-workspace-wide>[data-budget-form]{max-width:none}.adm-budget-table td small{display:block;margin-top:8px}.adm-budget-table td:nth-child(4){min-width:110px}.adm-budget-table td:nth-child(5){min-width:180px}.adm-budget-table td:nth-child(6){min-width:80px}.adm-budget-table td:nth-child(7),.adm-budget-table td:nth-child(8){min-width:110px}
+
+.adm-budget-table button{white-space:nowrap}.adm-budget-table td:last-child{min-width:100px}.adm-budget-table td:nth-child(3){min-width:140px}
+
+/* Firma: FRANCO LARA - 06/11/2026 | Acciones uniformes, tarjeta de código y controles compactos del detalle. Campos de servicio y valores numéricos reducidos; ancho del material reducido y espacio repartido entre columnas, con controles de altura uniforme. Botones de sesión y retorno uniformes. Todas las acciones de listados en botones de 168 por 48 px y dos columnas alineadas. Tarjeta de configuración de presupuesto con borde rojo y tarjeta de firma compacta con cabecera destacada. Impresión en subtarjeta del encabezado de presupuesto. Cabecera documental con número en tarjeta y estado informativo; fechas OC, Guía, Ejecución, Confirmación y Facturado al ancho completo de su columna. Columnas de acciones ajustadas a su contenido y botones alineados a la derecha en listados y ayudas. Celdas de consulta de adjuntos y comprobante con botón compacto. Tarjetas enlazadas de presupuesto/Guía en OC sin corte de numeración. Borde rojo en botones de documentos ya registrados desde presupuestos. Guía comparte formulario de consulta/edición sin estados. KPI compactos centrados por estado y checks de pendientes en listados. */
+.adm-table :is(.adm-action-button,.adm-record-action){width:168px;min-width:168px;max-width:168px;height:48px;min-height:48px;max-height:48px;box-sizing:border-box;flex:0 0 168px;padding:6px 10px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:normal;line-height:1.2}
+.adm-table :is(.adm-grid-actions,.adm-price-row-actions){display:grid;grid-template-columns:repeat(2,168px);align-items:start;gap:8px;min-width:344px;max-width:344px}
+.adm-internal-code{background:var(--adm-surface);border:1px solid var(--adm-border);border-top:4px solid var(--adm-red);border-radius:8px;padding:10px 16px;min-width:160px;margin-top:10px;box-shadow:0 2px 5px #00000008}.adm-internal-code output{font-weight:700;font-variant-numeric:tabular-nums}
+.adm-budget-table .adm-detail-icon{width:34px;min-width:34px;height:34px;min-height:34px;padding:7px;display:inline-flex;align-items:center;justify-content:center}.adm-budget-table [data-remove-line]{color:var(--adm-link)}
+.adm-detail-reference{display:flex;align-items:center;gap:6px;min-width:0}.adm-detail-reference textarea,.adm-detail-reference input{flex:1;min-width:0}.adm-detail-reference textarea{height:36px;min-height:36px;resize:vertical}
+.adm-budget-table td:nth-child(3),.adm-budget-table th:nth-child(3){min-width:90px;width:90px}.adm-budget-table td:nth-child(4),.adm-budget-table th:nth-child(4){min-width:52px;width:52px}.adm-budget-table td:nth-child(4) input{width:46px;min-width:46px;max-width:46px;padding-inline:4px}.adm-budget-table td:last-child{min-width:54px;width:54px}.adm-budget-table td small{margin-top:3px}.adm-budget-table{min-width:1180px}
+
+/* Columnas proporcionales: el espacio liberado por material se reparte en el detalle. */
+form[data-budget-form] .adm-budget-table{table-layout:fixed;width:100%;min-width:1300px}
+form[data-budget-form] .adm-budget-table th,form[data-budget-form] .adm-budget-table td{min-width:0;padding:10px 8px;vertical-align:middle}
+form[data-budget-form] .adm-budget-table .adm-col-item{width:3%}
+form[data-budget-form] .adm-budget-table .adm-col-material{width:34%}
+form[data-budget-form] .adm-budget-table .adm-col-position{width:6%}
+form[data-budget-form] .adm-budget-table .adm-col-sap{width:9%}
+form[data-budget-form] .adm-budget-table .adm-col-tariff{width:4%}
+form[data-budget-form] .adm-budget-table .adm-col-need{width:5%}
+form[data-budget-form] .adm-budget-table .adm-col-service{width:11%}
+form[data-budget-form] .adm-budget-table .adm-col-unit{width:6%}
+form[data-budget-form] .adm-budget-table .adm-col-quantity{width:6%}
+form[data-budget-form] .adm-budget-table .adm-col-price{width:6%}
+form[data-budget-form] .adm-budget-table .adm-col-subtotal{width:6%}
+form[data-budget-form] .adm-budget-table .adm-col-action{width:4%}
+form[data-budget-form] .adm-budget-table .adm-detail-reference{width:100%;align-items:center}
+form[data-budget-form] .adm-budget-table td input:not([type=hidden]),form[data-budget-form] .adm-budget-table td textarea{box-sizing:border-box;width:100%;min-width:0;max-width:none;height:44px;min-height:44px;padding:8px 6px}
+form[data-budget-form] .adm-budget-table td textarea{resize:vertical}
+form[data-budget-form] .adm-budget-table .adm-detail-icon{box-sizing:border-box;width:36px;min-width:36px;max-width:36px;height:44px;min-height:44px;max-height:44px;flex:0 0 36px;padding:8px;align-self:center;margin:0}
+
+.adm-topbar .adm-logout-button{min-height:44px;padding:10px 16px;color:#fff;text-decoration:none;gap:8px}.adm-logout-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.adm-logout-actions .adm-button-primary,.adm-logout-actions .adm-button-secondary{min-height:44px;box-sizing:border-box;text-decoration:none;gap:8px}
+
+.adm-company-budget-settings{margin:24px 0;padding:20px;border-top:3px solid var(--adm-red)}
+.adm-company-budget-settings h2{margin:0 0 16px}
+
+.adm-company-signature{border-top:3px solid var(--adm-red)}
+.adm-signature-heading{padding:12px 16px;background:var(--adm-subtle);border-bottom:1px solid var(--adm-border)}
+.adm-signature-heading h2{margin:0;font-size:16px;font-weight:700}
+.adm-signature-preview{display:block;max-width:260px;max-height:140px;object-fit:contain;margin:16px}
+.adm-signature-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 16px;padding:16px}
+.adm-signature-form .adm-field{grid-column:1;grid-row:1;min-width:0}
+.adm-signature-form input[type=file]{width:100%;max-width:100%;box-sizing:border-box}
+.adm-signature-form button{grid-column:2;grid-row:1}
+.adm-signature-form p{grid-column:1/-1;grid-row:2;margin:0;color:var(--adm-muted);font-size:12px}
+@media(max-width:600px){.adm-signature-form{grid-template-columns:minmax(0,1fr)}.adm-signature-form button{grid-column:1;grid-row:3;justify-self:start}}
+
+.adm-budget-print-card{flex-basis:100%;min-width:0;padding:16px;border:1px solid var(--adm-border);border-top:3px solid var(--adm-red);border-radius:8px;background:var(--adm-subtle)}
+.adm-budget-print-card h2{margin:0 0 12px;font-size:16px;font-weight:700}
+.adm-budget-print-actions{display:flex;flex-wrap:wrap;gap:12px}
+.adm-budget-print-actions button{min-width:210px;min-height:44px;box-sizing:border-box}
+@media(max-width:600px){.adm-budget-print-card{padding:14px}.adm-budget-print-actions button{width:100%;min-width:0}}
+
+.adm-document-context{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.adm-document-context p{flex:1;min-width:160px;margin:0;overflow-wrap:anywhere}
+.adm-document-context .adm-internal-code{margin:0;text-align:right}
+.adm-document-budget-state{display:flex;align-items:center;min-height:46px;padding:10px;border:1px solid var(--adm-border);border-radius:6px;background:var(--adm-surface-alt);color:var(--adm-text);font-weight:600}
+@media(max-width:600px){.adm-document-context .adm-internal-code{margin-left:auto}}
+
+[data-document-form] .adm-date-field{width:100%;min-width:0}
+
+/* La columna de acciones no absorbe el espacio libre de las columnas de datos. */
+.adm-table:not(.adm-budget-table):has(>tbody>tr>td:last-child :is(a,button,input[type=checkbox]))> :is(thead,tbody)>tr>:last-child:not([colspan]){width:1%;white-space:nowrap;text-align:right}
+.adm-table :is(.adm-grid-actions,.adm-price-row-actions){margin-left:auto;text-align:left}
+.adm-table :is(.adm-grid-actions,.adm-price-row-actions):has(>:only-child){grid-template-columns:168px;min-width:168px;max-width:168px}
+
+.adm-cell-action{min-width:44px;min-height:44px;padding:8px 12px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-weight:600}
+
+.adm-table a.adm-related-code{display:inline-flex;align-items:center;min-width:max-content;margin:0;padding:8px 12px;text-decoration:none;white-space:nowrap;color:var(--adm-text)}
+.adm-table a.adm-related-code:hover{border-color:var(--adm-red);background:var(--adm-hover)}
+.adm-table a.adm-related-code output{white-space:nowrap;overflow-wrap:normal}
+
+.adm-table a.adm-action-registered{border:3px solid var(--adm-red);background:var(--adm-hover);font-weight:700}
+.adm-table a.adm-action-registered::before{content:"✓";color:var(--adm-red);font-weight:700}
+/* Firma: FRANCO LARA - 04/12/2026 | Burbuja de vacaciones sin periodos programados: borde punteado y texto atenuado. Periodos anulados atenuados y tachados. Ajusta la alineación del listado de proveedores por la columna Comprobante de pago. */
+.adm-table a.adm-schedule-empty{border-style:dashed;color:var(--adm-muted);font-weight:400;background:transparent}
+.adm-align-workers .adm-table a.adm-cell-action{white-space:nowrap}
+.adm-align-vacation-schedule tr > :is(th, td):nth-child(-n+4){white-space:nowrap}
+.adm-align-vacation-schedule tr.adm-schedule-cancelled > td{color:var(--adm-muted)}
+.adm-align-vacation-schedule tr.adm-schedule-cancelled > td:nth-child(-n+3){text-decoration:line-through}
+
+.adm-document-fields{border:0;padding:0;margin:0;min-width:0}
+
+.adm-state-kpis{display:grid;grid-template-columns:repeat(var(--adm-kpi-count),minmax(0,1fr));gap:12px;margin:0 0 24px}
+.adm-state-kpis article{background:var(--adm-surface);border:1px solid var(--adm-border);border-top:3px solid var(--adm-red);border-radius:8px;min-height:86px;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.adm-state-kpis h2{font-size:13px;line-height:1.3;font-weight:600;margin:0;color:var(--adm-muted)}
+.adm-state-kpis strong{font-size:26px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;color:var(--adm-text)}
+.adm-filter-checks{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;flex-basis:100%;order:2}
+.adm-filter-checks label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:36px}
+.adm-filter-checks input[type=checkbox]{width:18px;height:18px;min-width:18px;margin:0;accent-color:var(--adm-red)}
+@media(max-width:1100px){.adm-state-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Firma: FRANCO LARA - 14/11/2026 | Pestañas y matriz de permisos alineadas al menú de HYT, con encabezados y casillas de estado. */
+.adm-profile-navigation { margin-block: 16px 6px; }
+.adm-profile-toolbar {
+    display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px;
+    padding: 14px; background: var(--adm-surface-alt); border: 1px solid var(--adm-border); border-radius: 8px;
+}
+.adm-profile-toolbar .adm-field { flex: 1 1 18rem; max-width: 34rem; min-width: 0; margin: 0; }
+.adm-profile-bulk { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-profile-tabs { display: flex; flex-wrap: wrap; column-gap: 8px; border-bottom: 1px solid var(--adm-border); margin-top: 16px; }
+.adm-profile-tabs button {
+    min-height: 44px; padding: 8px 12px; border: 1px solid var(--adm-border); border-bottom: 3px solid transparent;
+    border-radius: 8px 8px 0 0; color: var(--adm-text); background: var(--adm-surface-alt);
+    font: inherit; font-weight: 600; cursor: pointer;
+}
+.adm-profile-tabs button[aria-selected="true"] { color: var(--adm-link); background: var(--adm-hover); border-bottom-color: var(--adm-red); font-weight: 700; }
+.adm-profile-tabs button:hover { background: var(--adm-surface-alt); }
+.adm-profile-section { margin-block: 16px 24px; min-width: 0; }
+.adm-profile-section h2 {
+    margin: 0; padding: 12px 14px; border: 1px solid var(--adm-border); border-inline-start: 3px solid var(--adm-red);
+    border-radius: 8px 8px 0 0; background: var(--adm-surface-alt); font-size: 1.125rem; font-weight: 700;
+}
+.adm-profile-section .adm-table-wrap { border: 1px solid var(--adm-border); border-top: 0; border-radius: 0 0 8px 8px; }
+.adm-profile-table thead th { background: var(--adm-surface); font-weight: 700; }
+.adm-profile-table { min-width: 640px; }
+.adm-profile-table th:first-child { width: 35%; }
+.adm-profile-table th:nth-child(n+2):nth-child(-n+4) { width: 11%; }
+.adm-profile-table small { display: block; margin-top: 4px; color: var(--adm-muted); font-weight: 400; }
+.adm-profile-permission, .adm-profile-permission label { display: flex; align-items: center; gap: 6px; }
+.adm-profile-permission { min-height: 32px; font-weight: 400; }
+.adm-profile-permission input[type="checkbox"], .adm-profile-check {
+    appearance: none; display: inline-grid; place-items: center; width: 20px; height: 20px; min-height: 0;
+    flex: 0 0 20px; margin: 0; padding: 0; border: 1px solid var(--adm-control-border); border-radius: 5px;
+    background: var(--adm-surface); color: var(--adm-muted); box-sizing: border-box;
+}
+.adm-profile-permission input[type="checkbox"] { cursor: pointer; }
+.adm-profile-permission input[type="checkbox"]::before, .adm-profile-check::before {
+    content: "×"; font: 700 14px/1 system-ui;
+}
+.adm-profile-permission input[type="checkbox"]:checked, .adm-profile-check-on {
+    border-color: var(--adm-red); background: var(--adm-red); color: #fff;
+}
+.adm-profile-permission input[type="checkbox"]:checked::before, .adm-profile-check-on::before { content: "✓"; }
+.adm-profile-permission input[type="checkbox"]:indeterminate {
+    border-color: var(--adm-link); background: var(--adm-hover); color: var(--adm-link);
+}
+.adm-profile-permission input[type="checkbox"]:indeterminate::before { content: "−"; }
+.adm-profile-permission input[type="checkbox"]:focus-visible { outline: 2px solid var(--adm-link); outline-offset: 3px; }
+@media (forced-colors: active) {
+    .adm-profile-permission input[type="checkbox"] { appearance: auto; }
+    .adm-profile-permission input[type="checkbox"]::before { content: none; }
+}
+.adm-profile-actions {
+    position: sticky; bottom: 0; z-index: 1; padding-block: 12px; border-top: 1px solid var(--adm-border);
+    background: var(--adm-surface);
+}
+@media (max-width: 640px) {
+    .adm-profile-tabs { column-gap: 2px; }
+    .adm-profile-tabs button { padding-inline: 8px; }
+    .adm-profile-table { min-width: 0; }
+    .adm-profile-table, .adm-profile-table tbody { display: block; }
+    .adm-profile-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .adm-profile-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .adm-profile-table th[scope="row"] { grid-column: 1 / -1; width: auto; }
+    .adm-profile-table td { min-width: 0; padding-inline: 8px; }
+    .adm-profile-table td[data-profile-column]::before {
+        content: attr(data-profile-column); display: block; color: var(--adm-muted); font-size: .8rem;
+    }
+    .adm-profile-table td[data-profile-column="Otras acciones"], .adm-profile-table td[colspan] { grid-column: 1 / -1; }
+    .adm-profile-table td.adm-profile-unavailable[data-profile-column="Otras acciones"] { display: none; }
+}
+[data-security-password] .adm-master-related { align-items: center; margin-block: 10px; }
+
+.adm-password-fields { grid-template-columns: minmax(0, 1fr); max-width: 38rem; }
+.adm-password-control input { flex: 1; }
+.adm-password-control [data-adm-password-toggle] {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    min-width: 44px;
+    padding: 0;
+    background: var(--adm-input);
+}
+.adm-password-control [data-adm-password-toggle]:hover { background: var(--adm-hover); }
+.adm-password-control [data-adm-password-toggle]:focus-visible {
+    outline: 2px solid var(--adm-red);
+    outline-offset: -3px;
+}
+.adm-password-control svg[hidden] { display: none; }
+@media (max-width: 700px) {
+    .adm-password-control input { font-size: 16px; }
+}
+
+/* Firma: FRANCO LARA - 09/11/2026 | Espaciado, controles, ajustes en pop-up y alineación de importes y números en Planillas. */
+.adm-payroll-section { padding: 24px; margin-bottom: 24px; }
+.adm-payroll-section > h2, .adm-payroll-form > h2 { margin: 0 0 12px; font-size: 20px; }
+.adm-payroll-form .adm-field { min-width: 0; }
+.adm-payroll-form > .adm-payroll-group-title { border-top: 1px solid var(--adm-border); padding-top: 16px; margin-top: 16px; }
+.adm-payroll-form input, .adm-payroll-form select { min-width: 0; font: inherit; }
+.adm-payroll-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.adm-payroll-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.adm-payroll-check input { width: 18px; height: 18px; flex: none; }
+.adm-payroll-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 24px; }
+dl.adm-panel.adm-payroll-summary { padding: 24px; }
+.adm-payroll-summary dt { font-weight: 600; }
+.adm-payroll-summary dd { margin: 0; overflow-wrap: anywhere; }
+.adm-vacation-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.adm-vacation-cards > section { min-width: 0; }
+.adm-vacation-total { font-size: 18px; }
+.adm-vacation-total strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+@media (max-width: 850px) {
+    .adm-vacation-cards { grid-template-columns: minmax(0, 1fr); }
+}
+.adm-catalog-field { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adm-catalog-field > input { flex: 1 1 180px; min-width: 0; width: auto; }
+.adm-supplier-payment-filters { display: grid; gap: 16px; }
+.adm-supplier-payment-filter-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.adm-supplier-payment-filter-row .adm-date-field { flex: 1 1 180px; min-width: 0; }
+.adm-supplier-payment-filter-row .adm-field { min-width: min(200px, 100%); }
+.adm-success-notice {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid #b6dbbf;
+    border-inline-start: 4px solid #2c8250;
+    border-radius: 6px;
+    background: #e6f5ea;
+    color: #17472a;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+:root[data-adm-theme=dark] .adm-success-notice {
+    border-color: #3f7656;
+    border-inline-start-color: #79c694;
+    background: #173a28;
+    color: #d3f3dc;
+}
+.adm-success-notice:empty { display: none; }
+@media print {
+    .adm-success-notice { display: none; }
+}
+.adm-sctr-workers { border: 1px solid var(--adm-border); border-radius: 6px; min-width: 0; margin-top: 16px; padding: 12px; }
+.adm-sctr-status { display: inline-block; border-radius: 6px; padding: 4px 8px; font-weight: 600; white-space: nowrap; }
+.adm-sctr-status[data-status="VIGENTE"] { color: #125831; background: #ddf5e5; }
+.adm-sctr-status[data-status="POR_VENCER"] { color: #674500; background: #fff0b8; }
+.adm-sctr-status[data-status="VENCIDA"] { color: #8b2027; background: #fce1e3; }
+.adm-sctr-status[data-status="PROGRAMADA"] { color: var(--adm-text); background: var(--adm-disabled); }
+.adm-status-legend-trigger {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    margin-inline-start: 4px;
+    vertical-align: middle;
+    border: 1px solid var(--adm-control-border);
+    border-radius: 50%;
+    background: var(--adm-surface);
+    color: var(--adm-text);
+    font: inherit;
+    cursor: pointer;
+}
+.adm-status-legend-trigger:hover { background: var(--adm-hover); }
+.adm-status-legend-trigger:focus-visible { outline: 2px solid var(--adm-link); outline-offset: 2px; }
+.adm-status-legend {
+    box-sizing: border-box;
+    width: min(27rem, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--adm-border);
+    border-radius: 8px;
+    background: var(--adm-surface);
+    color: var(--adm-text);
+    box-shadow: 0 8px 24px #0003;
+    font-size: .875rem;
+}
+.adm-status-legend-title {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--adm-red);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.adm-status-legend dl {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+    margin: 0;
+    padding: 12px 14px 14px;
+}
+.adm-status-legend dt { padding-block: 4px; font-weight: 600; }
+.adm-status-legend dd { margin: 0; padding-block: 4px; font-weight: 400; }
+.adm-status-legend dt:has(.adm-sctr-status) { padding: 0; }
+.adm-status-legend .adm-sctr-status { display: block; text-align: center; }
+@supports (position-area: top span-left) {
+    .adm-status-legend {
+        inset: auto;
+        margin: 6px;
+        position-area: top span-left;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+}
+@media print {
+    .adm-status-legend-trigger, .adm-status-legend { display: none; }
+}
+.adm-pay-plan-table [data-plan-base] {
+    width: 8rem;
+    min-height: 44px;
+    border: 1px solid var(--adm-control-border);
+    border-radius: 6px;
+    padding: 8px;
+    font: inherit;
+    color: var(--adm-text);
+    background: var(--adm-input);
+}
+.adm-plan-adjustment { border-top: 1px solid var(--adm-border); padding: 12px 0; }
+.adm-plan-adjustment [data-plan-hours][hidden] { display: none; }
+/* Firma: FRANCO LARA - 10/11/2026 | Reduce el ancho de las acciones del listado de ajustes. */
+.adm-adjustment-row-actions { margin-top: 0; flex-wrap: nowrap; gap: 6px; }
+.adm-adjustment-row-actions .adm-adjustment-icon { box-sizing: border-box; flex: 0 0 36px; padding: 0; }
+.adm-adjustment-icon[data-plan-remove] { color: var(--adm-link); }
+
+
+/* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinea los campos monetarios de los formularios. */
+input[data-adm-money] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.adm-table .adm-money,
+.adm-money,
+.adm-payroll-form input[inputmode="decimal"],
+.adm-pay-plan-table [data-plan-base],
+.adm-align-supplier-payments .adm-table tr > :is(th, td):nth-child(n+5):nth-child(-n+7),
+.adm-align-budget-costs tr > :is(th, td):nth-child(n+5),
+.adm-align-supplier-abonos tr > :is(th, td):nth-child(5),
+.adm-align-personal-balances tr > :is(th, td):nth-child(n+2),
+.adm-align-personal-movements tr > :is(th, td):nth-child(4),
+.adm-align-payroll-report-personal tr > :is(th, td):nth-child(n+4),
+.adm-align-payroll-report-suppliers tr > :is(th, td):nth-child(n+4),
+.adm-align-payroll-obligations tr > :is(th, td):nth-child(3) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.adm-table .adm-numeric,
+.adm-numeric,
+.adm-payroll-form input[type="number"],
+.adm-align-supplier-payments .adm-table tr > :is(th, td):nth-child(2),
+.adm-align-suppliers .adm-table tr > :is(th, td):is(:first-child, :nth-child(5)),
+.adm-align-workers .adm-table tr > :is(th, td):is(:first-child, :nth-child(7), :nth-child(9):not(:last-child)),
+:is(.adm-align-supplier-lookup, .adm-align-budget-lookup) tr > :is(th, td):first-child:not([colspan]),
+.adm-align-payroll-report-suppliers tr > :is(th, td):nth-child(2),
+.adm-align-sctr-policies tr > :is(th, td):nth-child(2),
+:is(.adm-align-attendance-hours, .adm-align-vacation-entries, .adm-align-vacation-schedule) tr > :is(th, td):nth-child(3),
+.adm-align-workers .adm-table tr > :is(th, td):nth-child(10):not(:last-child),
+.adm-align-vacation-balances tr > :is(th, td):nth-child(n+3) {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 620px) {
+    .adm-payroll-section { padding: 16px; }
+    .adm-payroll-form .adm-master-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+.adm-commercial-party { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.adm-commercial-party .adm-catalog-field { flex-wrap: nowrap; }
+.adm-commercial-party .adm-catalog-field > input { flex-basis: 0; }
+.adm-commercial-payment { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+    .adm-commercial-party { grid-template-columns: minmax(0, 1fr); }
+    .adm-commercial-payment { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+    .adm-commercial-payment { grid-template-columns: minmax(0, 1fr); }
+}
+
+.adm-commercial-detail { width: 100%; min-width: 820px; table-layout: fixed; }
+.adm-commercial-detail .adm-commercial-item { width: 48px; }
+.adm-commercial-detail .adm-commercial-code { width: 10.5%; }
+.adm-commercial-detail .adm-commercial-compact { width: 7.5%; }
+.adm-commercial-detail .adm-commercial-action { width: 64px; }
+.adm-commercial-detail tr > :is(th, td):is(:first-child, :nth-child(n+4)) { padding-inline: 6px; }
+.adm-commercial-detail tr > :first-child { text-align: center; font-variant-numeric: tabular-nums; }
+.adm-commercial-detail td { vertical-align: top; }
+.adm-commercial-detail :is(input, textarea) { box-sizing: border-box; font: inherit; }
+.adm-commercial-detail textarea { display: block; height: 44px; resize: vertical; }
+.adm-commercial-detail input[type=number] { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Firma: FRANCO LARA - 11/11/2026 | Desglosa ajustes y cobertura debajo de su fila, distingue los abonos en verde y destaca los totales y el período de planilla. Asegura el ancho del listado de ventas y compacta las acciones Ver y Editar con iconos y unifica su altura con las demás acciones del grupo. Redistribuye el ancho de las partidas de comprobantes para ampliar la descripción y ordena los datos del tercero y las condiciones de pago en compras y ventas, alinea la búsqueda y amplía la descripción de las partidas. Alinea y uniforma los botones de cada obligación. */
+.adm-commercial-sales { min-width: 1360px; }
+/* Firma: FRANCO LARA - 03/12/2026 | Alinea las tarjetas de período y pago con el borde superior rojo. Coloca la subtarjeta Adjuntos al lado derecho del detalle y adapta el diseño al ancho disponible. Ordena la lista y alinea las acciones de Unir PDF a la derecha. */
+.adm-payroll-summary {
+    --adm-payroll-paid-bg: #ddf5e5;
+    --adm-payroll-paid-text: #125831;
+    --adm-payroll-pending-bg: #fff0b8;
+    --adm-payroll-pending-text: #674500;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    align-items: start;
+    gap: 16px;
+    margin-block: 0 16px;
+}
+:root[data-adm-theme="dark"] .adm-payroll-summary {
+    --adm-payroll-paid-bg: #22382b;
+    --adm-payroll-paid-text: #8ce3ab;
+    --adm-payroll-pending-bg: #493819;
+    --adm-payroll-pending-text: #ffe099;
+}
+.adm-payroll-summary-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--adm-border);
+    border-top: 3px solid var(--adm-red);
+    border-radius: 10px;
+    background: var(--adm-surface);
+    color: var(--adm-text);
+}
+.adm-payroll-summary-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+.adm-payroll-summary-card h2 { margin: 0; font-size: 1rem; }
+.adm-payroll-period-status {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--adm-text);
+    background: var(--adm-surface-alt);
+}
+.adm-payroll-period-status[data-status="PAGADA"] {
+    color: var(--adm-payroll-paid-text);
+    background: var(--adm-payroll-paid-bg);
+}
+.adm-payroll-period-status:is([data-status="PENDIENTE"], [data-status="PAGO PARCIAL"]) {
+    color: var(--adm-payroll-pending-text);
+    background: var(--adm-payroll-pending-bg);
+}
+.adm-payroll-range {
+    margin: 12px 0 0;
+    font-size: clamp(1.125rem, 1rem + .6vw, 1.5rem);
+    font-weight: 700;
+}
+.adm-payroll-summary time { font-variant-numeric: tabular-nums; }
+.adm-payroll-summary-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 12px 16px;
+    margin: 12px 0 0;
+}
+.adm-payroll-summary-fields dt { color: var(--adm-muted); font-size: .875rem; }
+.adm-payroll-summary-fields dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.adm-payroll-summary-fields output { font-variant-numeric: tabular-nums; }
+.adm-payroll-payment-observation { grid-column: 1 / -1; }
+.adm-payroll-payment-observation dd { font-weight: 400; white-space: pre-wrap; }
+.adm-payroll-payment-entry {
+    display: grid;
+    gap: 8px 16px;
+    align-items: start;
+    margin-top: 12px;
+}
+.adm-payroll-payment-entry:has(.adm-payroll-payment-attachments) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.adm-payroll-payment-entry h3 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+.adm-payroll-payment-entry .adm-payroll-summary-fields { margin: 0; }
+.adm-payroll-payment-entry + .adm-payroll-payment-entry {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--adm-border);
+}
+.adm-payroll-payment-attachments {
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--adm-border);
+    border-radius: 8px;
+    background: var(--adm-surface-alt);
+}
+.adm-payroll-payment-attachments > strong { display: block; margin-bottom: 4px; }
+.adm-payroll-payment-documents {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.adm-payroll-payment-documents .adm-payment-document {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+    overflow-wrap: anywhere;
+}
+.adm-payroll-payment-documents .adm-payment-document-actions { margin-inline-start: 0; }
+.adm-payroll-payment-documents a { display: inline-flex; align-items: center; min-height: 44px; }
+.adm-pay-plan-table {
+    --adm-pay-plan-credit: #125831;
+    --adm-pay-plan-credit-bg: #e7f6ed;
+}
+:root[data-adm-theme="dark"] .adm-pay-plan-table {
+    --adm-pay-plan-credit: #8ce3ab;
+    --adm-pay-plan-credit-bg: #22382b;
+}
+.adm-row-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--adm-link);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.adm-row-toggle:is(:hover, [aria-expanded="true"]) {
+    border-color: var(--adm-border);
+    background: var(--adm-hover);
+}
+.adm-row-toggle::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(45deg);
+}
+.adm-row-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+.adm-table .adm-row-detail > td {
+    padding: 8px 16px 12px;
+    background: var(--adm-surface-alt);
+}
+.adm-row-detail-content {
+    contain: inline-size;
+    max-width: 58rem;
+    padding: 12px 16px;
+    border-inline-start: 3px solid var(--adm-red);
+    border-radius: 0 6px 6px 0;
+    background: var(--adm-hover);
+    overflow-wrap: anywhere;
+}
+.adm-row-toggle:has([data-plan-total="abonos"]) {
+    color: var(--adm-pay-plan-credit);
+}
+.adm-row-toggle:has([data-plan-total="abonos"]):is(:hover, [aria-expanded="true"]),
+.adm-row-detail-content:has([data-plan-inline-list="abonos"]) {
+    background: var(--adm-pay-plan-credit-bg);
+}
+.adm-row-detail-content:has([data-plan-inline-list="abonos"]) {
+    border-inline-start-color: var(--adm-pay-plan-credit);
+}
+.adm-row-detail-content:has([data-plan-inline-list="abonos"]) strong {
+    color: var(--adm-pay-plan-credit);
+}
+.adm-plan-detail-list,
+.adm-sctr-detail-list { margin: 8px 0 0; }
+.adm-sctr-detail-list { padding-inline-start: 18px; }
+.adm-sctr-detail-list > li + li { margin-top: 4px; }
+.adm-plan-detail-list { padding: 0; list-style: none; }
+.adm-plan-detail-list > li {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 2fr) minmax(0, 1fr) minmax(5.5rem, max-content);
+    gap: 12px;
+    align-items: baseline;
+    padding-block: 6px;
+    border-top: 1px solid var(--adm-border);
+}
+.adm-plan-detail-list > li:only-child:not(:has(strong)) { display: block; }
+.adm-plan-detail-list > li > :first-child { color: var(--adm-muted); }
+.adm-plan-totals tr > :is(th, td) {
+    background: var(--adm-surface-alt);
+    border-top: 2px solid var(--adm-border);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+
+:is(a, button)[data-adm-record-action],
+.adm-table :is(a, button)[data-adm-record-action] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 34px;
+    max-height: none;
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    white-space: nowrap;
+}
+[data-adm-record-action="view"] {
+    --adm-record-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E");
+}
+[data-adm-record-action="edit"] {
+    --adm-record-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4'/%3E%3C/svg%3E");
+}
+:is([data-adm-record-action="view"], [data-adm-record-action="edit"])::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    background-color: currentColor;
+    mask: var(--adm-record-icon) center / contain no-repeat;
+}
+:is(a, button):is(.adm-button-primary, .adm-button-secondary, .adm-action-button):not([data-adm-record-action]) ~ [data-adm-record-action],
+[data-adm-record-action]:has(~ :is(a, button):is(.adm-button-primary, .adm-button-secondary, .adm-action-button):not([data-adm-record-action])) {
+    min-height: 44px;
+}
+.adm-table :is(.adm-grid-actions, .adm-price-row-actions):has(> [data-adm-record-action]) {
+    grid-template-columns: repeat(2, max-content);
+    grid-auto-rows: 1fr;
+    width: max-content;
+    min-width: 0;
+    max-width: none;
+}
+.adm-table :is(.adm-grid-actions, .adm-price-row-actions) > [data-adm-record-action] {
+    align-self: stretch;
+}
+.adm-table :is(.adm-grid-actions, .adm-price-row-actions):has(> [data-adm-record-action]:only-child) {
+    grid-template-columns: max-content;
+}
+.adm-obligation-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: max-content;
+    margin-inline-start: auto;
+    gap: 8px;
+}
+.adm-table .adm-obligation-row-actions > :is(a, button) {
+    min-height: 44px;
+    padding: 8px 12px;
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+@media (pointer: coarse) {
+    :is(a, button)[data-adm-record-action],
+    .adm-table :is(a, button)[data-adm-record-action] {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+
+/* Firma: FRANCO LARA - 17/11/2026 | Acciones de compras y ventas con dimensiones uniformes, incluida eliminación deshabilitada. */
+.adm-budget-list .adm-table .adm-grid-actions,
+.adm-table .adm-grid-actions.adm-commercial-actions {
+    grid-template-columns: repeat(2, 168px);
+    grid-auto-rows: 48px;
+    min-width: 344px;
+    max-width: 344px;
+}
+.adm-budget-list .adm-table .adm-grid-actions:has(> .adm-action-button:only-child) {
+    grid-template-columns: 168px;
+    min-width: 168px;
+    max-width: 168px;
+}
+.adm-budget-list .adm-table .adm-grid-actions > .adm-action-button,
+.adm-table .adm-commercial-actions > .adm-action-button {
+    width: 168px;
+    min-width: 168px;
+    max-width: 168px;
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    white-space: normal;
+    line-height: 1.2;
+}
+
+.adm-payment-document + .adm-payment-document { margin-top: 6px; }
+.adm-payment-document-actions { display: inline-flex; flex-wrap: wrap; column-gap: 10px; margin-inline-start: 8px; }
+
+.adm-pdf-merge { display: grid; gap: 16px; padding: 24px; }
+.adm-pdf-merge > button { justify-self: end; }
+.adm-pdf-merge [role="status"] { margin: 0; color: var(--adm-muted); }
+.adm-pdf-merge [role="status"]:empty { display: none; }
+.adm-pdf-files { margin: 0; padding-inline-start: 32px; }
+.adm-pdf-file { padding: 8px 0; border-bottom: 1px solid var(--adm-border); }
+.adm-pdf-file[draggable="true"] { cursor: grab; }
+.adm-pdf-file-content { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.adm-pdf-file-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.adm-pdf-file-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+.adm-pdf-file-actions button { min-height: 44px; }
+/* Firma: FRANCO LARA - 05/12/2026 | Accesos de inicio, secciones de configuración y resumen del correlativo. */
+.adm-home-shortcuts{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:24px}.adm-home-shortcuts section{background:var(--adm-surface);border:1px solid var(--adm-border);border-top:4px solid #448EF7;border-radius:10px;padding:20px}.adm-home-shortcuts h2{font-size:16px;margin:0 0 12px}.adm-home-shortcuts a{display:block;padding:10px 0;border-bottom:1px solid var(--adm-border);color:var(--adm-link);text-decoration:none;font-weight:600}.adm-home-shortcuts a:last-child{border-bottom:0}.adm-home-shortcuts a:hover{text-decoration:underline}
+.adm-config-form{display:grid;gap:24px;margin-bottom:24px}.adm-config-section{padding:24px}.adm-config-section h2{margin-bottom:4px}.adm-config-section>p{margin:0 0 16px}
+.adm-summary-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:16px 0 0}.adm-summary-list div{border-left:3px solid #BDE6F7;padding-left:12px}.adm-summary-list dt{color:var(--adm-muted);font-size:13px}.adm-summary-list dd{margin:4px 0 0;font-size:18px;font-variant-numeric:tabular-nums}
+.adm-number{text-align:right;font-variant-numeric:tabular-nums}
+.adm-field small{color:var(--adm-muted);font-size:12px;margin-top:4px;display:block}

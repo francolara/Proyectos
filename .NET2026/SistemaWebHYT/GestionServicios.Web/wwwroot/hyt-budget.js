@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 08/12/2026 | Muestra unidad y precio sin IGV en la ayuda de materiales y compacta su botón de selección. Presenta el precio en soles con el simbolo S/. Reordena y renumera las partidas al arrastrar o usar las flechas.
 // Firma: FRANCO LARA | Create date: 03/12/2026 | Sugiere la zona de la tienda. Adapta las partidas al formato elegido y habilita la unidad manual del formato Anterior. Bloquea el número de necesidad y muestra la abreviatura de la unidad elegida.
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Carga la posicion al seleccionar un material y muestra separadores de miles. Conserva el firmante y su cargo al actualizar datos sugeridos.
 // Firma: FRANCO LARA - 10/11/2026 | Precarga la tarifa del material y el código SAP del cliente.
@@ -31,14 +32,34 @@ if(form){
         display.title = display.value;
     }
     function renumber(){
-        body.querySelectorAll('[data-budget-line]').forEach((row,index)=>{
+        const rows = [...body.rows];
+        rows.forEach((row,index)=>{
             row.querySelector('[data-line-number]').textContent=String(index+1);
+            if (editable) {
+                const up = row.querySelector('[data-line-move="up"]');
+                const down = row.querySelector('[data-line-move="down"]');
+                up.setAttribute('aria-disabled', String(index === 0));
+                down.setAttribute('aria-disabled', String(index === rows.length - 1));
+                up.setAttribute('aria-label', 'Subir ítem ' + (index + 1));
+                down.setAttribute('aria-label', 'Bajar ítem ' + (index + 1));
+            }
             row.querySelectorAll('[name]').forEach(input=>input.name=input.name.replace(/Draft\.Partidas\[(?:\d+|__index__)\]/,`Draft.Partidas[${index}]`));
             row.querySelectorAll('[id]').forEach(input=>input.id=input.id.replace(/budget-line-(?:\d+|__index__)-/,`budget-line-${index}-`));
             row.querySelectorAll('[for]').forEach(label=>label.htmlFor=label.htmlFor.replace(/budget-line-(?:\d+|__index__)-/,`budget-line-${index}-`));
         });
         form.querySelector('[data-empty-lines]').hidden=body.children.length>0;
     }
+    function moveLine(row, before) {
+        if (before === row || before === row.nextElementSibling) return;
+        const previousNumber = row.rowIndex;
+        body.insertBefore(row, before);
+        calculationRequest++;
+        renumber();
+        form.querySelector('[data-budget-order-status]').textContent =
+            `Ítem ${previousNumber} movido a la posición ${row.rowIndex}.`;
+        schedule();
+    }
+
     function sync(row){
         field(row,'OrigenPrecio').value='MANUAL';field(row,'CodigoTipoIGVOrigen').value='SIN_IGV';field(row,'PrecioManual').readOnly=false;
         field(row,'MotivoPrecioManual').value='Precio neto del detalle del presupuesto';
@@ -195,6 +216,15 @@ if(form){
             schedule();
         }catch{if(current===metadataRequest)feedback.textContent='No se pudieron consultar los datos sugeridos. Vuelve a intentarlo.';}
     }
+    function materialLookupPrice(item) {
+        const currency = header('CodigoMoneda').value;
+        const price = currency === 'USD' ? item.priceUsd : item.pricePen;
+        if (price == null || !item.priceTaxTreatment ||
+            (item.priceTaxTreatment === 'CON_IGV' && !form.dataset.taxRate)) return 'Pendiente';
+
+        const amount = number(netPrice({price, taxTreatment: item.priceTaxTreatment}));
+        return currency === 'PEN' ? 'S/ ' + amount : amount + ' ' + currency;
+    }
     function close(){if(!busy){lookupRequest++;setDialog(dialog,false);}}
     async function load(){
         const current=++lookupRequest;busy=true;setDialog(dialog,true,true,close);lookupBody.replaceChildren();lookupStatus.textContent='Cargando…';previous.disabled=true;next.disabled=true;
@@ -207,9 +237,13 @@ if(form){
             const data=await response.json();if(current!==lookupRequest)return;
             for(const item of data.rows){
                 const tr=document.createElement('tr');
-                const values=[item.code,item.description,item.extra??''];
+                const isMaterial = lookupMode === 'material';
+                const values = isMaterial
+                    ? [item.code, item.description, [item.unitCode, item.unitName].filter(Boolean).join(' - '), materialLookupPrice(item)]
+                    : [item.code, item.description, item.extra ?? ''];
                 for(const value of values){const td=document.createElement('td');td.textContent=value;tr.append(td);}
                 const cell=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='hyt-button-secondary';button.textContent='Seleccionar';
+                if (isMaterial) button.classList.add('hyt-budget-material-select');
                 button.addEventListener('click',()=>{
                     if(lookupMode==='material'){material(rowTarget,item);}else if(lookupMode==='service'){field(rowTarget,'TipoServicio').value=item.description;field(rowTarget,'TipoServicio').title=item.description;}else{
                         const previousId=reference.querySelector('input').value;
@@ -244,11 +278,54 @@ if(form){
         if(mode==='reference'&&target.dataset.entity==='tiendas'&&!form.querySelector('[name="Draft.ClienteId"]').value){feedback.textContent='Selecciona primero el cliente.';return;}
         lookupMode=mode;reference=mode==='reference'?target:null;rowTarget=['material','service'].includes(mode)?target:null;page=1;query.reset();
         dialog.querySelector('#budget-lookup-title').textContent=mode==='material'?'Seleccionar material':mode==='service'?'Seleccionar tipo de servicio':'Seleccionar '+({tiendas:'tienda',clientes:'cliente',zonas:'zona',especialidades:'especialidad'}[target.dataset.entity]||'registro');
-        const labels=['Código','Descripción','Información','Acción'];
+        const labels = mode === 'material'
+            ? ['Código', 'Descripción', 'UM', 'Precio Sin IGV', 'Acción']
+            : ['Código', 'Descripción', 'Información', 'Acción'];
         const head=dialog.querySelector('[data-budget-lookup-head]'),tr=document.createElement('tr');head.replaceChildren();for(const label of labels){const th=document.createElement('th');th.textContent=label;tr.append(th);}head.append(tr);load();
     }
     renumber();body.querySelectorAll('[data-budget-line]').forEach(row=>{sync(row);applyLineFormat(row);});
     if(editable){
+        let draggedRow = null;
+        let dropRow = null;
+        function clearDrop() {
+            dropRow?.removeAttribute('data-line-drop');
+            dropRow = null;
+        }
+
+        body.addEventListener('dragstart', event => {
+            const handle = event.target.closest('[data-line-drag]');
+            if (!handle || !event.dataTransfer) return;
+            draggedRow = handle.closest('[data-budget-line]');
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', '');
+        });
+        body.addEventListener('dragover', event => {
+            if (!draggedRow) return;
+            clearDrop();
+            const target = event.target.closest('[data-budget-line]');
+            if (!target || target === draggedRow) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            const bounds = target.getBoundingClientRect();
+            target.dataset.lineDrop = event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+            dropRow = target;
+        });
+        body.addEventListener('dragleave', event => {
+            if (!body.contains(event.relatedTarget)) clearDrop();
+        });
+        body.addEventListener('drop', event => {
+            if (!draggedRow || !dropRow) return;
+            event.preventDefault();
+            const before = dropRow.dataset.lineDrop === 'before' ? dropRow : dropRow.nextElementSibling;
+            moveLine(draggedRow, before);
+            clearDrop();
+            draggedRow = null;
+        });
+        body.addEventListener('dragend', () => {
+            clearDrop();
+            draggedRow = null;
+        });
+
         format.addEventListener('change', () => {
             body.querySelectorAll('[data-budget-line]').forEach(applyLineFormat);
             feedback.textContent = '';
@@ -273,6 +350,15 @@ if(form){
         form.querySelectorAll('[data-reference-open]').forEach(button=>button.addEventListener('click',()=>open('reference',button.closest('[data-budget-reference]'))));
         form.querySelectorAll('[data-budget-clear-reference]').forEach(button=>button.addEventListener('click',()=>{const box=button.closest('[data-budget-reference]');if(box.dataset.entity==='zonas')pendingStoreZone=false;box.querySelector('input').value='';box.querySelector('[data-reference-label]').textContent='Sin seleccionar';}));
         body.addEventListener('click',event=>{
+            const move = event.target.closest('[data-line-move]');
+            if (move) {
+                if (move.getAttribute('aria-disabled') === 'true') return;
+                const row = move.closest('[data-budget-line]');
+                const before = move.dataset.lineMove === 'up' ? row.previousElementSibling : row.nextElementSibling.nextElementSibling;
+                moveLine(row, before);
+                move.focus();
+                return;
+            }
             const remove=event.target.closest('[data-remove-line]');if(remove){remove.closest('[data-budget-line]').remove();renumber();schedule();}
             const chooseMaterial=event.target.closest('[data-line-material]');if(chooseMaterial)open('material',chooseMaterial.closest('[data-budget-line]'));
             const service=event.target.closest('[data-line-service]');if(service)open('service',service.closest('[data-budget-line]'));
