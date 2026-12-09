@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Devuelve la fecha de emisión en el reporte Presupuesto y conserva el orden por registro.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Usa el subtotal sin IGV para el reporte Presupuesto y sus sumas por moneda. Reporta la posicion de OC y el total de la revision de presupuesto vinculada. Incluye la fecha y hora de envio de esa revision.
 -- Firma: FRANCO LARA | Create date: 04/12/2026 | Agrega Cuadro de envío con datos de la revisión y contactos activos por cargo y nombre de tienda en Tienda/Centro PEW. Agrega Cuadro de pendientes de OC y Cuadro de pendientes HES con sus filtros y referencias.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Aplica el estado comercial en reportes, filtros y presupuestos ganados. Usa los estados calculados de OC para mostrar, imprimir y filtrar.
@@ -61,7 +62,7 @@ BEGIN
             actual.ClienteNombre,actual.TiendaNombre,flujo.Estado AS EstadoPresupuesto,
             CASE WHEN @EsCuadro=1 THEN contacto.Coordinador END AS Coordinador,
             CASE WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN contacto.Encargado END AS Encargado,
-            CASE WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN actual.FechaEmision END AS FechaEmision,
+            CASE WHEN @Reporte IN(N'PRESUPUESTO',N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN actual.FechaEmision END AS FechaEmision,
             CASE WHEN @EsCuadro=1 THEN tienda.CentroSAPFICO END AS Fico,
             CASE WHEN @Reporte=N'CUADRO_ENVIO' THEN COALESCE(NULLIF(actual.TiendaNombre,N''),tienda.Nombre) END AS CentroPew,
             CASE WHEN @EsCuadro=1 THEN actual.FechaEjecucion END AS FechaEjecucion,
@@ -139,7 +140,7 @@ BEGIN
             reporte.EjecucionId,reporte.EjecucionRegistro,reporte.EjecucionInicio,reporte.EjecucionTermino,reporte.Confirmacion,reporte.ConfirmacionRegistro,reporte.ConfirmacionFecha,
             reporte.TipoComprobante,reporte.Serie,reporte.NumeroComprobante,reporte.FacturadoRegistro,reporte.ComprobanteFecha,reporte.Facturado,
             CASE WHEN @VerFactura=1 AND @VerConfirmacion=1 THEN reporte.Situacion END AS Situacion
-        FROM #Reporte AS reporte ORDER BY CASE WHEN @Reporte=N'PENDIENTES_OC' THEN reporte.FechaEjecucion ELSE reporte.FechaEmision END DESC,reporte.FechaRegistro DESC,reporte.Id DESC OFFSET (CASE WHEN @Exportar=1 THEN 0 ELSE (CONVERT(BIGINT,@Pagina)-1)*20 END) ROWS FETCH NEXT (CASE WHEN @Exportar=1 THEN 2147483647 ELSE 20 END) ROWS ONLY FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]') AS Filas;
+        FROM #Reporte AS reporte ORDER BY CASE WHEN @Reporte=N'PENDIENTES_OC' THEN reporte.FechaEjecucion WHEN @Reporte IN(N'CUADRO_ENVIO',N'PENDIENTES_HES') THEN reporte.FechaEmision END DESC,reporte.FechaRegistro DESC,reporte.Id DESC OFFSET (CASE WHEN @Exportar=1 THEN 0 ELSE (CONVERT(BIGINT,@Pagina)-1)*20 END) ROWS FETCH NEXT (CASE WHEN @Exportar=1 THEN 2147483647 ELSE 20 END) ROWS ONLY FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]') AS Filas;
         SELECT COUNT_BIG(1) AS Total FROM #Reporte;
         SELECT reporte.CodigoMoneda,SUM(reporte.Total) AS Importe,COUNT_BIG(1) AS Cantidad FROM #Reporte AS reporte GROUP BY reporte.CodigoMoneda ORDER BY reporte.CodigoMoneda;
         DROP TABLE #Reporte;

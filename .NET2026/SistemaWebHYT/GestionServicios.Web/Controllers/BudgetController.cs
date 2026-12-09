@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 09/12/2026 | Muestra la fecha de emisión después de cliente y tienda en el listado y su impresión.
 // Firma: FRANCO LARA | Create date: 08/12/2026 | Indica que el buscador de presupuestos admite el numero de guia. Muestra el total sin IGV en el listado y su impresion. Ordena Ejecucion, Guia, Fecha de envio, OC cliente y Facturado. Inicializa la fecha de solicitud y valida la fecha de ejecucion al crear emergencias. Muestra la fecha de termino en el listado.
 // Firma: FRANCO LARA - 02/12/2026 | Unifica los accesos de la grilla en Consultar, con edición según el permiso y estado del presupuesto. Coordina el flujo comercial, las fechas y observaciones de los cambios manuales y las acciones documentales. Muestra el alta de Ejecución a partir de la aceptación y antes de facturar. Muestra la fecha y hora de envío en el listado y su impresión. Muestra Ejecutado en el presupuesto y en la impresión del listado. Abre la Guía editable a quien puede modificarla desde Presupuestos.
 // Firma: FRANCO LARA - 17/11/2026 | Precarga y recupera la firma elegida del presupuesto.
@@ -58,8 +59,8 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
                 if (pendingGuide) summary.Add("Pendiente de guía");
                 if (pendingOrder) summary.Add("Pendiente de OC del cliente");
                 return View("ListingReport", new ListingReport("Presupuestos", summary, rows.Count,
-                    new(null, ["Presupuesto", "Registro", "Cliente", "Tienda", "Descripción", "Tipo / estado", "Moneda", "Total sin IGV", "Seguimiento"],
-                        rows.Select(row => new[] { row.Number, PeruDate.Display(row.CreatedAt), row.ClientName, row.StoreName, row.Description,
+                    new(null, ["Presupuesto", "Registro", "Cliente", "Tienda", "Fecha de emisión", "Descripción", "Tipo / estado", "Moneda", "Total sin IGV", "Seguimiento"],
+                        rows.Select(row => new[] { row.Number, PeruDate.Display(row.CreatedAt), row.ClientName, row.StoreName, row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "—", row.Description,
                             $"{row.Type}\n{BudgetStates.Label(row.State)}", row.Currency,
                             row.Net.HasValue ? ListingReport.Money(row.Net) : "Precio pendiente",
                             string.Join("\n", new[] {
@@ -80,9 +81,10 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         return View(new BudgetListModel(new GridModel
         {
             Label="Presupuestos",Controller="Budget",ConsultEditAction=nameof(Edit),Page=page,TotalRecords=data.Total,
-            Headers=["Presupuesto","Cliente / tienda","Tipo","Estado","Moneda","Total sin IGV","Ejecución","Guía","Fecha de envío","OC cliente","Facturado"],
-            HeaderPartials=new Dictionary<int,string> { [3]="_StatusLegend" },
-            Rows=data.Rows.Select(row=>new GridRow(row.BudgetId.ToString(),[row.Number,row.ClientName+" / "+row.StoreName,row.Type,BudgetStates.Label(row.State),row.Currency,Money(row.Net),row.ExecutionEndedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"-",row.GuideNumber??"Sin guía",
+            Headers=["Presupuesto","Cliente / tienda","Fecha de emisión","Tipo","Estado","Moneda","Total sin IGV","Ejecución","Guía","Fecha de envío","OC cliente","Facturado"],
+            HeaderPartials=new Dictionary<int,string> { [4]="_StatusLegend" },
+            Rows=data.Rows.Select(row=>new GridRow(row.BudgetId.ToString(),[row.Number,row.ClientName+" / "+row.StoreName,
+                row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"—",row.Type,BudgetStates.Label(row.State),row.Currency,Money(row.Net),row.ExecutionEndedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"-",row.GuideNumber??"Sin guía",
                 row.SentOn is { } sentOn ? BudgetStates.FormatSendDate(sentOn,row.SentTime) : "—",row.CustomerOrderNumber??"Sin OC",Has("FACTURADO.CONSULTAR")?(row.Invoiced?"Sí":"Pendiente"):"—"],true,CanEdit&&(row.State is "BORRADOR" or "OBSERVADO")&&!row.PurchaseOrderId.HasValue,DocumentActions(row,returnUrl))).ToArray(),
             Query=new() { ["type"]=type??"",["pendingGuide"]=pendingGuide.ToString().ToLowerInvariant(),["pendingOrder"]=pendingOrder.ToString().ToLowerInvariant(),["client"]=client??"",["store"]=store??"",["state"]=state??"",["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd") },RowQuery=new() { ["returnUrl"]=returnUrl }
         },new FilterModel { Checks=[new("pendingGuide","Pendiente de guía",pendingGuide),new("pendingOrder","Pendiente de OC del cliente",pendingOrder)],Selects=[new("type","Tipo",type??"",[new("","Todos"),new("INVITACION","Invitación"),new("EMERGENCIA","Emergencia")]),new("state","Estado",state??"",new[] { new FilterChoice("", "Todos") }.Concat(BudgetStates.Labels.Select(pair => new FilterChoice(pair.Key, pair.Value))).ToArray())],Controller="Budget",Search=search??"",WithDates=true,From=first,To=last,Placeholder="Número, descripción, partida, cliente, tienda o guía" },Has("PRESUPUESTOS.CREAR"),BudgetStates.Labels.Select(pair=>new StateKpi(pair.Key,pair.Value,data.StateCounts?.GetValueOrDefault(pair.Key)??0)).ToArray()));

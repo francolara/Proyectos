@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Devuelve la fecha de emisión de la última revisión en el listado.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Busca presupuestos por el numero de guia asociado y devuelve la fecha real de termino de la ejecucion.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el estado comercial para filtros y totales y devuelve la fecha de envío. Devuelve la hora de envío disponible por revisión. Muestra también el comprobante de la referencia manual vigente de la OC. Devuelve la marca de ejecución terminada.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Para presupuestos con OC, lee el comprobante de la referencia vigente.
@@ -30,7 +31,7 @@ BEGIN
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[') + N'%';
         SELECT p.PresupuestoId,p.NumeroPresupuesto AS NumeroInterno,p.Descripcion,p.TipoAtencion,p.ClienteId,p.TiendaId,
-            revision.RevisionId,revision.NumeroRevision,revision.ClienteNombre,revision.TiendaNombre,flujo.Estado,
+            revision.RevisionId,revision.NumeroRevision,revision.FechaEmision,revision.ClienteNombre,revision.TiendaNombre,flujo.Estado,
             revision.CodigoMoneda,revision.Subtotal,revision.Impuesto,revision.Total,CASE WHEN flujo.Estado IN (N'APROBADO',N'LISTA_FACTURAR',N'FACTURADA') THEN revision.FechaAprobacion END AS FechaAprobacion,revision.FechaEnvio,revision.HoraEnvio,
             p.FechaRegistro,creador.Nombres AS UsuarioRegistro,p.FechaActualizacion,editor.Nombres AS UsuarioActualizacion,
             oc.OrdenCompraId,oc.NumeroOCCliente,oc.Estado AS EstadoOC,oc.RevisionId AS RevisionOC,guia.GuiaId,guia.NumeroActa,guia.Estado AS EstadoGuia,ejecucion.EjecucionId,
@@ -39,7 +40,7 @@ BEGIN
             CONVERT(BIT,CASE WHEN dbo.fn_HYTPermiso(@UsuarioId,N'FACTURADO.CONSULTAR')=1 AND flujo.Estado=N'FACTURADA' THEN 1 ELSE 0 END) AS Facturado,
             (SELECT COUNT_BIG(1) FROM dbo.GuiaArchivo AS vinculo INNER JOIN dbo.ArchivoAdjunto AS archivo ON archivo.ArchivoId=vinculo.ArchivoId AND archivo.Retirado=0 WHERE vinculo.GuiaId=guia.GuiaId) AS AdjuntosGuia
         INTO #Pagina FROM dbo.Presupuesto AS p
-        OUTER APPLY (SELECT TOP (1) r.RevisionId,r.NumeroRevision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.CodigoMoneda,r.Subtotal,r.Impuesto,r.Total,r.FechaAprobacion,r.FechaEnvio,r.HoraEnvio,r.FechaActualizacion,r.UsuarioActualizacion
+        OUTER APPLY (SELECT TOP (1) r.RevisionId,r.NumeroRevision,r.FechaEmision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.CodigoMoneda,r.Subtotal,r.Impuesto,r.Total,r.FechaAprobacion,r.FechaEnvio,r.HoraEnvio,r.FechaActualizacion,r.UsuarioActualizacion
             FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS revision
         CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,revision.Estado,revision.FechaEnvio) AS flujo
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id=p.UsuarioRegistro
@@ -73,7 +74,7 @@ BEGIN
                     FROM dbo.ReferenciaComprobanteExterno AS referencia
                     WHERE referencia.OrdenCompraId=pagina.OrdenCompraId AND referencia.Vigente=1 AND referencia.ComprobanteId IS NULL
                 ) AS comprobantes
-            ) END AS Comprobantes,pagina.FechaEnvio,pagina.HoraEnvio,pagina.EjecucionTerminada,pagina.FechaTerminoEjecucion
+            ) END AS Comprobantes,pagina.FechaEnvio,pagina.HoraEnvio,pagina.EjecucionTerminada,pagina.FechaTerminoEjecucion,pagina.FechaEmision
         FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado) ORDER BY pagina.FechaRegistro DESC,pagina.PresupuestoId DESC OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado);
         SELECT pagina.Estado,COUNT_BIG(1) AS Cantidad FROM #Pagina AS pagina GROUP BY pagina.Estado;

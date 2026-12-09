@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 09/12/2026 | Muestra la fecha de emisión en consulta e impresión del reporte Presupuesto. *@
 @* Firma: FRANCO LARA | Create date: 08/12/2026 | Identifica el total sin IGV en consulta e impresion del reporte Presupuesto. Muestra la posicion junto a la OC del cliente y el importe del presupuesto vinculado. Ordena el seguimiento e incluye la fecha de envio en el reporte de OC. *@
 @* Firma: FRANCO LARA | Create date: 04/12/2026 | Muestra Cuadro de envío en consulta e impresión con el nombre de tienda y un espacio después de la serie. Incluye Cuadro de pendientes de OC y Cuadro de pendientes HES con selección de filas. *@
 @using System.Globalization
@@ -77,10 +78,12 @@
 }
 else
 {
-<div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Expediente y referencias"><table class="hyt-table hyt-report-table"><thead><tr><th>Presupuesto</th><th>Cliente / tienda</th><th>Tipo</th><th>Estado</th><th>@(Model.Kind == "PRESUPUESTO" ? "Total sin IGV" : "Importe del presupuesto")</th><th>Confirmación del cliente</th><th>Ejecución</th><th>Guía</th>@if (Model.Kind == "OC_CLIENTE"){<th>Fecha de envío</th>}<th>OC del cliente</th>@if (Model.Kind == "OC_CLIENTE"){<th>Posición</th>}<th>Facturado / comprobante</th></tr></thead><tbody>
+<div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Expediente y referencias"><table class="hyt-table hyt-report-table"><thead><tr><th>Presupuesto</th><th>Cliente / tienda</th>@if (Model.Kind == "PRESUPUESTO"){<th scope="col">Fecha de emisión</th>}<th>Tipo</th><th>Estado</th><th>@(Model.Kind == "PRESUPUESTO" ? "Total sin IGV" : "Importe del presupuesto")</th><th>Confirmación del cliente</th><th>Ejecución</th><th>Guía</th>@if (Model.Kind == "OC_CLIENTE"){<th>Fecha de envío</th>}<th>OC del cliente</th>@if (Model.Kind == "OC_CLIENTE"){<th>Posición</th>}<th>Facturado / comprobante</th></tr></thead><tbody>
 @foreach(var row in Model.Data.Rows){
 <tr><td><strong>@Text(row,"PresupuestoNumero")</strong><small>Registro: @ReportDisplay.Date(row,"PresupuestoRegistro")</small>@if(Model.Kind=="OC_CLIENTE"){<small>Estado: @ReportDisplay.State(Text(row,"EstadoPresupuesto"),true)</small>}</td>
-<td>@Text(row,"ClienteNombre")<small>@Text(row,"TiendaNombre")</small></td><td>@(Text(row,"TipoAtencion")=="INVITACION"?"Invitación":Text(row,"TipoAtencion")=="EMERGENCIA"?"Emergencia":"—")</td>
+<td>@Text(row,"ClienteNombre")<small>@Text(row,"TiendaNombre")</small></td>
+@if (Model.Kind == "PRESUPUESTO"){<td>@ReportDisplay.BusinessDate(row,"FechaEmision")</td>}
+<td>@(Text(row,"TipoAtencion")=="INVITACION"?"Invitación":Text(row,"TipoAtencion")=="EMERGENCIA"?"Emergencia":"—")</td>
 <td>@ReportDisplay.State(Text(row,"Estado"),Model.Kind=="PRESUPUESTO")</td><td class="hyt-report-money">@Text(row,"CodigoMoneda")<br />@ReportingDates.Number(row.TryGetProperty("Total",out var total)&&total.ValueKind==System.Text.Json.JsonValueKind.Number?total.GetDecimal():null)</td>
 <td>@Text(row,"Confirmacion")<small>Registro: @ReportDisplay.Date(row,"ConfirmacionRegistro")</small><small>Fecha: @ReportDisplay.BusinessDate(row,"ConfirmacionFecha")</small></td>
 <td>@(Text(row,"EjecucionId")=="—"?"—":"EJE-"+Text(row,"EjecucionId"))<small>Registro: @ReportDisplay.Date(row,"EjecucionRegistro")</small><small>Inicio: @ReportDisplay.BusinessDate(row,"EjecucionInicio")</small><small>Término: @ReportDisplay.BusinessDate(row,"EjecucionTermino")</small></td>
@@ -95,7 +98,7 @@ else
 @if (Model.Kind == "OC_CLIENTE"){<td>@Text(row,"PosicionOC")</td>}
 <td>@(Text(row,"NumeroComprobante")=="—"?"—":"Sí · "+(Text(row,"TipoComprobante")=="01"?"Factura":"Boleta"))<strong>@(Text(row,"NumeroComprobante")=="—"?"":Text(row,"Serie")+"-"+Text(row,"NumeroComprobante"))</strong><small>Registro: @ReportDisplay.Date(row,"FacturadoRegistro")</small><small>Fecha: @ReportDisplay.BusinessDate(row,"ComprobanteFecha")</small></td></tr>
 }
-@if(Model.Data.Rows.Count==0){<tr><td colspan="@(Model.Kind == "OC_CLIENTE" ? 12 : 10)">Sin registros para los filtros seleccionados.</td></tr>}
+@if(Model.Data.Rows.Count==0){<tr><td colspan="@(Model.Kind == "OC_CLIENTE" ? 12 : Model.Kind == "PRESUPUESTO" ? 11 : 10)">Sin registros para los filtros seleccionados.</td></tr>}
 </tbody></table></div>
 
 }

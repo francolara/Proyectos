@@ -70,7 +70,8 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
                 reader.FieldCount>29&&!reader.IsDBNull(29)?DateOnly.FromDateTime(reader.GetDateTime(29)):null,
                 reader.FieldCount>30&&!reader.IsDBNull(30)?TimeOnly.FromTimeSpan(reader.GetTimeSpan(30)):null,
                 reader.FieldCount>31&&reader.GetBoolean(31),
-                reader.FieldCount>32&&!reader.IsDBNull(32)?DateOnly.FromDateTime(reader.GetDateTime(32)):null));
+                reader.FieldCount>32&&!reader.IsDBNull(32)?DateOnly.FromDateTime(reader.GetDateTime(32)):null,
+                reader.FieldCount>33&&!reader.IsDBNull(33)?DateOnly.FromDateTime(reader.GetDateTime(33)):null));
             await reader.NextResultAsync(ct);await reader.ReadAsync(ct);var total=reader.GetInt64(0);
             var counts=new Dictionary<string,long>();
             if(await reader.NextResultAsync(ct))while(await reader.ReadAsync(ct))counts[reader.GetString(0)]=reader.GetInt64(1);
