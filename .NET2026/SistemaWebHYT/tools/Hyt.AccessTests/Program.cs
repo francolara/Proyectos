@@ -16,6 +16,25 @@ using GestionServicios.Application.Maintenance;
 using GestionServicios.Application.Budgets;
 using GestionServicios.Application.Payroll;
 
+foreach (var (store, expected) in new[]
+{
+    ("H11 METRO PASCANA", "H11"),
+    ("123-TIENDA NORTE", "123"),
+    ("1234 TIENDA SUR", "1234"),
+    ("12345 TIENDA LARGA", "12345 TIENDA LARGA"),
+    ("METRO PASCANA", "METRO PASCANA")
+})
+{
+    var data = System.Text.Json.JsonSerializer.SerializeToElement(new
+    {
+        NumeroInterno = "PS 4701",
+        TiendaCentroSAPFICO = "D110",
+        Revision = new { TiendaNombre = store }
+    });
+    Check(GestionServicios.Web.ViewModels.Budgets.BudgetPrintModel.Title(new BudgetRecord(data, [], 0))
+        == $"H Y T - PPTO PS4701 - D110 {expected}", "Título de presupuesto para " + store);
+}
+
 string[] payrollPermissions = ["PROVEEDORES.CONSULTAR", "PROVEEDORES.EDITAR", "PROVEEDORES.CUENTA",
     "COSTOS_PROVEEDOR.CONSULTAR", "COSTOS_PROVEEDOR.EDITAR", "PAGOS_PROVEEDOR.CONSULTAR", "PAGOS_PROVEEDOR.EDITAR",
     "TRABAJADORES.CONSULTAR", "TRABAJADORES.EDITAR", "TRABAJADORES.CUENTA", "VACACIONES.CONSULTAR", "VACACIONES.EDITAR",
@@ -667,6 +686,15 @@ var statePopup=await maintenanceClient.GetStringAsync("/Presupuestos/2/Estado");
 Check(statePopup.Contains("value=\"CANCELADO\"")&&statePopup.Contains("No Ganada")&&statePopup.Contains("EventDate")&&
     statePopup.Contains("name=\"Reason\"")&&statePopup.Contains("__RequestVerificationToken")&&!statePopup.Contains("value=\"APROBADO\""),
     "Desde Enviada el formulario pide fecha y observación para No Ganada");
+maintenanceFactory.Budgets.ListState="ENVIADO";
+Check((await maintenanceClient.GetStringAsync("/Presupuestos")).Contains("Marcar como No Ganada"),
+    "Un presupuesto enviado sin guía ofrece marcar No Ganada");
+maintenanceFactory.Budgets.RegisteredGuide=true;
+Check(!(await maintenanceClient.GetStringAsync("/Presupuestos")).Contains("Marcar como No Ganada") &&
+    (await maintenanceClient.GetAsync("/Presupuestos/2/Estado")).StatusCode==HttpStatusCode.Conflict,
+    "Un presupuesto con guía oculta la acción No Ganada y rechaza abrir su formulario");
+maintenanceFactory.Budgets.RegisteredGuide=false;
+maintenanceFactory.Budgets.ListState="BORRADOR";
 Check((await maintenanceClient.GetAsync("/Presupuestos/88/Editar")).StatusCode==HttpStatusCode.OK,"Revisión histórica observada admite edición directa");
 foreach(var target in new[]{"ENVIADO","CANCELADO"})
 {
@@ -744,7 +772,7 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
         response.Content.Headers.ContentType?.MediaType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" &&
         response.Content.Headers.ContentDisposition?.DispositionType == "attachment", "HYT descarga Excel para la revision " + id);
     var series = id == 52 ? "PS" : "PPTO";
-    Check(response.Content.Headers.ContentDisposition?.FileNameStar == $"H Y T - {series}{id} - FICO-001 - Tienda Centro.xlsx",
+    Check(response.Content.Headers.ContentDisposition?.FileNameStar == $"H Y T - PPTO {(id == 52 ? "PS" : "")}{id} - FICO-001 Tienda Centro.xlsx",
         "Excel titula el archivo con serie, correlativo, FICO de la tienda y nombre de tienda");
     var bytes = await response.Content.ReadAsByteArrayAsync();
     using var stream = new MemoryStream(bytes);
@@ -777,6 +805,19 @@ foreach (var (id, rows, groups, total) in new[] { (1, 1, 1, "118"), (50, 40, 4, 
         Check(CellText("A20") == "Tienda Centro" && CellText("E20") == "1148" &&
             CellText("F20") == "000SAP" && CellText("J18") == (id == 52 ? "PRECIO (USD)" : "PRECIO (PEN)") &&
             cells["E20"].InlineString is null, "Excel conserva tienda, SAP, posicion numerica y moneda: " + id);
+    var styles = book.WorkbookStylesPart!.Stylesheet!;
+    uint FormatId(string address) => styles.CellFormats!
+        .Elements<DocumentFormat.OpenXml.Spreadsheet.CellFormat>()
+        .ElementAt((int)cells[address].StyleIndex!.Value).NumberFormatId!.Value;
+    var currencyFormatId = FormatId($"J{rowOfTotal}");
+    var currencyFormat = styles.NumberingFormats!.Elements<DocumentFormat.OpenXml.Spreadsheet.NumberingFormat>()
+        .Single(format => format.NumberFormatId?.Value == currencyFormatId);
+    var symbol = id == 52 ? "$" : "S/";
+    Check(currencyFormat.FormatCode == $"\"{symbol} \"#,##0.00" &&
+        FormatId($"J{rowOfTotal - 1}") == currencyFormatId && FormatId($"J{rowOfTotal - 2}") == currencyFormatId &&
+        (rows == 0 || (FormatId("K19") == currencyFormatId && FormatId("J20") == currencyFormatId &&
+            FormatId("K20") == currencyFormatId && FormatId("I20") == 4 && cells["J20"].DataType is null && cells["K20"].DataType is null)),
+        "Excel aplica el símbolo a importes numéricos y conserva el formato de cantidad: " + id);
     var output = Environment.GetEnvironmentVariable("HYT_EXCEL_TEST_OUTPUT");
     if (!string.IsNullOrWhiteSpace(output))
         await File.WriteAllBytesAsync(Path.Combine(output, $"Presupuesto-{id}.xlsx"), bytes);
@@ -787,7 +828,7 @@ foreach(var format in new[]{"NUEVO","ANTERIOR"})
     Check(generated.StatusCode==HttpStatusCode.Redirect,"Generación HTML autorizada: "+format);
     var document=await maintenanceClient.GetAsync(generated.Headers.Location);var html=WebUtility.HtmlDecode(await document.Content.ReadAsStringAsync());
     Check(document.StatusCode==HttpStatusCode.OK&&html.StartsWith("<!DOCTYPE html>",StringComparison.OrdinalIgnoreCase)&&html.Contains("data:image/png;base64,")&&html.Contains(format=="NUEVO"?"118.00":"100.00")&&html.Contains("data-report-print")&&html.Contains("data-report-csv")&&!html.Contains("-empty-row\"><")&&document.Headers.GetValues("Content-Security-Policy").Single().Contains("script-src 'self'"),"Reporte conserva logo e importes y ofrece impresión y CSV: "+format);
-    const string expectedTitle = "H Y T - PPTO1 - FICO-001 - Tienda Centro";
+    const string expectedTitle = "H Y T - PPTO 1 - FICO-001 Tienda Centro";
     Check(html.Contains($"<title>{expectedTitle}</title>") &&
         Regex.Matches(html, "<td>PPTO 1</td>").Count == 2 && !html.Contains("PPTO 000001"),
         "Impresión muestra el correlativo sin ceros y el título con la tienda: " + format);
@@ -1079,7 +1120,7 @@ using(var cloudflareClient=cloudflareFactory.CreateClient(new WebApplicationFact
 }
 repository.Account=repository.Account with {Permissions=["GUIAS.CONSULTAR","GUIAS.EDITAR","PRESUPUESTOS.CONSULTAR","OC_CLIENTE.CONSULTAR","EJECUCION.CONSULTAR","CONFIRMACIONES.CONSULTAR"]};
 var guideWithEvidence=await maintenanceClient.GetStringAsync("/Seguimiento/guias/1");
-Check(guideWithEvidence.Contains("guia.pdf")&&guideWithEvidence.Contains("/Seguimiento/guias/Archivos/100")&&guideWithEvidence.Contains("Descargar"),"Consulta muestra enlaces para recuperar el adjunto registrado");
+Check(guideWithEvidence.Contains("data-hyt-download-name=\"guia.pdf\"")&&guideWithEvidence.Contains("/Seguimiento/guias/Archivos/100")&&guideWithEvidence.Contains("Descargar"),"Consulta muestra enlaces para recuperar el adjunto registrado");
 Check(guideWithEvidence.Contains("/Seguimiento/oc-cliente/1")&&guideWithEvidence.Contains("/Seguimiento/ejecucion/1")&&guideWithEvidence.Contains("/Presupuestos/1"),"Ficha enlaza documentos del expediente con permiso de consulta");
 var contextRead=await maintenanceClient.GetAsync("/Seguimiento/ejecucion/Expediente?parentId=1");
 Check(contextRead.StatusCode==HttpStatusCode.Redirect&&contextRead.Headers.Location!.ToString().Contains("/Seguimiento/ejecucion/1"),"Consulta del expediente permite abrir ejecución sin permiso de editar");

@@ -1,4 +1,4 @@
-// Firma: FRANCO LARA | Create date: 10/12/2026 | Genera el TXT con los abonos marcados y valida los datos de la constancia individual de remuneración.
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Genera el TXT con los abonos marcados y valida los datos de la constancia individual de remuneración. Entrega los errores de exportación al diálogo de descarga.
 // Firma: FRANCO LARA - 02/12/2026 | Sirve los documentos privados de pagos en vista previa o descarga explícita y devuelve los errores a la confirmación de pago.
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -326,6 +326,7 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
             }
         }
 
+        if (Request.Headers["X-Hyt-Save"] == "1") return UnprocessableEntity(string.Join(" ", errors));
         var plan = await repository.PlanAsync(Actor, input.Frequency, input.From, ct);
         Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
         return View(PlanningView(plan.Frecuencia), new PayPlanningPage(plan, CanEdit && plan.FechaPago is null, errors, input));

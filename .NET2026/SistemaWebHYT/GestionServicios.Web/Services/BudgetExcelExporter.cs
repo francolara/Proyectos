@@ -1,4 +1,5 @@
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Exporta una revision de presupuesto desde la plantilla Excel oficial y conserva el encabezado comercial y toma las consideraciones de la revision.
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Aplica el símbolo de moneda a precios, subtotales e importes finales de Excel.
 using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -34,24 +35,45 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             foreach (var range in footerMerges) range.Remove();
             merges.Elements<MergeCell>().Single(cell => cell.Reference == "A19:J19").Remove();
 
-            var moneyStyles = book.WorkbookStylesPart!.Stylesheet!.CellFormats!;
-            var numericStyles = new Dictionary<uint, uint>();
-            uint DecimalStyle(uint original)
+            var stylesheet = book.WorkbookStylesPart!.Stylesheet!;
+            var cellFormats = stylesheet.CellFormats!;
+            const uint decimalFormatId = 4;
+            var moneyFormatId = decimalFormatId;
+            var symbol = model.Symbol.Trim();
+            if (symbol.Length > 0)
             {
-                if (numericStyles.TryGetValue(original, out var existing)) return existing;
-                var style = (CellFormat)moneyStyles.ElementAt((int)original).CloneNode(true);
-                style.NumberFormatId = 4;
-                style.ApplyNumberFormat = true;
-                var index = (uint)moneyStyles.ChildElements.Count;
-                moneyStyles.Append(style);
-                moneyStyles.Count = index + 1;
-                return numericStyles[original] = index;
+                var formats = stylesheet.NumberingFormats;
+                if (formats is null)
+                {
+                    formats = new NumberingFormats();
+                    stylesheet.PrependChild(formats);
+                }
+                var prefix = symbol.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                moneyFormatId = formats.Elements<NumberingFormat>()
+                    .Select(format => format.NumberFormatId?.Value ?? 0).DefaultIfEmpty(163u).Max();
+                moneyFormatId = Math.Max(moneyFormatId + 1, 164u);
+                formats.Append(new NumberingFormat { NumberFormatId = moneyFormatId, FormatCode = $"\"{prefix} \"#,##0.00" });
+                formats.Count = (uint)formats.ChildElements.Count;
             }
 
-            void Amount(Row row, string column, decimal? amount)
+            var numericStyles = new Dictionary<(uint Original, uint Format), uint>();
+            uint NumericStyle(uint original, uint format)
+            {
+                var key = (original, format);
+                if (numericStyles.TryGetValue(key, out var existing)) return existing;
+                var style = (CellFormat)cellFormats.ElementAt((int)original).CloneNode(true);
+                style.NumberFormatId = format;
+                style.ApplyNumberFormat = true;
+                var index = (uint)cellFormats.ChildElements.Count;
+                cellFormats.Append(style);
+                cellFormats.Count = index + 1;
+                return numericStyles[key] = index;
+            }
+
+            void Amount(Row row, string column, decimal? amount, bool monetary = true)
             {
                 var cell = CellAt(row, column);
-                cell.StyleIndex = DecimalStyle(cell.StyleIndex?.Value ?? 0);
+                cell.StyleIndex = NumericStyle(cell.StyleIndex?.Value ?? 0, monetary ? moneyFormatId : decimalFormatId);
                 PutNumber(cell, amount);
             }
 
@@ -83,13 +105,13 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
             void PutWrappedText(Row row, string text)
             {
                 var notesCell = CellAt(row, "A");
-                var notesStyle = (CellFormat)moneyStyles.ElementAt((int)(notesCell.StyleIndex?.Value ?? 0)).CloneNode(true);
+                var notesStyle = (CellFormat)cellFormats.ElementAt((int)(notesCell.StyleIndex?.Value ?? 0)).CloneNode(true);
                 notesStyle.Alignment ??= new Alignment();
                 notesStyle.Alignment.WrapText = true;
                 notesStyle.ApplyAlignment = true;
-                notesCell.StyleIndex = (uint)moneyStyles.ChildElements.Count;
-                moneyStyles.Append(notesStyle);
-                moneyStyles.Count = (uint)moneyStyles.ChildElements.Count;
+                notesCell.StyleIndex = (uint)cellFormats.ChildElements.Count;
+                cellFormats.Append(notesStyle);
+                cellFormats.Count = (uint)cellFormats.ChildElements.Count;
                 row.Height = Math.Clamp(text.Split('\n').Sum(line => Math.Max(1, (line.Length + 108) / 109)) * 12, 12, 405);
                 row.CustomHeight = true;
                 PutText(notesCell, text);
@@ -126,7 +148,7 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
                     PutText(CellAt(row, "F"), BudgetPrintModel.Value(line, "CodigoMaterialSAP"));
                     PutText(CellAt(row, "G"), description);
                     PutText(CellAt(row, "H"), BudgetPrintModel.Value(line, "Unidad"));
-                    Amount(row, "I", BudgetPrintModel.Amount(line, "Cantidad"));
+                    Amount(row, "I", BudgetPrintModel.Amount(line, "Cantidad"), monetary: false);
                     Amount(row, "J", BudgetPrintModel.Amount(line, "PrecioUnitario"));
                     Amount(row, "K", model.LineAmount(line));
                     data.Append(row);

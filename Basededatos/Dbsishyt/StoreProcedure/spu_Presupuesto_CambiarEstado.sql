@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Impide marcar No Ganada cuando el presupuesto tiene guia.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Registra el envío sin aprobar el presupuesto por una guía previa.
 -- Firma: FRANCO LARA | Create date: 04/12/2026 | Registra el envío y la aceptación automática si el expediente ya tiene guía vigente.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige fecha y observación para Enviada desde Registrado y No Ganada desde Enviada. Guarda y audita la hora indicada de envío.
@@ -51,6 +52,10 @@ BEGIN
         IF NOT ((@EstadoComercial=N'BORRADOR' AND @NuevoEstado=N'ENVIADO')
             OR (@EstadoComercial=N'ENVIADO' AND @NuevoEstado=N'CANCELADO'))
             THROW 51319,N'[HYT_VALIDACION] Solo puedes marcar Enviada desde Registrado o No Ganada desde Enviada.',1;
+        IF @NuevoEstado=N'CANCELADO' AND EXISTS (
+            SELECT 1 FROM dbo.GuiaConformidad AS guia WHERE guia.PresupuestoId=@PresupuestoId
+        )
+            THROW 51319,N'[HYT_VALIDACION] El presupuesto ya tiene una guía y no se puede marcar como No Ganada.',1;
         IF @NuevoEstado=N'ENVIADO'
         BEGIN
             IF @Total IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.PresupuestoPartida AS linea WHERE linea.RevisionId=@RevisionId)

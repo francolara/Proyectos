@@ -8,6 +8,7 @@ sealed class TestBudgetRepository : IBudgetRepository
     public bool PendingOrder {get;private set;}
     public int Saved {get;private set;}
     public bool RegisteredDocuments {get;set;}
+    public bool RegisteredGuide {get;set;}
     public int StateChanges {get;private set;}
     public DateOnly LastStateDate {get;private set;}
     public TimeOnly? LastSentTime {get;private set;}
@@ -28,7 +29,7 @@ sealed class TestBudgetRepository : IBudgetRepository
                     "APROBADO", "PEN", 100, 18, 118, null, from, "Operador", null, null, null, null, null, null, null, 0)).ToArray();
             return Task.FromResult(new BudgetPage(rows, 21, page));
         }
-        return Task.FromResult(new BudgetPage([new(1,"PPTO-1","Servicio","INVITACION",1,1,1,1,"Cliente <prueba>","Tienda Centro",ListState,"PEN",100,18,118,null,DateTimeOffset.UtcNow,"Operador",null,null,RegisteredDocuments?1:null,RegisteredDocuments?"OC-1":null,RegisteredDocuments?1:null,RegisteredDocuments?"GUIA-1":null,RegisteredDocuments?"REGISTRADA":null,0,RegisteredDocuments?1:null,SentOn:ListState=="ENVIADO"?new DateOnly(2026,11,3):null,SentTime:ListState=="ENVIADO"?new TimeOnly(14,35):null,ExecutionCompleted:RegisteredDocuments,ExecutionEndedOn:RegisteredDocuments?new DateOnly(2026,11,4):null)],41,page,new Dictionary<string,long>{{"BORRADOR",41}}));
+        return Task.FromResult(new BudgetPage([new(1,"PPTO-1","Servicio","INVITACION",1,1,1,1,"Cliente <prueba>","Tienda Centro",ListState,"PEN",100,18,118,null,DateTimeOffset.UtcNow,"Operador",null,null,RegisteredDocuments?1:null,RegisteredDocuments?"OC-1":null,(RegisteredDocuments||RegisteredGuide)?1:null,(RegisteredDocuments||RegisteredGuide)?"GUIA-1":null,(RegisteredDocuments||RegisteredGuide)?"REGISTRADA":null,0,RegisteredDocuments?1:null,SentOn:ListState=="ENVIADO"?new DateOnly(2026,11,3):null,SentTime:ListState=="ENVIADO"?new TimeOnly(14,35):null,ExecutionCompleted:RegisteredDocuments,ExecutionEndedOn:RegisteredDocuments?new DateOnly(2026,11,4):null)],41,page,new Dictionary<string,long>{{"BORRADOR",41}}));
     }
     public Task<BudgetRecord?> GetAsync(string actor,long id,long? revisionId,int auditPage,CancellationToken ct)
     {
@@ -54,7 +55,7 @@ sealed class TestBudgetRepository : IBudgetRepository
         if(id==52)
         {revision["CodigoMoneda"]="USD";revision["SimboloMoneda"]="$";revision["CodigoTipoIGV"]="CON_IGV";line["CodigoMonedaOrigen"]="USD";line["CodigoTipoIGVOrigen"]="CON_IGV";line["PrecioOrigen"]=118m;line["PrecioUnitario"]=118m;}
         if(id==54)line["Descripcion"]=string.Concat(Enumerable.Repeat("Detalle técnico de mantenimiento y reposición de componentes. ",22))+"FIN-DESCRIPCION";
-        var data=JsonSerializer.SerializeToElement(new { PresupuestoId=id,NumeroInterno=id==52?"PS 000052":id==1?"PPTO 000001":"PPTO-"+id,ClienteId=1,TiendaId=1,TiendaCentroSAPFICO="FICO-001",ContactosTienda="Contacto de tienda",TipoAtencion=id is 55 or 56?"EMERGENCIA":"INVITACION",Descripcion="Servicio de prueba",FechaSolicitud=(string?)null,FechaRegistro="2026-11-03T18:30:00",UsuarioRegistro="Operador",VersionFila=Convert.ToBase64String(new byte[8]),Revision=revision,Partidas=lines,Revisiones=new[]{new {RevisionId=revisionId??id,NumeroRevision=1,Estado=id==88?"OBSERVADO":id is 2 or 56?"ENVIADO":"BORRADOR"}},OrdenCompraId=id is 55 or 56 or 57?(long?)1:null,EstadoOC="REGISTRADA",RevisionOC=id, EstadoComercial=id is 55 or 56 or 57?"APROBADO":id==2?"ENVIADO":"BORRADOR" });
+        var data=JsonSerializer.SerializeToElement(new { PresupuestoId=id,NumeroInterno=id==52?"PS 000052":id==1?"PPTO 000001":"PPTO-"+id,ClienteId=1,TiendaId=1,TiendaCentroSAPFICO="FICO-001",ContactosTienda="Contacto de tienda",TipoAtencion=id is 55 or 56?"EMERGENCIA":"INVITACION",Descripcion="Servicio de prueba",FechaSolicitud=(string?)null,FechaRegistro="2026-11-03T18:30:00",UsuarioRegistro="Operador",VersionFila=Convert.ToBase64String(new byte[8]),Revision=revision,Partidas=lines,Revisiones=new[]{new {RevisionId=revisionId??id,NumeroRevision=1,Estado=id==88?"OBSERVADO":id is 2 or 56?"ENVIADO":"BORRADOR"}},OrdenCompraId=id is 55 or 56 or 57?(long?)1:null,EstadoOC="REGISTRADA",RevisionOC=id, GuiaId=RegisteredGuide?(long?)1:null, EstadoComercial=id is 55 or 56 or 57?"APROBADO":id==2?"ENVIADO":"BORRADOR" });
         return Task.FromResult<BudgetRecord?>(new(data,[],0));
     }
     public Task<BudgetVersion> SaveAsync(string actor,string payload,BudgetVersion? original,bool newRevision,CancellationToken ct)

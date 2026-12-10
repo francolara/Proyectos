@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Habilita el selector de destino y devuelve el error de exportación al solicitante.
 using System.Net;
 using GestionServicios.Web.Security;
 using System.Security.Claims;
@@ -55,6 +56,7 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         }
         catch (MaintenanceException error)
         {
+            if (Request.Headers["X-Hyt-Save"] == "1") return Conflict(error.Message);
             TempData["Notice"] = error.Message;
             return RedirectToAction("Details", "Budget", new { id = budgetId, revisionId });
         }
@@ -85,6 +87,7 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
         var toolbarAt=bodyStart<0?-1:document.Html.IndexOf('>',bodyStart);
         if(toolbarAt<0)return Content(document.Html,"text/html; charset=utf-8");
 
+        var saveUrl=System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Url.Content("~/hyt-save-file.js")!);
         var scriptUrl=System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Url.Content("~/hyt-report-actions.js")!);
         var styleUrl=System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Url.Content("~/hyt-report-toolbar.css")!);
         var printOnly = document.Html.AsSpan(bodyStart, toolbarAt - bodyStart)
@@ -96,6 +99,7 @@ public sealed class BudgetReportsController(IBudgetRepository budgets,IBudgetPri
                 <button type="button" data-report-print>Imprimir / Guardar PDF</button>
                 {csvButton}
             </nav>
+            <script src="{saveUrl}" defer></script>
             <script src="{scriptUrl}" defer></script>
             """;
         Response.Headers["Content-Security-Policy"]="default-src 'none'; img-src data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";

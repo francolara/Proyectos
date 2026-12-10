@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @model GestionServicios.Web.Controllers.PayrollReportPage
 @* Firma: FRANCO LARA - 09/11/2026 | Reporte mensual, exportación y cierre del personal. Aplica el estándar HYT de grillas, filtros y formularios. Alinea importes y cantidades en la grilla. *@
@@ -89,7 +90,7 @@
 <partial name="_Results" model="Model" />
 @if (filter.Kind is "personal" or "proveedores")
 {
-    <p><a asp-action="Export" asp-all-route-data="@filter.RouteValues()" class="hyt-button-secondary">Descargar CSV</a></p>
+    <p><a asp-action="Export" data-hyt-download asp-all-route-data="@filter.RouteValues()" class="hyt-button-secondary">Descargar CSV</a></p>
 }
 @if (Model.CanClose)
 {

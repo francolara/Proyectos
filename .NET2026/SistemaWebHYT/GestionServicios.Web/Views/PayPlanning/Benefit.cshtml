@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación con el detalle de la validación. *@
 @using GestionServicios.Web.Controllers
@@ -160,7 +161,7 @@ else
             <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
         </header>
         <div class="hyt-modal-body">
-            <form asp-action="ExportTelecredit" method="post" class="hyt-payroll-form" data-hyt-no-loading>
+            <form asp-action="ExportTelecredit" data-hyt-download method="post" class="hyt-payroll-form" data-hyt-no-loading>
                 <input type="hidden" name="PlanId" value="@plan.PlanId" />
                 <input type="hidden" name="Frequency" value="@plan.Frecuencia" />
                 <input type="hidden" name="From" value="@start" />

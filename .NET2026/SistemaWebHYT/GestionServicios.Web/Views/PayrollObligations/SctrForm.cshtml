@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Agrega el adjunto privado a la ficha SCTR. *@
 @model GestionServicios.Web.Controllers.PayrollObligationsPage
@@ -73,7 +74,7 @@
         <p>N.º interno @policy.PolizaId</p>
         @if (policy.ArchivoId.HasValue)
         {
-            <p><a asp-action="DownloadPolicy" asp-route-policyId="@policy.PolizaId">@policy.NombreAdjunto</a></p>
+            <p><a asp-action="DownloadPolicy" data-hyt-download asp-route-policyId="@policy.PolizaId">@policy.NombreAdjunto</a></p>
         }
         <form asp-action="AttachPolicy" asp-route-policyId="@policy.PolizaId" method="post" enctype="multipart/form-data" class="hyt-payroll-form">
             <input type="hidden" name="operationId" value="@Guid.NewGuid()" />

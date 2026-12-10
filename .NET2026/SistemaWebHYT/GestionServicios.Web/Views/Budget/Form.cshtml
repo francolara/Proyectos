@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Abre Guardar como con el nombre del presupuesto sugerido para Excel. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA | Create date: 08/12/2026 | Aclara el uso de la fecha de ejecucion para emergencias e invitaciones. Indica como reordenar las partidas del detalle. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @* Firma: FRANCO LARA | Create date: 03/12/2026 | Selecciona el tipo de formato junto al tipo de atención y carga el catálogo de unidades para las partidas manuales. Muestra las acciones de documento permitidas por la revisión. *@
@@ -61,7 +62,7 @@
                 }
                 @if (canExport)
                 {
-                    <form method="post" asp-controller="BudgetReports" asp-action="ExportExcel" data-hyt-no-loading>
+                    <form method="post" asp-controller="BudgetReports" asp-action="ExportExcel" data-hyt-download data-hyt-download-name="@(BudgetPrintModel.Title(record) + ".xlsx")" data-hyt-no-loading>
                         <input type="hidden" name="budgetId" value="@input.Id" />
                         <input type="hidden" name="revisionId" value="@input.RevisionId" />
                         <input type="hidden" name="version" value="@input.RevisionVersion" />

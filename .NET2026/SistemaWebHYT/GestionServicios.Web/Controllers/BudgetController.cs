@@ -257,7 +257,7 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         if(id<=0)return BadRequest();
         var record=await repository.GetAsync(Actor,id,null,1,ct);if(record is null)return NotFound();
         var current = BudgetStates.Current(record);
-        var next = BudgetStates.Next(current);
+        var next = BudgetStates.Next(current, !string.IsNullOrWhiteSpace(record.Text("GuiaId")));
         if (next is null) return Conflict("El estado del presupuesto se actualiza con sus documentos.");
         var input = FromRecord(record);
         return PartialView("_State", new BudgetStateModel(new BudgetStateInput
@@ -296,7 +296,7 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
     private IReadOnlyList<GridAction> DocumentActions(BudgetListItem row,string returnUrl)
     {
         var actions=new List<GridAction>();
-        if(Has("PRESUPUESTOS.CAMBIAR_ESTADO")&&BudgetStates.Next(row.State) is string next)
+        if(Has("PRESUPUESTOS.CAMBIAR_ESTADO")&&BudgetStates.Next(row.State, row.GuideId.HasValue) is string next)
             actions.Add(new("Marcar como "+BudgetStates.Label(next),Url.Action(nameof(StateForm),new {id=row.BudgetId,returnUrl})!,true));
         foreach(var (kind,permission,label) in new[]{("guias","GUIAS","Guía"),("oc-cliente","OC_CLIENTE","OC del cliente"),("ejecucion","EJECUCION","Ejecución")})
         {

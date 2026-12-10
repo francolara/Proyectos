@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Usa la intercalacion de HYT al validar unidades del formato Anterior.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Registra y audita la ejecucion terminada al guardar una emergencia con fecha y sin ejecucion previa. Corrige las fechas reales de la ejecucion automatica cuando cambia la fecha de la cotizacion.
 -- Firma: FRANCO LARA | Create date: 03/12/2026 | Actualiza la dirección fiscal y el ubigeo del cliente. Guarda el tipo de formato y valida material o unidad según el detalle.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Asigna PS o PPTO con contador propio y protege el tipo del numero emitido y registra la posicion del maestro de materiales. Conserva el formato historico de las partidas con posicion entera en el maestro.
@@ -117,7 +118,7 @@ BEGIN
         (
             NumeroLinea INT NOT NULL PRIMARY KEY,PartidaAnterior BIGINT NULL,Grupo NVARCHAR(200) NULL,MaterialId BIGINT NULL,PartidaTarifarioId BIGINT NULL,
             Posicion NVARCHAR(60) NULL,CodigoInterno NVARCHAR(60) NULL,CodigoMaterialSAP NVARCHAR(60) NULL,CentroSAPFICO NVARCHAR(50) NULL,NumeroNecesidad NVARCHAR(60) NULL,
-            TipoServicio NVARCHAR(150) NULL,Descripcion NVARCHAR(1500) NULL,Unidad NVARCHAR(30) NULL,Cantidad DECIMAL(19,6) NOT NULL,PrecioOrigen DECIMAL(19,6) NULL,
+            TipoServicio NVARCHAR(150) NULL,Descripcion NVARCHAR(1500) NULL,Unidad NVARCHAR(30) COLLATE DATABASE_DEFAULT NULL,Cantidad DECIMAL(19,6) NOT NULL,PrecioOrigen DECIMAL(19,6) NULL,
             CodigoMonedaOrigen NVARCHAR(3) NULL,CodigoTipoIGVOrigen NVARCHAR(10) NULL,PrecioUnitario DECIMAL(19,6) NULL,BaseImponible DECIMAL(19,2) NULL,Impuesto DECIMAL(19,2) NULL,
             Total DECIMAL(19,2) NULL,ZonasTexto NVARCHAR(1000) NULL,OrigenPrecio NVARCHAR(20) NULL,MotivoPrecioManual NVARCHAR(300) NULL,Conservar BIT NOT NULL DEFAULT 0
         );

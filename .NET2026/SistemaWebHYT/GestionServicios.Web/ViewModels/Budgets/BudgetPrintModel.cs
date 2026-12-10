@@ -1,4 +1,5 @@
 // Firma: FRANCO LARA - 06/11/2026 | Formato conforme al PDF, firma R2, subtítulo configurable y posición como código interno de material. Cabecera y cuadros ampliados; descripción del trabajo solo interna. Ancho transferido de Tienda a Centro SAP FICO. Arial y separación roja del subtítulo. Formato anterior adaptado al Excel con valores netos, sin filas IGV/total final y tienda descriptiva y contacto activo de tienda como Coordinador/Encargado.
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Une FICO y tienda con un espacio y usa el código inicial de tienda en los títulos de impresión y Excel. Agrega PPTO a todos los nombres y conserva PS para emergencias.
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -75,7 +76,14 @@ public sealed class BudgetPrintModel
 
     public static string Title(BudgetRecord record)
     {
-        var title = string.Join(" - ", new[] { "H Y T", FormatNumber(record, ""), FormatStore(record) }
+        var storeName = BudgetRecord.Text(record.Revision, "TiendaNombre").Trim();
+        var storeCode = Regex.Match(storeName, @"^(?:[0-9]{3,4}|[A-Za-z][0-9]{2,3})(?=[\s-])");
+        var store = string.Join(" ", new[] { record.Text("TiendaCentroSAPFICO").Trim(), storeCode.Success ? storeCode.Value : storeName }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
+        var number = FormatNumber(record, "");
+        var reference = Regex.Replace(number, @"^PPTO[ -]*(?=[0-9])", "");
+        var budgetName = reference.Length == 0 ? "" : $"PPTO {reference}";
+        var title = string.Join(" - ", new[] { "H Y T", budgetName, store }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
         return SafeFileName(title);
     }

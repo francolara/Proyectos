@@ -1,7 +1,8 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Abre directamente el selector de carpeta antes de solicitar las descargas autorizadas. Abre Guardar como con nombre sugerido para Excel y los adjuntos de seguimiento. Distingue las descargas de los formularios de guardado.
 // Firma: FRANCO LARA - 05/11/2026 | Espera común para navegación, formularios, AJAX y descargas; concurrencia, errores y retorno del navegador.
 (() => {
     if (globalThis.hytLoading) return;
-    const tasks = new Map(), forms = new Map(), submitting = new Set(), downloads = new Set();
+    const tasks = new Map(), forms = new Map(), submitting = new Set();
     let notice, label, showTimer, slowTimer, navigation;
     function ensure() {
         if (notice) return;
@@ -80,33 +81,31 @@
             navigate(form.method.toLowerCase() === 'get' ? 'Consultando…' : form.action.includes('/Acceso') ? 'Verificando acceso…' : 'Guardando…');
         });
     }, true);
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (event.defaultPrevented || !form.matches('form[data-hyt-download]')) return;
+        const name = form.dataset.hytDownloadName;
+        if (!canChooseDestination(name)) {
+            if (window.hytSaveFile && !window.hytSaveFile.allowBrowserDownload()) event.preventDefault();
+            return;
+        }
+        event.preventDefault();
+        const body = new URLSearchParams(new FormData(form, event.submitter));
+        prepareDownload(form.action, { method: 'POST', body }, name);
+    });
     document.addEventListener('click', event => {
         const link = event.target.closest?.('a[href]');
         if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const requested = new URL(link.href, location.href);
-        if (!event.defaultPrevented && requested.origin === location.origin && requested.searchParams.get('download')?.toLowerCase() === 'true' && !link.target) {
+        if (!event.defaultPrevented && requested.origin === location.origin && (!link.target || link.target === '_self') &&
+            (link.hasAttribute('data-hyt-download') || requested.searchParams.get('download')?.toLowerCase() === 'true')) {
+            const name = link.dataset.hytDownloadName;
+            if (!canChooseDestination(name)) {
+                if (window.hytSaveFile && !window.hytSaveFile.allowBrowserDownload()) event.preventDefault();
+                return;
+            }
             event.preventDefault();
-            if (downloads.has(link.href)) return;
-            downloads.add(link.href);
-            const end = begin('Descargando archivo…');
-            (async () => {
-                try {
-                    const response = await fetch(link.href);
-                    if (!response.ok || response.redirected) throw new Error();
-                    const blob = await response.blob(), disposition = response.headers.get('content-disposition') || '';
-                    let name = disposition.match(/filename="([^"\r\n]+)"/i)?.[1] || 'documento';
-                    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-                    if (encoded) { try { name = decodeURIComponent(encoded); } catch {} }
-                    const object = URL.createObjectURL(blob), anchor = document.createElement('a');
-                    anchor.href = object; anchor.download = name; document.body.append(anchor); anchor.click(); anchor.remove();
-                    setTimeout(() => URL.revokeObjectURL(object), 60000);
-                    link.parentElement?.querySelector('[data-hyt-download-error]')?.remove();
-                } catch {
-                    let message = link.parentElement?.querySelector('[data-hyt-download-error]');
-                    if (!message) { message = document.createElement('p'); message.dataset.hytDownloadError = ''; message.setAttribute('role', 'alert'); link.after(message); }
-                    message.textContent = 'No se pudo descargar el archivo. Inténtalo nuevamente.';
-                } finally { downloads.delete(link.href); end(); }
-            })();
+            prepareDownload(requested.href, undefined, name);
             return;
         }
         setTimeout(() => {
@@ -117,6 +116,43 @@
             navigate();
         });
     });
+    function canChooseDestination(name) {
+        return window.hytSaveFile && (name ? typeof window.showSaveFilePicker === 'function' : window.hytSaveFile.canChoose);
+    }
+    async function prepareDownload(url, options, suggestedName) {
+        let end;
+        try {
+            const destination = suggestedName
+                ? await window.hytSaveFile.chooseFile(suggestedName)
+                : await window.hytSaveFile.chooseDirectory();
+            if (!destination) return;
+            end = begin('Descargando archivo…');
+            const response = await nativeFetch(url, { ...options, headers: { 'X-Hyt-Save': '1' } });
+            const disposition = response.headers.get('content-disposition') || '';
+            if (!response.ok || response.redirected || !response.body || !/^attachment\b/i.test(disposition)) {
+                if (!response.redirected && [400, 409, 422].includes(response.status) &&
+                    response.headers.get('content-type')?.startsWith('text/plain')) {
+                    const message = (await response.text()).trim();
+                    if (message) { window.alert(message); return; }
+                }
+                throw new Error();
+            }
+            if (suggestedName) {
+                const writable = await destination.createWritable();
+                await response.body.pipeTo(writable);
+                return;
+            }
+            let name = disposition.match(/filename="([^"\r\n]+)"/i)?.[1]
+                || disposition.match(/filename=([^;\s]+)/i)?.[1] || 'documento';
+            const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+            if (encoded) { try { name = decodeURIComponent(encoded); } catch {} }
+            await window.hytSaveFile.writeToDirectory(destination, name, response.body);
+        } catch {
+            window.alert('No se pudo descargar el archivo. Inténtalo nuevamente.');
+        } finally {
+            end?.();
+        }
+    }
     window.addEventListener('pageshow', event => { if (event.persisted) reset(); else restoreForms(); }); window.addEventListener('pagehide', reset);
     window.addEventListener('keydown', event => { if (event.key === 'Escape' && navigation) { navigation(); navigation = null; restoreForms(); } });
 })();

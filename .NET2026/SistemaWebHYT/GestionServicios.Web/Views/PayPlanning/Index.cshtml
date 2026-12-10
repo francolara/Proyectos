@@ -1,4 +1,4 @@
-@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra trabajadores, banco e importes en la selección BCP y habilita la constancia individual cuando se confirma el abono. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra trabajadores, banco e importes en la selección BCP y habilita la constancia individual cuando se confirma el abono. Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA | Create date: 09/12/2026 | Selecciona períodos semanales completos según la hora de Perú y conserva la base del sueldo original para los ajustes previsionales. *@
 @* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación con el detalle de la validación. *@
@@ -392,7 +392,7 @@ else
                 <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
             </header>
             <div class="hyt-modal-body">
-                <form id="@(dialogId + "-form")" asp-action="ExportTelecredit" method="post" class="hyt-payroll-form" data-hyt-no-loading data-plan-export-form>
+                <form id="@(dialogId + "-form")" asp-action="ExportTelecredit" data-hyt-download method="post" class="hyt-payroll-form" data-hyt-no-loading data-plan-export-form>
                     @if (previous is not null && Model.TelecreditErrors is { Count: > 0 } exportErrors)
                     {
                         <div class="hyt-validation validation-summary-errors" role="alert">

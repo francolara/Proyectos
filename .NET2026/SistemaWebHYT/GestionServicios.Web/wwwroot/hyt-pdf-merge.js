@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir el destino del PDF unificado.
 // Firma: FRANCO LARA | Create date: 08/12/2026 | Ordena los PDF y permite elegir o editar el nombre del archivo descargado.
 const utility = document.querySelector("[data-pdf-merge]");
 const input = utility.querySelector("input[type=file]");
@@ -160,20 +161,23 @@ function finish() {
     downloadButton.focus();
 }
 
-downloadButton.addEventListener("click", () => {
+downloadButton.addEventListener("click", async () => {
     if (files.length < 2 || worker) return;
     showError();
     const name = baseName(outputName.value).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/, "");
     const downloadName = (name || "PDF-unificado") + ".pdf";
-    status.textContent = "Preparando el PDF…";
+    downloadButton.disabled = true;
     try {
+        const destination = await window.hytSaveFile.choose(downloadName);
+        if (!destination) { finish(); return; }
+        status.textContent = "Preparando el PDF…";
         worker = new Worker(utility.dataset.workerUrl);
         worker.addEventListener("error", () => {
             status.textContent = "";
             showError("No se pudo iniciar el procesamiento de los PDF.");
             finish();
         });
-        worker.addEventListener("message", ({ data }) => {
+        worker.addEventListener("message", async ({ data }) => {
             if (data.progress) {
                 status.textContent = `Procesando archivo ${data.progress} de ${files.length}…`;
                 return;
@@ -182,15 +186,13 @@ downloadButton.addEventListener("click", () => {
                 status.textContent = "";
                 showError(data.error);
             } else {
-                const url = URL.createObjectURL(new Blob([data.bytes], { type: "application/pdf" }));
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = downloadName;
-                document.body.append(link);
-                link.click();
-                link.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                status.textContent = "PDF unificado. Se inició la descarga.";
+                try {
+                    await window.hytSaveFile.write(destination, new Blob([data.bytes], { type: "application/pdf" }));
+                    status.textContent = destination.write ? "PDF unificado guardado." : "PDF unificado. Se inició la descarga.";
+                } catch {
+                    status.textContent = "";
+                    showError("No se pudo guardar el PDF.");
+                }
             }
             finish();
         });
@@ -198,7 +200,7 @@ downloadButton.addEventListener("click", () => {
         renderFiles();
     } catch {
         status.textContent = "";
-        showError("No se pudo iniciar el procesamiento de los PDF.");
+        showError("No se pudo preparar o guardar el PDF.");
         finish();
     }
 });

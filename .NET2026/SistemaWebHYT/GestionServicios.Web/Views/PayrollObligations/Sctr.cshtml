@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Añade la leyenda de colores y plazos de vigencia junto a Estado. Aplica el aviso verde a las confirmaciones de guardado y muestra Consultar para abrir la ficha de póliza. Usa el encabezado uniforme en la leyenda de vigencia. *@
 @* Firma: FRANCO LARA - 14/11/2026 | Descarga la póliza adjunta desde el listado. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Desglosa la cobertura debajo de la póliza sin alterar las columnas. Agrega la impresión del listado filtrado. *@
@@ -84,7 +85,7 @@ else
                         <td><div class="hyt-grid-actions">
                             @if (row.ArchivoId.HasValue)
                             {
-                                <a class="hyt-button-secondary hyt-action-button" asp-action="DownloadPolicy" asp-route-policyId="@row.PolizaId">Descargar póliza</a>
+                                <a class="hyt-button-secondary hyt-action-button" asp-action="DownloadPolicy" data-hyt-download asp-route-policyId="@row.PolizaId">Descargar póliza</a>
                             }
                             @if (Model.CanEdit)
                             {
