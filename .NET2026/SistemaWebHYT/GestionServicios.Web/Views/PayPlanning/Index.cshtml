@@ -1,3 +1,5 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra trabajadores, banco e importes en la selección BCP y habilita la constancia individual cuando se confirma el abono. *@
+@* Firma: FRANCO LARA | Create date: 09/12/2026 | Selecciona períodos semanales completos según la hora de Perú y conserva la base del sueldo original para los ajustes previsionales. *@
 @* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación con el detalle de la validación. *@
 @using GestionServicios.Web.Controllers
@@ -17,6 +19,23 @@
     var hasIncluded = includedRows.Length > 0;
     var adjustmentGroups = new[] { (Key: "abonos", Label: "Abonos", Charge: false), (Key: "cargos", Label: "Cargos", Charge: true) };
     var start = plan.Desde.ToString("yyyy-MM-dd");
+    var weekly = plan.Frecuencia == "SEMANAL";
+    var localToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PayPlanningClock.GetUtcNow(),
+        TimeZoneInfo.FindSystemTimeZoneById("America/Lima")).DateTime);
+    var currentWeek = localToday.AddDays(-((int)localToday.DayOfWeek + 6) % 7);
+    var selectedWeek = weekly ? plan.Desde : currentWeek;
+    var weeks = new SortedSet<DateOnly>();
+    var maximumWeekDate = new DateOnly(9999, 12, 24);
+    foreach (var anchor in new[] { currentWeek, selectedWeek })
+    {
+        for (var offset = -52; offset <= 12; offset++)
+        {
+            var day = anchor.DayNumber + offset * 7;
+            if (day >= 0 && day <= maximumWeekDate.DayNumber)
+                weeks.Add(DateOnly.FromDayNumber(day));
+        }
+    }
+    var peru = System.Globalization.CultureInfo.GetCultureInfo("es-PE");
     var quincenal = plan.Frecuencia == "QUINCENAL";
     var firstHalf = plan.Desde.Day <= 15;
     var canConfirm = Model.CanEdit && hasIncluded && plan.PlanId.HasValue && !plan.PorIncorporar && ViewData.ModelState.IsValid;
@@ -36,7 +55,8 @@
                 @foreach (var kind in exportKinds)
                 {
                     <button type="button" class="hyt-button-secondary" data-plan-export
-                            data-hyt-open="@("pay-plan-bcp-" + kind.Code)">Exportar BCP – @kind.Name</button>
+                            data-hyt-open="@("pay-plan-bcp-" + kind.Code)" aria-haspopup="dialog"
+                            aria-controls="@("pay-plan-bcp-" + kind.Code)">Exportar BCP – @kind.Name</button>
                 }
             }
             @if (canConfirm)
@@ -55,9 +75,19 @@
             <option value="MENSUAL" selected="@(plan.Frecuencia == "MENSUAL")">Mensual</option>
         </select>
     </div>
-    <div class="hyt-field" data-plan-date-field hidden="@quincenal">
+    <div class="hyt-field" data-plan-week-field hidden="@(!weekly)">
+        <label for="plan-week">Semana de pago (lunes a domingo)</label>
+        <select id="plan-week" name="from" disabled="@(!weekly)">
+            @foreach (var week in weeks.Reverse())
+            {
+                var range = $"{week.ToString("d MMM yyyy", peru)} – {week.AddDays(6).ToString("d MMM yyyy", peru)}";
+                <option value="@week.ToString("yyyy-MM-dd")" selected="@(week == selectedWeek)">@(week == currentWeek ? $"Semana actual · {range}" : range)</option>
+            }
+        </select>
+    </div>
+    <div class="hyt-field" data-plan-date-field hidden="@(weekly || quincenal)">
         <label for="plan-date">Fecha dentro del período</label>
-        <input id="plan-date" name="from" type="date" value="@start" max="9999-12-24" required />
+        <input id="plan-date" name="from" type="date" value="@start" max="9999-12-24" required disabled="@(weekly || quincenal)" />
     </div>
     <div class="hyt-field" data-plan-half-field hidden="@(!quincenal)">
         <label for="plan-month">Mes de pago</label>
@@ -75,7 +105,7 @@
 </form>
 @if (TempData["PayPlanSaved"] is string message) { <p class="hyt-success-notice" role="status">@message</p> }
 @if (paymentError is not null && !(canConfirm)) { <p class="hyt-validation" role="alert">@paymentError.Message</p> }
-@if (Model.TelecreditErrors is { Count: > 0 } errors)
+@if (Model.TelecreditErrors is { Count: > 0 } errors && !(canExport && Model.TelecreditInput is not null))
 {
     <div class="hyt-validation validation-summary-errors" role="alert">
         <strong>Revisa los datos para exportar a Telecrédito BCP.</strong>
@@ -136,6 +166,7 @@ else
                     <tr data-plan-summary="@index" data-plan-worker-name="@row.Nombre"
                         data-plan-included="@(row.Incluido ? "true" : "false")"
                         data-plan-base="@row.Base.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-plan-pension-basis="@row.BasePrevisional?.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                         data-plan-monthly-salary="@row.SueldoMensual?.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                         data-plan-legacy-minutes="@row.MinutosExtra"
                         data-plan-legacy-extra="@row.ImporteExtra.ToString(System.Globalization.CultureInfo.InvariantCulture)"
@@ -150,7 +181,21 @@ else
                                 <input type="hidden" name="@(prefix + ".Incluido")" value="false" />
                             }
                         </td>
-                        <th scope="row">@row.Nombre<input type="hidden" name="@(prefix + ".TrabajadorId")" value="@row.TrabajadorId" /></th>
+                        <th scope="row">
+                            @row.Nombre
+                            @if (plan.PlanId is long paidPlanId && plan.FechaPago.HasValue && row.Incluido && row.PuedeImprimirConstancia)
+                            {
+                                <a asp-action="PrintReceipt" asp-route-planId="@paidPlanId" asp-route-workerId="@row.TrabajadorId"
+                                   class="hyt-plan-receipt-link" target="_blank" rel="noopener"
+                                   title="Imprimir constancia de abono" aria-label="Imprimir constancia de abono de @row.Nombre">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6zM6 12h1" />
+                                    </svg>
+                                </a>
+                            }
+                            <input type="hidden" name="@(prefix + ".TrabajadorId")" value="@row.TrabajadorId" />
+                        </th>
                         <td>@(row.Cargo ?? "—")</td>
                         <td>@(row.Tipo == "PLANILLA" ? "En planilla" : "Externo")</td>
                         @if (plan.VerCuenta)
@@ -337,13 +382,24 @@ else
     {
         var dialogId = "pay-plan-bcp-" + kind.Code;
         var previous = Model.TelecreditInput?.Kind == kind.Code ? Model.TelecreditInput : null;
-        <dialog id="@dialogId" class="hyt-modal" aria-labelledby="@(dialogId + "-title")">
+        var rows = includedRows.Where(row => row.Tipo == kind.Code).ToArray();
+        var previousSelection = previous?.SelectedWorkerIds.ToHashSet();
+        var selectedRows = rows.Where(row => previousSelection is null || previousSelection.Contains(row.TrabajadorId)).ToArray();
+        <dialog id="@dialogId" class="hyt-modal" aria-labelledby="@(dialogId + "-title")"
+                data-hyt-reopen="@(previous is not null ? "true" : null)">
             <header class="hyt-modal-header">
                 <h2 id="@(dialogId + "-title")">Exportar BCP – @kind.Name</h2>
                 <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar">×</button>
             </header>
             <div class="hyt-modal-body">
-                <form asp-action="ExportTelecredit" method="post" class="hyt-payroll-form" data-hyt-no-loading>
+                <form id="@(dialogId + "-form")" asp-action="ExportTelecredit" method="post" class="hyt-payroll-form" data-hyt-no-loading data-plan-export-form>
+                    @if (previous is not null && Model.TelecreditErrors is { Count: > 0 } exportErrors)
+                    {
+                        <div class="hyt-validation validation-summary-errors" role="alert">
+                            <strong>Revisa los datos para exportar a Telecrédito BCP.</strong>
+                            <ul>@foreach (var error in exportErrors) { <li>@error</li> }</ul>
+                        </div>
+                    }
                     <input type="hidden" name="PlanId" value="@plan.PlanId" />
                     <input type="hidden" name="Frequency" value="@plan.Frecuencia" />
                     <input type="hidden" name="From" value="@start" />
@@ -366,11 +422,56 @@ else
                         Validar titularidad de la cuenta con el BCP (IDC)</label>
                     <button type="button" class="hyt-button-secondary hyt-action-button" data-hyt-open="pay-plan-bcp-idc"
                             aria-haspopup="dialog" aria-controls="pay-plan-bcp-idc">¿Qué es IDC?</button>
-                    <div class="hyt-payroll-actions">
-                        <button type="submit" class="hyt-button-primary">Descargar TXT</button>
-                    </div>
+                    @if (rows.Length > 0)
+                    {
+                        <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Trabajadores del lote">
+                            <table class="hyt-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="hyt-numeric">
+                                            <input type="checkbox" aria-label="Incluir a todos los trabajadores" data-export-all
+                                                   checked="@(selectedRows.Length == rows.Length)" />
+                                        </th>
+                                        <th scope="col">Trabajador</th>
+                                        <th scope="col">Banco</th>
+                                        <th scope="col" class="hyt-money">Neto a abonar (S/)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in rows)
+                                    {
+                                        <tr>
+                                            <td class="hyt-numeric">
+                                                <input type="checkbox" name="SelectedWorkerIds" value="@row.TrabajadorId"
+                                                       checked="@(previousSelection is null || previousSelection.Contains(row.TrabajadorId))"
+                                                       aria-label="Incluir a @row.Nombre en el TXT"
+                                                       data-export-amount="@row.Neto.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                                            </td>
+                                            <th scope="row">@row.Nombre</th>
+                                            <td>@(row.Banco ?? "Sin banco registrado")</td>
+                                            <td class="hyt-money">@row.Neto.ToString("N2")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th scope="row" colspan="3">Total seleccionado (S/)</th>
+                                        <td class="hyt-money"><output data-export-total>@selectedRows.Sum(row => row.Neto).ToString("N2")</output></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p>No hay trabajadores de @kind.Name incluidos en este período.</p>
+                    }
                 </form>
             </div>
+            <footer class="hyt-modal-footer">
+                <button type="submit" form="@(dialogId + "-form")" class="hyt-button-primary" data-export-download
+                        disabled="@(selectedRows.Length == 0)">Descargar TXT</button>
+            </footer>
         </dialog>
     }
     <dialog id="pay-plan-bcp-idc" class="hyt-modal" aria-labelledby="pay-plan-bcp-idc-title">

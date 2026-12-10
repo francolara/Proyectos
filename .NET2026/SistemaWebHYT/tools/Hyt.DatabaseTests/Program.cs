@@ -22,6 +22,10 @@ var sources = Path.GetFullPath(Path.Combine(project, "../../Basededatos/Dbsishyt
 var testDatabase = "SistemaWebHYT_Test_" + Guid.NewGuid().ToString("N");
 const string localConnection = "Server=localhost\\SQLEXPRESS;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Pooling=False;Connect Timeout=10;";
 const string actor = "sql-test-editor";
+string[] proceduresRequiringIndexOptions = [
+    "spu_ComprobanteHYT_Guardar", "spu_ComprobanteHYT_Eliminar", "spu_Facturado_Guardar",
+    "spu_MantTarifario_Guardar", "spu_MaterialTarifa_Guardar", "spu_SeguimientoCONFIRMACION_Guardar"
+];
 var checks = 0;
 void Check(bool condition, string description)
 {
@@ -132,6 +136,7 @@ try
                 .Select(item => Path.Combine(sources, item.GetString()!)));
             installation.RemoveAll(payrollSources.Contains);
             var workerUpgrade = new[] { "Tablas/CargoTrabajadorHYT.sql", "Script/037_CargosYSueldoHYT.sql",
+                "Script/096_SueldoTotalMensualTrabajadorHYT.sql",
                 "StoreProcedure/spu_CargoTrabajadorHYT_Listar.sql", "StoreProcedure/spu_CargoTrabajadorHYT_Guardar.sql",
                 "Script/038_PermisosCargosHYT.sql", "Script/039_ConfiguracionPagoTrabajador.sql",
                 "StoreProcedure/spu_TrabajadorHYT_Listar.sql",
@@ -167,6 +172,8 @@ try
         }
         foreach (var name in installation)
         {
+            if (proceduresRequiringIndexOptions.Contains(Path.GetFileNameWithoutExtension(name)))
+                await Execute(setup, "SET QUOTED_IDENTIFIER OFF;");
             var text = (await File.ReadAllTextAsync(name)).Replace("SistemaWebHYT", testDatabase, StringComparison.Ordinal);
             foreach (var batch in Regex.Split(text, @"^[ \t]*GO[ \t]*(?:--[^\r\n]*)?\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
                 if (!string.IsNullOrWhiteSpace(batch))
@@ -175,6 +182,14 @@ try
     }
     await using var connection = new SqlConnection(localConnection + "Initial Catalog=" + testDatabase + ";");
     await connection.OpenAsync();
+    var configuredModules = await Scalar(connection, $"""
+        SELECT COUNT(1) FROM sys.sql_modules AS modulo
+        INNER JOIN sys.procedures AS procedimiento ON procedimiento.object_id=modulo.object_id
+        WHERE procedimiento.name IN ({string.Join(",", proceduresRequiringIndexOptions.Select(name => $"'{name}'"))})
+            AND modulo.uses_quoted_identifier=1 AND modulo.uses_ansi_nulls=1;
+        """);
+    Check(Convert.ToInt32(configuredModules)==proceduresRequiringIndexOptions.Length,
+        "Los seis procedimientos que escriben en tablas con índices filtrados se instalan con las opciones requeridas");
     await Execute(connection, """
         SET QUOTED_IDENTIFIER ON;
         INSERT INTO dbo.AspNetUsers (Id,Nombres,Activo) VALUES (N'sql-test-editor',N'Editor temporal',1);
@@ -614,6 +629,31 @@ try
         await payroll.ConfirmPlanAsync(actor, "SEMANAL", planStart, savedPlan.VersionFila!,
             reentryDate, "TRANSFERENCIA-PLAN", default) == planId, "Confirmar un pago de planilla es idempotente");
     var confirmedPlan = await payroll.ReportPlanAsync(actor, "SEMANAL", planStart, default);
+    var paymentReceipt = await payroll.ReceiptAsync(actor, planId, workerId, default);
+    Check(paymentReceipt is { Pagado: true, Importe: 375m, CuentaUltimos4: "4567", Banco: "Banco temporal",
+        Moneda: "PEN", Operacion: "TRANSFERENCIA-PLAN" } &&
+        confirmedPlan.Filas.Single(row => row.TrabajadorId == workerId).PuedeImprimirConstancia,
+        "La constancia lee el movimiento real y solo devuelve el final del CCI abonado");
+    Check(await payroll.ReceiptAsync(actor, planId, externalId, default) is { Pagado: true, CuentaUltimos4: null },
+        "Una confirmación sin cuenta deja ese dato faltante para la constancia");
+    Check(await payroll.ReceiptAsync(actor, planId, 999999, default) is null, "El trabajador debe pertenecer a la planificación");
+    await Execute(connection, $"UPDATE dbo.TrabajadorHYT SET CuentaInterbancaria='00012345678901230001' WHERE TrabajadorId={workerId};");
+    Check((await payroll.ReceiptAsync(actor, planId, workerId, default))?.CuentaUltimos4 == "4567",
+        "Un cambio en el maestro no reemplaza el destino registrado en el pago");
+    await Execute(connection, $"UPDATE dbo.TrabajadorHYT SET CuentaInterbancaria='00012345678901234567' WHERE TrabajadorId={workerId};");
+    await Execute(connection, $"UPDATE dbo.PlanPagoDetalleHYT SET AbonoCapturado=0 WHERE PlanId={planId} AND TrabajadorId={workerId};");
+    Check((await payroll.ReceiptAsync(actor, planId, workerId, default))?.CuentaUltimos4 == "4567",
+        "El pago histórico usa el destino registrado si no se editó después del abono");
+    await Execute(connection, $$"""
+        BEGIN TRANSACTION;
+        DECLARE @Evento UNIQUEIDENTIFIER = NEWID();
+        EXEC dbo.spu_RegistrarAuditoria N'{{actor}}', @Evento, N'TrabajadorHYT', N'{{workerId}}', N'MODIFICAR',
+            @CambiosJson=N'{"ActualizoCuenta":true}';
+        COMMIT TRANSACTION;
+        """);
+    Check((await payroll.ReceiptAsync(actor, planId, workerId, default))?.CuentaUltimos4 is null,
+        "El pago histórico con una edición bancaria posterior no puede certificar la cuenta");
+    await Execute(connection, $"UPDATE dbo.PlanPagoDetalleHYT SET AbonoCapturado=1 WHERE PlanId={planId} AND TrabajadorId={workerId};");
     var planAccount = await payroll.AccountAsync(actor, workerId, new(2026, 11, 1), default);
     Check(confirmedPlan.FechaPago == reentryDate && confirmedPlan.ReferenciaPago == "TRANSFERENCIA-PLAN" &&
         planAccount!.Movimientos.Single(row => row.Referencia == "TRANSFERENCIA-PLAN").Importe == 375m &&
@@ -960,6 +1000,8 @@ try
         INSERT INTO dbo.RolPermiso (RoleId,CodigoPermiso) VALUES (N'sql-test-budget-role',N'PRESUPUESTOS.CONSULTAR');
         """);
     await ExpectDomainFailure(()=>printRepository.GetAsync("sql-test-budget-only",newPrint,CancellationToken.None),"permiso","SQL impide consultar impresiones sin permiso de reportes");
+    await ExpectFailure(() => payroll.ReceiptAsync("sql-test-budget-only", planId, workerId, default),
+        "permiso", "SQL exige el permiso de consulta de planificación para obtener una constancia");
     var historicalSource = await Save(connection,Payload([source]));
     var originalLineId = Convert.ToInt64(await Scalar(connection,$"SELECT PartidaId FROM dbo.PresupuestoPartida WHERE RevisionId={historicalSource.RevisionId}"));
     await Execute(connection,"UPDATE dbo.ServicioMaterial SET Activo=0,Descripcion=N'Descripción posterior' WHERE MaterialId=1;");
@@ -993,9 +1035,12 @@ try
     emergency=emergency with {HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!};
     emergency=await State(connection,emergency,"ENVIADO");
     Check(Convert.ToInt32(await Scalar(connection,$"""
-        SELECT COUNT(1) FROM dbo.PresupuestoRevision WHERE RevisionId={emergency.RevisionId}
-            AND FechaEnvio IS NOT NULL AND FechaAprobacion IS NOT NULL AND Estado=N'APROBADO';
-        """))==1,"Confirmar el envío con una guía previa conserva la fecha y acepta el presupuesto");
+        SELECT COUNT(1)
+        FROM dbo.PresupuestoRevision AS r
+        CROSS APPLY dbo.fn_Presupuesto_Estado(r.PresupuestoId,r.Estado,r.FechaEnvio) AS flujo
+        WHERE r.RevisionId={emergency.RevisionId} AND r.FechaEnvio IS NOT NULL
+            AND r.FechaAprobacion IS NULL AND r.Estado=N'ENVIADO' AND flujo.Estado=N'ENVIADO';
+        """))==1,"Confirmar el envío con una guía previa deja el presupuesto en Enviada");
     var emergencyVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!;
     try { await SaveDocument(connection,"GUIA",emergency.BudgetId,emergencyVersion,guidePayload,Guid.NewGuid()); throw new InvalidOperationException("Guía duplicada aceptada."); }
     catch(SqlException) { Check(true,"Segunda guía del mismo presupuesto es rechazada"); }
@@ -1044,6 +1089,9 @@ try
     var noConfirmation=await documents.ListAsync(ocKind,actor,DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),null,1,null,false,CancellationToken.None);
     Check(noConfirmation.Total==0,"Filtro sin confirmar excluye OC con confirmación vigente");
     var executionKind=GestionServicios.Application.Followup.DocumentKind.Resolve("ejecucion");
+    await SaveDocument(connection,"OC",emergency.BudgetId,emergencyVersion,
+        new {RevisionId=emergency.RevisionId,NumeroOCCliente="OC-EMERGENCIA-GUIA",Posicion="010",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03"},Guid.NewGuid());
+    emergencyVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={emergency.BudgetId}"))!;
     var execution=await documents.SaveAsync(executionKind,actor,emergency.BudgetId,emergencyVersion,JsonSerializer.Serialize(new{Responsable="Operaciones",FechaProgramada="2026-11-04"}),Guid.NewGuid(),null,null,CancellationToken.None);
     var executionRecord=await documents.GetAsync(executionKind,actor,execution.Id,null,1,CancellationToken.None);
     Check(executionRecord?.Data.GetProperty("Documento").GetProperty("EstadoDocumento").GetString()=="PENDIENTE","Repositorio guarda ejecución sin cambiar su estado automáticamente");
@@ -1083,7 +1131,7 @@ try
     await DocumentState("ejecucion",execution.Id,emergency.BudgetId,"EN_EJECUCION");
     await ExpectFailure(()=>DocumentState("ejecucion",execution.Id,emergency.BudgetId,"TERMINADA","2026-11-02"),"fecha de término","Trabajo no puede terminar antes de su inicio real");
     await DocumentState("ejecucion",execution.Id,emergency.BudgetId,"TERMINADA","2026-11-04");
-    Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.Ejecucion WHERE EjecucionId={execution.Id}"))=="TERMINADA","Emergencia termina ejecución sin OC");
+    Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.Ejecucion WHERE EjecucionId={execution.Id}"))=="TERMINADA","Emergencia termina la ejecución tras registrar su OC");
     await DocumentState("oc-cliente",ocId,invitation.BudgetId,"REGISTRADA");
     await DocumentState("oc-cliente",ocId,invitation.BudgetId,"TRABAJO_COMPLETADO");
     Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.OrdenCompraCliente WHERE OrdenCompraId={ocId}"))=="TRABAJO_COMPLETADO","Cambio manual admite confirmación vigente sin exigir ejecución terminada");
@@ -1119,16 +1167,24 @@ try
     guideInvitation=await State(connection,guideInvitation,"ENVIADO");
     var guideAcceptanceOperation=Guid.NewGuid();
     var guideAcceptancePayload=new {FechaActa="2026-11-06",NumeroActa="AUTO-INVITACION"};
+    var autoGuideId=await SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation);
+    Check(autoGuideId>0&&Convert.ToInt32(await Scalar(connection,$"""
+        SELECT COUNT(1)
+        FROM dbo.PresupuestoRevision AS r
+        CROSS APPLY dbo.fn_Presupuesto_Estado(r.PresupuestoId,r.Estado,r.FechaEnvio) AS flujo
+        WHERE r.RevisionId={guideInvitation.RevisionId} AND r.FechaAprobacion IS NULL
+            AND r.Estado=N'ENVIADO' AND flujo.Estado=N'ENVIADO';
+        """))==1,"Registrar guía después del envío deja el presupuesto en Enviada");
+    Check(await SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation)==autoGuideId&&Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.EventoAuditoria WHERE Entidad=N'PresupuestoRevision' AND RegistroId=N'{guideInvitation.RevisionId}' AND EstadoNuevo=N'APROBADO'"))==0,"Guardar o reintentar la guía no audita una aceptación");
+    var guideInvitationVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={guideInvitation.BudgetId}"))!;
+    var guideInvitationOrder=new {RevisionId=guideInvitation.RevisionId,NumeroOCCliente="OC-PRUEBA-AUDITORIA",Posicion="010",FechaEmisionOC="2026-11-06",FechaRecepcionOC="2026-11-06"};
     await Execute(connection,"CREATE OR ALTER TRIGGER dbo.trg_TestAutoAcceptanceFailure ON dbo.EventoAuditoria AFTER INSERT AS BEGIN SET NOCOUNT ON; IF EXISTS(SELECT 1 FROM inserted AS e WHERE e.Entidad=N'PresupuestoRevision' AND e.EstadoNuevo=N'APROBADO') THROW 51999,N'Fallo aceptación automática.',1; END;");
     try
     {
-        await ExpectFailure(()=>SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation),"Fallo aceptación automática","Error al auditar aceptación revierte todo el registro de guía");
-        Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.PresupuestoRevision WHERE RevisionId={guideInvitation.RevisionId}"))=="ENVIADO"&&Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.GuiaConformidad WHERE PresupuestoId={guideInvitation.BudgetId}"))==0,"Fallo no deja presupuesto aceptado ni guía parcial");
+        await ExpectFailure(()=>SaveDocument(connection,"OC",guideInvitation.BudgetId,guideInvitationVersion,guideInvitationOrder,Guid.NewGuid()),"Fallo aceptación automática","Error al auditar aceptación revierte todo el registro de OC");
+        Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.PresupuestoRevision WHERE RevisionId={guideInvitation.RevisionId}"))=="ENVIADO"&&Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.OrdenCompraCliente WHERE PresupuestoId={guideInvitation.BudgetId}"))==0,"Fallo no deja presupuesto aceptado ni OC parcial");
     }
     finally {await Execute(connection,"DROP TRIGGER dbo.trg_TestAutoAcceptanceFailure;");}
-    var autoGuideId=await SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation);
-    Check(autoGuideId>0&&Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.PresupuestoRevision WHERE RevisionId={guideInvitation.RevisionId}"))=="APROBADO","Guía de invitación enviada acepta presupuesto sin OC previa");
-    Check(await SaveDocument(connection,"GUIA",guideInvitation.BudgetId,guideInvitation.HeaderVersion,guideAcceptancePayload,guideAcceptanceOperation)==autoGuideId&&Convert.ToInt64(await Scalar(connection,$"SELECT COUNT_BIG(1) FROM dbo.EventoAuditoria WHERE Entidad=N'PresupuestoRevision' AND RegistroId=N'{guideInvitation.RevisionId}' AND EstadoNuevo=N'APROBADO'"))==1,"Reintento de guía no duplica aceptación ni auditoría");
     var regularization=await Save(connection,Payload([Manual(25)]));
     regularization=await State(connection,regularization,"ENVIADO");
     var regularizationOc=await documents.SaveAsync(ocKind,actor,regularization.BudgetId,regularization.HeaderVersion,JsonSerializer.Serialize(new{RevisionId=regularization.RevisionId,NumeroOCCliente="EMERG-0009A",Posicion="010",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03"}),Guid.NewGuid(),null,null,CancellationToken.None);
@@ -1182,16 +1238,17 @@ try
     await ExpectDomainFailure(RegisterInvitationExecution,"después de la aceptación","Ejecución bloqueada con presupuesto Enviada");
     await SaveDocument(connection,"GUIA",noOrderInvitation.BudgetId,noOrderInvitation.HeaderVersion,new{FechaActa="2026-11-03",NumeroActa="EJECUCION-INVITACION"},Guid.NewGuid());
     noOrderInvitation=noOrderInvitation with{HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={noOrderInvitation.BudgetId}"))!};
-    var unapprovedExecution=await RegisterInvitationExecution();
-    await DocumentState("ejecucion",unapprovedExecution.Id,noOrderInvitation.BudgetId,"PROGRAMADA");
-    await ExpectFailure(()=>DocumentState("ejecucion",unapprovedExecution.Id,noOrderInvitation.BudgetId,"EN_EJECUCION"),"invitación requiere OC","Invitación no inicia ejecución sin OC aunque tenga programación");
+    await ExpectDomainFailure(RegisterInvitationExecution,"después de la aceptación","Ejecución bloqueada aunque haya guía si falta la OC");
     var immediateEmergency=await Save(connection,Payload([Manual()]));
     immediateEmergency=await State(connection,immediateEmergency,"ENVIADO");
     await SaveDocument(connection,"GUIA",immediateEmergency.BudgetId,immediateEmergency.HeaderVersion,new{FechaActa="2026-11-03",NumeroActa="EJECUCION-EMERGENCIA"},Guid.NewGuid());
     immediateEmergency=immediateEmergency with{HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={immediateEmergency.BudgetId}"))!};
+    await SaveDocument(connection,"OC",immediateEmergency.BudgetId,immediateEmergency.HeaderVersion,
+        new {RevisionId=immediateEmergency.RevisionId,NumeroOCCliente="OC-INICIO-EMERGENCIA",Posicion="010",FechaEmisionOC="2026-11-03",FechaRecepcionOC="2026-11-03"},Guid.NewGuid());
+    immediateEmergency=immediateEmergency with{HeaderVersion=(byte[])(await Scalar(connection,$"SELECT VersionFila FROM dbo.Presupuesto WHERE PresupuestoId={immediateEmergency.BudgetId}"))!};
     var immediateExecution=await documents.SaveAsync(executionKind,actor,immediateEmergency.BudgetId,immediateEmergency.HeaderVersion,JsonSerializer.Serialize(new{Responsable="Técnico de emergencia"}),Guid.NewGuid(),null,null,CancellationToken.None);
     await DocumentState("ejecucion",immediateExecution.Id,immediateEmergency.BudgetId,"EN_EJECUCION");
-    Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.Ejecucion WHERE EjecucionId={immediateExecution.Id}"))=="EN_EJECUCION","Emergencia puede iniciar directamente sin programación ni OC");
+    Check(Convert.ToString(await Scalar(connection,$"SELECT Estado FROM dbo.Ejecucion WHERE EjecucionId={immediateExecution.Id}"))=="EN_EJECUCION","Emergencia con OC puede iniciar directamente sin programación");
     await ExpectFailure(()=>DocumentState("oc-cliente",ocId,invitation.BudgetId,"CANCELADA"),"Retira la confirmación","Cancelación OC exige resolver confirmación y guía vigentes");
     await DocumentState("confirmaciones",replacementConfirmation.Id,ocId,"RETIRADA");
     await DocumentState("oc-cliente",ocId,invitation.BudgetId,"CANCELADA");
@@ -1330,8 +1387,8 @@ try
     {
         var reportBudget=await Save(connection,Payload([Manual(1)]));
         reportBudget=await State(connection,reportBudget,"ENVIADO");
-        await SaveDocument(connection,"GUIA",reportBudget.BudgetId,reportBudget.HeaderVersion,
-            new { FechaActa="2026-11-05", NumeroActa="PRUEBA-REPORTE-"+reportIndex },Guid.NewGuid());
+        await SaveDocument(connection,"OC",reportBudget.BudgetId,reportBudget.HeaderVersion,
+            new {RevisionId=reportBudget.RevisionId,NumeroOCCliente="PRUEBA-REPORTE-"+reportIndex,Posicion="010",FechaEmisionOC="2026-11-05",FechaRecepcionOC="2026-11-05"},Guid.NewGuid());
     }
     var reportFirst=await reportingRepository.ReportAsync(actor,"GANADOS",DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),1,CancellationToken.None);
     var reportSecond=await reportingRepository.ReportAsync(actor,"GANADOS",DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),2,CancellationToken.None);
@@ -1625,7 +1682,8 @@ try
         "superar", "Tras emitir el presupuesto se rechaza un ajuste basado en una consulta anterior");
     var seriesTable = (await File.ReadAllTextAsync(Path.Combine(sources, "Tablas/PresupuestoCorrelativoSerie.sql")))
         .Replace("SistemaWebHYT", testDatabase, StringComparison.Ordinal);
-    foreach (var batch in Regex.Split(seriesTable, @"^[ 	]*GO[ 	]*?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+    foreach (var batch in Regex.Split(seriesTable, @"^[ 	]*GO[ 	]*
+?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
         if (!string.IsNullOrWhiteSpace(batch)) await Execute(connection, batch);
     Check(await companyRepository.GetLastBudgetNumberAsync(actor, emergencyType, CancellationToken.None) == configuredNext &&
           await companyRepository.GetLastBudgetNumberAsync(actor, invitationType, CancellationToken.None) == configuredNext,
@@ -2523,6 +2581,51 @@ try
     Check(Convert.ToInt32(await Scalar(connection,$"SELECT COUNT(*) FROM dbo.Ejecucion WHERE PresupuestoId={plannedInvitation.BudgetId}"))==0 &&
         Convert.ToDateTime(await Scalar(connection,$"SELECT FechaEjecucion FROM dbo.PresupuestoRevision WHERE RevisionId={plannedInvitation.RevisionId}"))==new DateTime(2026,11,4),
         "La invitación conserva la fecha de referencia y deja pendiente el registro de ejecución");
+    foreach (var (frequency, period, document, expectedBase, expectedPensionBasis) in new[]
+    {
+        ("SEMANAL", new DateOnly(2030, 4, 1), "TOTAL-SEM", 500.00m, 300.00m),
+        ("QUINCENAL", new DateOnly(2030, 4, 16), "TOTAL-QUI", 1000.00m, 1200.00m),
+        ("MENSUAL", new DateOnly(2030, 4, 1), "TOTAL-MES", 2000.01m, 1200.00m)
+    })
+    {
+        var input = new WorkerInput(null, document, "Trabajador sueldo total", "PLANILLA", new(2030, 3, 1),
+            true, null, false, null, null, MonthlySalary: 1200m, UpdatePosition: true,
+            PaySettings: new(null, null, "AFP", "Prima AFP", frequency),
+            TotalMonthlySalary: 2000.01m, UpdateTotalMonthlySalary: true);
+        var salaryWorkerId = await workers.SaveWorkerAsync(actor, input, default);
+        var salaryWorker = (await workers.WorkersAsync(actor, salaryWorkerId, null, null, 1, default)).Single();
+        Check(salaryWorker is { MonthlySalary: 1200m, TotalMonthlySalary: 2000.01m },
+            $"La ficha devuelve ambos sueldos para frecuencia {frequency}");
+
+        var salaryPlan = await payroll.PlanAsync(actor, frequency, period, default);
+        var salaryRow = salaryPlan.Filas.Single(row => row.TrabajadorId == salaryWorkerId);
+        Check(salaryRow.Base == expectedBase &&
+            salaryRow.Ajustes!.Single(item => item.ConceptoId == pension.ConceptoId).BasePorcentaje == expectedPensionBasis,
+            $"La planificación {frequency} precarga el sueldo total y usa la base original para AFP");
+        if (frequency == "QUINCENAL")
+        {
+            var firstSalaryHalf = await payroll.PlanAsync(actor, frequency, period.AddDays(-15), default);
+            Check(firstSalaryHalf.Filas.Single(row => row.TrabajadorId == salaryWorkerId).Base == 1000.01m,
+                "La primera quincena redondea la mitad del sueldo total y la segunda completa el importe");
+        }
+
+        await payroll.SavePlanAsync(actor, frequency, period, null,
+            [new() { TrabajadorId = salaryWorkerId, Base = salaryRow.Base, Ajustes = salaryRow.Ajustes }], default);
+        await workers.SaveWorkerAsync(actor, input with
+        {
+            Id = salaryWorkerId, Version = salaryWorker.Version, TotalMonthlySalary = 3000m
+        }, default);
+        var storedSalary = (await payroll.PlanAsync(actor, frequency, period, default)).Filas
+            .Single(row => row.TrabajadorId == salaryWorkerId);
+        Check(storedSalary.Base == expectedBase &&
+            storedSalary.Ajustes!.Single(item => item.ConceptoId == pension.ConceptoId).BasePorcentaje == expectedPensionBasis,
+            $"El plan {frequency} guardado conserva su importe y base previsional");
+    }
+    var salaryEstimate = (await payroll.PensionEstimatesAsync(actor, new(2030, 4, 1), default, includeWorkers: true))
+        .Single(row => row.Entidad == "Prima AFP").Trabajadores!;
+    Check(salaryEstimate.Count(row => row.Documento.StartsWith("TOTAL-") && row.SueldoMensual == 1200m) == 3,
+        "Pensiones conserva el sueldo base mensual aunque la ficha tenga sueldo total");
+
     const string anotherAdmin = "qa-seguridad-admin";
     await security.SaveUserAsync(actor, userCommand with { Id = anotherAdmin, Email = "qa-admin@example.test", RoleId = "HYT-ADMIN" }, default);
     var another = (await access.FindByIdAsync(anotherAdmin))!;

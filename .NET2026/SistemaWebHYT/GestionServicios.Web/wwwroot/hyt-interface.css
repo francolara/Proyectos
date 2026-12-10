@@ -1,3 +1,4 @@
+/* Firma: FRANCO LARA | Create date: 10/12/2026 | Presenta el acceso de impresión de cada abono como un ícono compacto. */
 /* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto, leyenda de vigencia de SCTR y acciones Consultar sin iconos en Maestros y fondo verde para confirmaciones de guardado. Ajusta el ancho y la lectura de la leyenda de estados del presupuesto. Corrige el fondo de la leyenda en ambos temas. Iguala los botones de acciones en Presupuestos. Unifica los encabezados de las leyendas y el ancho de los indicadores en SCTR. Alinea las acciones de adjuntos de planillas. */
 /* Firma: FRANCO LARA - 19/11/2026 | Adapta la tarjeta de tema al menú y a la paleta de HYT. */
 /* Firma: FRANCO LARA - 05/11/2026 | Interfaz HYT uniforme, acciones, trazabilidad, cabeceras, temas claro/oscuro y ventana compacta de tarifario simple. Detalle de presupuesto al ancho completo. */
@@ -212,6 +213,9 @@ form[data-budget-form] .hyt-budget-table .hyt-detail-icon{box-sizing:border-box;
     margin: 0; padding: 12px 14px; border: 1px solid var(--hyt-border); border-inline-start: 3px solid var(--hyt-red);
     border-radius: 8px 8px 0 0; background: var(--hyt-surface-alt); font-size: 1.125rem; font-weight: 700;
 }
+.hyt-plan-receipt-link { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-inline-start: 4px; vertical-align: middle; color: var(--hyt-link); border-radius: 4px; }
+.hyt-plan-receipt-link:hover { background: var(--hyt-hover); }
+.hyt-plan-receipt-link:focus-visible { outline: 2px solid var(--hyt-red); outline-offset: 2px; }
 .hyt-profile-section .hyt-table-wrap { border: 1px solid var(--hyt-border); border-top: 0; border-radius: 0 0 8px 8px; }
 .hyt-profile-table thead th { background: var(--hyt-surface); font-weight: 700; }
 .hyt-profile-table { min-width: 640px; }

@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 09/12/2026 | Valida y guarda el sueldo total mensual de trabajadores en planilla.
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using GestionServicios.Application.Payroll;
@@ -78,6 +79,7 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
             BcpDocumentType = worker.Telecredit?.DocumentType,
             Version = Convert.ToBase64String(worker.Version),
             CargoId = worker.CargoId, CargoName = worker.CargoName, MonthlySalary = worker.MonthlySalary,
+            TotalMonthlySalary = worker.TotalMonthlySalary,
             Entry = worker.PaySettings?.Entry, Exit = worker.PaySettings?.Exit, Pension = worker.PaySettings?.Pension,
             Afp = worker.PaySettings?.Afp, Frequency = worker.PaySettings?.Frequency, Concepts = worker.Concepts ?? []
         }, ct);
@@ -129,6 +131,10 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
         if (input.MonthlySalary is decimal salary && salary != decimal.Round(salary, 2))
             ModelState.AddModelError(nameof(input.MonthlySalary), "Usa hasta dos decimales para el sueldo.");
 
+        if (input.Kind == "PLANILLA" && input.TotalMonthlySalary is decimal totalSalary &&
+            (totalSalary <= 0 || totalSalary > 9999999999999999.99m || totalSalary != decimal.Round(totalSalary, 2)))
+            ModelState.AddModelError(nameof(input.TotalMonthlySalary), "Indica un sueldo total mensual positivo con hasta dos decimales.");
+
         if (input.Entry.HasValue != input.Exit.HasValue || input.Entry.HasValue && input.Entry == input.Exit)
             ModelState.AddModelError("", "Indica una hora habitual de entrada y otra de salida.");
         if (!WorkerForm.IsHalfHour(input.Entry) || !WorkerForm.IsHalfHour(input.Exit))
@@ -162,7 +168,9 @@ public sealed class WorkersController(IWorkersRepository repository, IPayrollCon
                             CanSeeAccount && hasBank ? "PEN" : null) : null,
                         CanSeeAccount && input.EditTelecredit, input.GivenNames?.Trim(), input.Surnames?.Trim(), CanSeeAccount ? input.CuentaCts : null,
                         CanSeeAccount && input.EditCtsAccount, CanSeeAccount ? input.BancoCts : null,
-                        CanSeeAccount ? input.CciCts : null), ct);
+                        CanSeeAccount ? input.CciCts : null,
+                        TotalMonthlySalary: input.Kind == "PLANILLA" ? input.TotalMonthlySalary : null,
+                        UpdateTotalMonthlySalary: true), ct);
                 TempData["WorkerSaved"] = "Trabajador guardado.";
                 return RedirectToAction(nameof(Details), new { id = savedId });
             }
@@ -238,6 +246,7 @@ public sealed class WorkerForm
     public string? CargoName { get; set; }
     [Range(typeof(decimal), "0.01", "9999999999999999.99", ErrorMessage = "Indica un sueldo positivo.")]
     public decimal? MonthlySalary { get; set; }
+    public decimal? TotalMonthlySalary { get; set; }
 
     public TimeOnly? Entry { get; set; }
     public TimeOnly? Exit { get; set; }

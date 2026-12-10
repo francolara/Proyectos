@@ -1,6 +1,10 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Fija ANSI_NULLS y QUOTED_IDENTIFIER al instalar el procedimiento para evitar el error 1934.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Impide eliminar facturas con cobros aplicados.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Elimina comprobantes sin pagos ni factoring y sus vínculos, con auditoría y sincronización de OC.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ComprobanteHYT_Eliminar
     @UsuarioId NVARCHAR(128),@EsVenta BIT,@Id BIGINT,@VersionEdicion VARCHAR(100)

@@ -1,3 +1,5 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Sincroniza la selección y el total de los abonos en cada exportación BCP.
+// Firma: FRANCO LARA | Create date: 09/12/2026 | Alterna los filtros de frecuencia y conserva la base del sueldo original para los ajustes previsionales.
 // Firma: FRANCO LARA - 09/11/2026 | Listado, edición en pop-up, búsqueda de presupuestos y recálculo de ajustes de planificación.
 // Firma: FRANCO LARA - 10/11/2026 | Acciones compactas con iconos accesibles en el listado de ajustes. Exige guardar cambios antes de confirmar el pago y calcula abonos y cargos por concepto y cambia entre selector de fecha y quincena. Exige guardar los cambios antes de exportar el TXT BCP.
 // Firma: FRANCO LARA - 11/11/2026 | Evita editar períodos con filtros sin cargar, sincroniza el calendario y actualiza los totales y el detalle de abonos y cargos y excluye de los totales las filas desmarcadas.
@@ -8,30 +10,61 @@ const amount = value => Number(String(value ?? '').trim().replace(',', '.')) || 
 const periodFilter = document.querySelector('[data-plan-period]');
 if (periodFilter) {
     const frequency = periodFilter.elements.namedItem('frequency');
-    const date = periodFilter.elements.namedItem('from');
+    const week = periodFilter.querySelector('#plan-week');
+    const date = periodFilter.querySelector('#plan-date');
     const month = periodFilter.elements.namedItem('month');
     const half = periodFilter.elements.namedItem('half');
     const pending = document.querySelector('[data-plan-period-pending]');
     const results = document.querySelectorAll('[data-plan-period-results]');
     const syncPeriod = () => {
         const isBiweekly = frequency.value === 'QUINCENAL';
-        const selectedFrom = isBiweekly ? (month.value ? month.value + (half.value === '2' ? '-16' : '-01') : '') : date.value;
+        const isWeekly = frequency.value === 'SEMANAL';
+        const selectedFrom = isBiweekly ? (month.value ? month.value + (half.value === '2' ? '-16' : '-01') : '') :
+            isWeekly ? week.value : date.value;
         const changed = frequency.value !== periodFilter.dataset.loadedFrequency || selectedFrom !== periodFilter.dataset.loadedFrom;
         month.disabled = half.disabled = !isBiweekly;
-        periodFilter.querySelector('[data-plan-date-field]').hidden = isBiweekly;
+        week.disabled = !isWeekly;
+        date.disabled = isWeekly || isBiweekly;
+        periodFilter.querySelector('[data-plan-week-field]').hidden = week.disabled;
+        periodFilter.querySelector('[data-plan-date-field]').hidden = date.disabled;
         for (const field of periodFilter.querySelectorAll('[data-plan-half-field]')) field.hidden = !isBiweekly;
         pending.hidden = !changed;
         for (const result of results) result.hidden = changed;
     };
     frequency.addEventListener('change', () => {
         const isBiweekly = frequency.value === 'QUINCENAL';
-        if (isBiweekly && date.value) {
-            month.value = date.value.slice(0, 7);
-            half.value = Number(date.value.slice(8)) <= 15 ? '1' : '2';
+        const previousDate = week.disabled ? date.value : week.value;
+        if (isBiweekly && previousDate) {
+            month.value = previousDate.slice(0, 7);
+            half.value = Number(previousDate.slice(8)) <= 15 ? '1' : '2';
         }
     });
     periodFilter.addEventListener('change', syncPeriod);
     syncPeriod();
+}
+
+for (const exportForm of document.querySelectorAll('[data-plan-export-form]')) {
+    const selectAll = exportForm.querySelector('[data-export-all]');
+    if (!selectAll) continue;
+
+    const workers = [...exportForm.querySelectorAll('[data-export-amount]')];
+    const total = exportForm.querySelector('[data-export-total]');
+    const download = exportForm.closest('dialog').querySelector('[data-export-download]');
+
+    function updateExportSelection() {
+        const selected = workers.filter(worker => worker.checked);
+        selectAll.checked = selected.length === workers.length;
+        selectAll.indeterminate = selected.length > 0 && !selectAll.checked;
+        download.disabled = selected.length === 0;
+        total.textContent = money.format(selected.reduce((sum, worker) => sum + Number(worker.dataset.exportAmount), 0));
+    }
+
+    selectAll.addEventListener('change', () => {
+        for (const worker of workers) worker.checked = selectAll.checked;
+        updateExportSelection();
+    });
+    for (const worker of workers) worker.addEventListener('change', updateExportSelection);
+    updateExportSelection();
 }
 
 const form = document.querySelector('[data-pay-plan]');
@@ -321,8 +354,14 @@ if (form && dialog) {
         if (event.target === conceptSelect) {
             const option = conceptSelect.selectedOptions[0];
             const defaultValue = option?.dataset.value;
-            percentageBase = option?.dataset.monthlyBasis === 'true' && option.dataset.calculation === 'PORCENTAJE'
-                ? amount(worker.dataset.planMonthlySalary) : null;
+            percentageBase = null;
+            if (option?.dataset.calculation === 'PORCENTAJE') {
+                if (option.dataset.monthlyBasis === 'true') {
+                    percentageBase = amount(worker.dataset.planMonthlySalary);
+                } else if (option.dataset.pension === 'true' && worker.dataset.planPensionBasis) {
+                    percentageBase = amount(worker.dataset.planPensionBasis);
+                }
+            }
             percentage = option?.dataset.calculation === 'PORCENTAJE' && defaultValue
                 ? Number(defaultValue) : null;
             field('Porcentaje').value = percentage ?? '';

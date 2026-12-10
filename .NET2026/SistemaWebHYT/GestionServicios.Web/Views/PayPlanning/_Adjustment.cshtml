@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 09/12/2026 | Identifica los conceptos previsionales para aplicar su base de cálculo. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
 @model GestionServicios.Web.Controllers.PayPlanAdjustmentField
 @* Firma: FRANCO LARA - 09/11/2026 | Captura individual de horas completas o descuentos con ayuda de presupuestos. *@
@@ -36,7 +37,7 @@
             @foreach (var concept in Model.Concepts)
             {
                 <option value="@concept.ConceptoId" data-kind="@(concept.Naturaleza == "ABONO" ? "ABONO" : "DESCUENTO")"
-                        data-calculation="@concept.Calculo" data-monthly-basis="@(concept.BaseMensual ? "true" : null)" data-value="@concept.Valor?.ToString(System.Globalization.CultureInfo.InvariantCulture)">@concept.Nombre</option>
+                        data-pension="@(concept.Previsional ? "true" : null)" data-calculation="@concept.Calculo" data-monthly-basis="@(concept.BaseMensual ? "true" : null)" data-value="@concept.Valor?.ToString(System.Globalization.CultureInfo.InvariantCulture)">@concept.Nombre</option>
             }
         </select>
     </label>

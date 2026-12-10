@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Exige envío previo para el alta de OC y registra la aceptación por OC aunque la revisión tenga una aprobación histórica por guía.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Guarda la posicion y evita repetirla para una misma OC del cliente. Conserva los importes historicos.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige envío previo en el alta documental y conserva expedientes aceptados antes del cambio.
 -- =============================================
@@ -120,8 +121,6 @@ BEGIN
             THROW 51414,N'[HYT_VALIDACION] El presupuesto debe estar vigente y tener sus importes completos para registrar la OC.',1;
         IF (@Id IS NULL OR @RevisionId<>TRY_CONVERT(BIGINT,JSON_VALUE(@Anterior,N'$.RevisionId')))
             AND (@FechaEnvio IS NULL OR @FechaEnvioRevision IS NULL)
-            AND NOT (@EstadoRevision=N'APROBADO' AND EXISTS (
-                SELECT 1 FROM dbo.GuiaConformidad AS guia WHERE guia.PresupuestoId=@PadreId AND guia.Estado<>N'ANULADA'))
             THROW 51416,N'[HYT_VALIDACION] Marca el presupuesto como Enviada e indica la fecha de envío antes de registrar la OC.',1;
         IF @Estado=N'CANCELADA' THROW 51415,N'[HYT_VALIDACION] Reactiva la OC antes de editarla.',1;
         IF @Id IS NOT NULL AND (@Estado=N'CERRADA_OPERATIVAMENTE' OR EXISTS (SELECT 1 FROM dbo.ConfirmacionFacturacion AS confirmacion WHERE confirmacion.OrdenCompraId=@Id AND confirmacion.Vigente=1))
@@ -171,17 +170,18 @@ BEGIN
             @Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@Id),@Accion NVARCHAR(60)=CASE WHEN @Anterior IS NULL THEN N'CREAR' ELSE N'ACTUALIZAR' END;
         DECLARE @EstadoAnterior NVARCHAR(40)=CASE WHEN @Anterior IS NULL THEN NULL ELSE @Estado END;
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'OrdenCompraCliente',@Registro,@Accion,@EstadoAnterior,@Estado,NULL,@Motivo,@Cambios;
-        IF @Anterior IS NULL AND @EstadoRevision<>N'APROBADO'
+        IF @Anterior IS NULL
         BEGIN
-            DECLARE @FechaAceptacionAutomatica DATE=CONVERT(DATE,DATEADD(HOUR,-5,SYSUTCDATETIME()));
+            DECLARE @EstadoAnteriorAceptacion NVARCHAR(20)=N'ENVIADO',
+                @FechaAceptacionAutomatica DATE=CONVERT(DATE,DATEADD(HOUR,-5,SYSUTCDATETIME()));
             UPDATE dbo.PresupuestoRevision SET Estado=N'APROBADO',FechaAprobacion=@FechaAceptacionAutomatica,
                 FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE RevisionId=@RevisionId;
             DECLARE @RegistroRevision NVARCHAR(100)=CONVERT(NVARCHAR(100),@RevisionId),
                 @MotivoAceptacion NVARCHAR(1000)=N'Aceptación automática por registro de OC.',
-                @DetalleAceptacion NVARCHAR(MAX)=(SELECT @EstadoRevision AS EstadoAnterior,N'APROBADO' AS EstadoNuevo,
+                @DetalleAceptacion NVARCHAR(MAX)=(SELECT @EstadoAnteriorAceptacion AS EstadoAnterior,N'APROBADO' AS EstadoNuevo,
                     @FechaAceptacionAutomatica AS FechaEvento,N'OC' AS TipoDocumento,@Id AS DocumentoId FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
             EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'PresupuestoRevision',@RegistroRevision,N'CAMBIAR_ESTADO',
-                @EstadoRevision,N'APROBADO',NULL,@MotivoAceptacion,@DetalleAceptacion;
+                @EstadoAnteriorAceptacion,N'APROBADO',NULL,@MotivoAceptacion,@DetalleAceptacion;
         END;
         UPDATE dbo.Presupuesto SET FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE PresupuestoId=@PresupuestoId;
         INSERT INTO dbo.DocumentoOperacion (OperacionId,TipoOperacion,PadreId,RegistroId,ArchivoId,Huella,UsuarioId)

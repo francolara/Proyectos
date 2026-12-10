@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 09/12/2026 | Muestra el sueldo total mensual al seleccionar En planilla. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Agrega el acceso a Programación de vacaciones. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado y retira los selectores de tipo y moneda de la cuenta de abono. *@
 @using System.Security.Claims
@@ -109,6 +110,12 @@
                 <label for="worker-salary">Sueldo base mensual (S/)</label>
                 <input data-hyt-money id="worker-salary" name="MonthlySalary" value="@input.MonthlySalary?.ToString("0.00")" inputmode="decimal" />
             </div>
+            <div class="hyt-field" id="worker-total-salary-field" hidden="@(input.Kind != "PLANILLA")">
+                <label for="worker-total-salary">Sueldo total mensual (S/)</label>
+                <input data-hyt-money id="worker-total-salary" name="TotalMonthlySalary" value="@input.TotalMonthlySalary?.ToString("0.00")"
+                       inputmode="decimal" disabled="@(input.Kind != "PLANILLA")" aria-describedby="worker-total-salary-help" />
+                <small id="worker-total-salary-help">Se usa en Planificación de Planilla.</small>
+            </div>
         </div>
         <h2 class="hyt-payroll-group-title">Horario y frecuencia de pago</h2>
         <div class="hyt-master-fields">
@@ -219,6 +226,7 @@
         }
         <div class="hyt-payroll-actions"><button type="submit" class="hyt-button-primary">Guardar trabajador</button></div>
     </form>
+    <script src="~/hyt-worker-pay.js" asp-append-version="true" defer></script>
 }
 else
 {
@@ -231,6 +239,10 @@ else
         <dt>Frecuencia de pago</dt><dd>@(input.Frequency ?? "—")</dd>
         <dt>Cargo</dt><dd>@(input.CargoName ?? "Sin asignar")</dd>
         <dt>Sueldo base mensual</dt><dd>@(input.MonthlySalary is decimal salary ? $"S/ {salary:N2}" : "Sin registrar")</dd>
+        @if (input.Kind == "PLANILLA")
+        {
+            <dt>Sueldo total mensual</dt><dd>@(input.TotalMonthlySalary is decimal total ? $"S/ {total:N2}" : "Sin registrar")</dd>
+        }
         <dt>N.º Documento</dt><dd>@input.Document</dd>
         <dt>Tipo de documento</dt><dd>@(input.BcpDocumentType switch
             { "1" => "DNI", "3" => "Carné de extranjería", "4" => "Pasaporte", _ => "Sin configurar" })</dd>

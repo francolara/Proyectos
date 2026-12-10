@@ -4,12 +4,13 @@ public sealed record Worker(long Id, string Document, string Name, string Kind, 
     string? Bank, string? MaskedAccount, string? Account, bool Active, byte[] Version, long Total,
     long? CargoId = null, string? CargoName = null, decimal? MonthlySalary = null, WorkerPaySettings? PaySettings = null,
     string? Cci = null, long? PendingVacationDays = null, long[]? Concepts = null, WorkerTelecredit? Telecredit = null, string? GivenNames = null, string? Surnames = null, string? CuentaCts = null, string? BancoCts = null, string? CciCts = null,
-    int? ScheduledVacations = null);
+    int? ScheduledVacations = null, decimal? TotalMonthlySalary = null);
 
 public sealed record WorkerInput(long? Id, string Document, string Name, string Kind, DateOnly StartDate,
     bool Active, byte[]? Version, bool UpdateAccount, string? Bank, string? Account,
     long? CargoId = null, decimal? MonthlySalary = null, bool UpdatePosition = false, WorkerPaySettings? PaySettings = null, string? Cci = null, bool UpdateCci = false, long[]? Concepts = null,
-    WorkerTelecredit? Telecredit = null, bool UpdateTelecreditAccount = false, string? GivenNames = null, string? Surnames = null, string? CuentaCts = null, bool UpdateCtsAccount = false, string? BancoCts = null, string? CciCts = null);
+    WorkerTelecredit? Telecredit = null, bool UpdateTelecreditAccount = false, string? GivenNames = null, string? Surnames = null, string? CuentaCts = null, bool UpdateCtsAccount = false, string? BancoCts = null, string? CciCts = null,
+    decimal? TotalMonthlySalary = null, bool UpdateTotalMonthlySalary = false);
 
 public sealed record WorkerTelecredit(string? DocumentType, string? Document, string? AccountType, string? Currency);
 

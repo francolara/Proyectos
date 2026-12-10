@@ -1,0 +1,75 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Imprime la constancia individual en A5 o indica los datos requeridos que faltan. *@
+@model GestionServicios.Web.Controllers.PayPlanReceiptPage
+@{
+    Layout = null;
+    var receipt = Model.Receipt;
+    var ready = Model.Missing.Count == 0;
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Constancia de abono de remuneración | HYT</title>
+    <link rel="stylesheet" href="~/hyt-reports.css" asp-append-version="true" />
+    @if (ready)
+    {
+        <script src="~/hyt-report-actions.js" asp-append-version="true" defer></script>
+    }
+</head>
+<body class="hyt-report-print hyt-pay-receipt" data-report-auto-print="@(ready ? "true" : null)">
+    <main class="hyt-report">
+        @if (ready)
+        {
+            <article aria-labelledby="receipt-title">
+                <header class="hyt-report-brand">
+                    <img src="~/images/logo-hyt.png" alt="Logotipo de HYT" />
+                    <div>
+                        <p class="hyt-pay-receipt-company">@receipt.RazonSocial</p>
+                        <p>RUC @receipt.Ruc</p>
+                    </div>
+                </header>
+                <h1 id="receipt-title">CONSTANCIA DE ABONO DE REMUNERACIÓN</h1>
+                <dl>
+                    <dt>Trabajador</dt><dd>@receipt.Trabajador</dd>
+                    @if (!string.IsNullOrWhiteSpace(receipt.Documento))
+                    {
+                        <dt>Documento de identidad</dt><dd>@receipt.Documento</dd>
+                    }
+                    @if (receipt.Desde is DateOnly from && receipt.Hasta is DateOnly to)
+                    {
+                        <dt>Período</dt><dd>@from.ToString("dd/MM/yyyy") al @to.ToString("dd/MM/yyyy")</dd>
+                    }
+                    <dt>Concepto</dt><dd>Pago de remuneración</dd>
+                    <dt>Fecha de pago</dt><dd>@receipt.FechaPago?.ToString("dd/MM/yyyy")</dd>
+                    <dt>Importe pagado</dt>
+                    <dd><strong>@(receipt.Moneda == "PEN" ? "S/" : receipt.Moneda) @receipt.Importe.ToString("N2")</strong></dd>
+                    @if (!string.IsNullOrWhiteSpace(receipt.Banco))
+                    {
+                        <dt>Banco de destino</dt><dd>@receipt.Banco</dd>
+                    }
+                    <dt>Cuenta de abono</dt><dd>•••• @receipt.CuentaUltimos4</dd>
+                    <dt>Número de operación bancaria</dt><dd>@receipt.Operacion</dd>
+                    <dt>N.º de planificación</dt><dd>@(receipt.NumeroPlan?.ToString("D6") ?? $"#{Model.PlanId}")</dd>
+                    <dt>Fecha de emisión</dt><dd>@Model.IssuedOn.ToString("dd/MM/yyyy")</dd>
+                </dl>
+                <footer class="hyt-report-footer">
+                    Se deja constancia de que el importe indicado fue abonado en la cuenta registrada a nombre del trabajador.
+                    El presente documento es una constancia emitida por el empleador y no reemplaza la constancia oficial emitida por la entidad financiera.
+                </footer>
+            </article>
+        }
+        else
+        {
+            <h1>No se puede imprimir la constancia</h1>
+            <p>Faltan datos o no se pudo verificar lo siguiente:</p>
+            <ul>
+                @foreach (var field in Model.Missing)
+                {
+                    <li>@field</li>
+                }
+            </ul>
+        }
+    </main>
+</body>
+</html>

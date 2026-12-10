@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Devuelve el sueldo total mensual solo en la ficha de un trabajador en planilla.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -61,7 +62,9 @@ BEGIN
                CASE WHEN @TrabajadorId IS NOT NULL THEN (
                    SELECT asignado.ConceptoId FROM dbo.TrabajadorConceptoHYT AS asignado
                    WHERE asignado.TrabajadorId=trabajador.TrabajadorId FOR JSON PATH) END AS Conceptos,
-               COUNT_BIG(1) OVER () AS Total
+               COUNT_BIG(1) OVER () AS Total,
+               CASE WHEN @TrabajadorId IS NOT NULL AND trabajador.Tipo = 'PLANILLA'
+                    THEN trabajador.SueldoTotalMensual END AS SueldoTotalMensual
         FROM dbo.TrabajadorHYT AS trabajador
         LEFT JOIN dbo.CargoTrabajadorHYT AS cargo ON cargo.CargoId = trabajador.CargoId
         OUTER APPLY (

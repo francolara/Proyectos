@@ -10,7 +10,7 @@ public sealed record PayPlan(long? PlanId, byte[]? VersionFila, string Frecuenci
 
 public sealed record PayPlanRow(long TrabajadorId, string Nombre, string Tipo, decimal Base,
     int MinutosExtra, decimal ImporteExtra, decimal Descuento, PayPlanAdjustment[]? Ajustes = null,
-    string? Banco = null, string? Cuenta = null, string? Cci = null, decimal? SueldoMensual = null, string? Cargo = null, bool Incluido = true, DateOnly? FechaIngreso = null, string? CuentaCts = null)
+    string? Banco = null, string? Cuenta = null, string? Cci = null, decimal? SueldoMensual = null, string? Cargo = null, bool Incluido = true, DateOnly? FechaIngreso = null, string? CuentaCts = null, decimal? BasePrevisional = null, bool PuedeImprimirConstancia = false)
 {
     public decimal Neto => Base + ImporteExtra - Descuento;
 }
@@ -34,12 +34,17 @@ public sealed record StoredPayPlanReport(long PlanId, long NumeroPlan, string Fr
     DateOnly? FechaPago, string? ReferenciaPago, string? ObservacionPago,
     long Trabajadores, decimal Importe, DocumentAttachment[]? AdjuntosPago);
 
+public sealed record PayPlanReceipt(bool Pagado, string? Trabajador, string? Documento, DateOnly? Desde,
+    DateOnly? Hasta, DateOnly? FechaPago, decimal Importe, string? Moneda, string? Operacion, long? NumeroPlan,
+    string? Banco, string? CuentaUltimos4, string? RazonSocial, string? Ruc);
+
 public interface IPayPlanningRepository
 {
     Task<PayPlan> PlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct);
     Task<StoredPayPlanReport[]> ReportPlansAsync(string actor, string series, DateOnly from, DateOnly to,
         string? frequency, string? worker, CancellationToken ct);
     Task<PayPlan> ReportPlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct);
+    Task<PayPlanReceipt?> ReceiptAsync(string actor, long planId, long workerId, CancellationToken ct);
     Task<long> ConfirmPlanAsync(string actor, string frequency, DateOnly from, byte[] version,
         DateOnly date, string reference, CancellationToken ct, PaymentEvidence? evidence = null);
     Task<long> SavePlanAsync(string actor, string frequency, DateOnly from, byte[]? version,

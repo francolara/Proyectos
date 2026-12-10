@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Fija ANSI_NULLS y QUOTED_IDENTIFIER al instalar el procedimiento para evitar el error 1934.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el correlativo propio del maestro.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Impide duplicar el tarifario directo de un material bajo el bloqueo de creación.
 -- =============================================
@@ -7,6 +8,9 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Separa permisos de alta, edición y activación de tarifas.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_MaterialTarifa_Guardar
     @UsuarioId NVARCHAR(128),@CorrelacionId UNIQUEIDENTIFIER,@MaterialId BIGINT,

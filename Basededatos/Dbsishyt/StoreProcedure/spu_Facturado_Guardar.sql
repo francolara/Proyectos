@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Fija ANSI_NULLS y QUOTED_IDENTIFIER al instalar el procedimiento para evitar el error 1934.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Verifica que la guía siga vigente al marcar Facturado.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Bloquea la edición manual de una referencia de Emisión.
 -- =============================================
@@ -7,6 +8,9 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 06/11/2026 | Guía como documento sin estados; validaciones por existencia. Trabajo completado de OC acredita término sin exigir ejecución separada; confirmación vigente obligatoria.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Facturado_Guardar
     @UsuarioId NVARCHAR(128),@CorrelacionId UNIQUEIDENTIFIER,@OrdenCompraId BIGINT,@VersionOC BINARY(8),

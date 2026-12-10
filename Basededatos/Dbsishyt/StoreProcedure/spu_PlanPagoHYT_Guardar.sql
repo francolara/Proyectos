@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Permite conservar la base del sueldo original para ajustes previsionales semanales y mensuales.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Guarda importes de CTS y Gratificaciones; la cuenta CTS se administra en el maestro y el correlativo se asigna por serie.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -84,7 +85,10 @@ BEGIN
                OR (ajuste.Tipo='EXTRA' AND ajuste.ConceptoId IS NOT NULL)
                OR (ajuste.Porcentaje IS NOT NULL AND (ajuste.ConceptoId IS NULL OR ajuste.Porcentaje NOT BETWEEN 0 AND 100))
                OR (ajuste.BasePorcentaje IS NOT NULL AND (ajuste.BasePorcentaje<0 OR ajuste.ConceptoId IS NULL
-                   OR @Frecuencia<>'QUINCENAL' OR DAY(@Desde)<>16))
+                   OR (NOT (@Frecuencia='QUINCENAL' AND DAY(@Desde)=16)
+                       AND NOT (@Frecuencia IN ('SEMANAL','MENSUAL') AND EXISTS (
+                           SELECT 1 FROM dbo.ConceptoPlanillaHYT AS previsional
+                           WHERE previsional.ConceptoId=ajuste.ConceptoId AND previsional.Regimen IS NOT NULL)))))
                OR (ajuste.ConceptoId IS NOT NULL AND NOT EXISTS (
                    SELECT 1 FROM dbo.ConceptoPlanillaHYT AS concepto WHERE concepto.ConceptoId=ajuste.ConceptoId))
                OR (ajuste.Presupuesto IS NULL AND ajuste.Concepto IS NULL)

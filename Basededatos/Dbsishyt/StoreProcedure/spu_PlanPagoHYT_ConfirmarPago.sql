@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Guarda el banco y los últimos cuatro dígitos de la cuenta de destino al confirmar una planificación ordinaria.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Admite evidencia de pago y periodos semestrales de CTS y Gratificaciones.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -190,6 +191,24 @@ BEGIN
         FROM dbo.PlanPagoDetalleHYT AS detalle
         INNER JOIN dbo.TrabajadorHYT AS trabajador ON trabajador.TrabajadorId=detalle.TrabajadorId
         WHERE detalle.PlanId=@PlanId AND trabajador.Nombres IS NOT NULL;
+
+        IF @Beneficio=0
+        BEGIN
+            UPDATE detalle
+            SET AbonoCapturado=1,
+                BancoAbono=NULLIF(TRIM(trabajador.Banco),N''),
+                CuentaAbonoUltimos4=CASE WHEN LEN(cuenta.Normalizada)>=4
+                    AND RIGHT(cuenta.Normalizada,4) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%'
+                    THEN RIGHT(cuenta.Normalizada,4) END
+            FROM dbo.PlanPagoDetalleHYT AS detalle
+            INNER JOIN dbo.TrabajadorHYT AS trabajador WITH (HOLDLOCK) ON trabajador.TrabajadorId=detalle.TrabajadorId
+            CROSS APPLY (VALUES (CASE WHEN trabajador.CuentaInterbancaria IS NOT NULL
+                AND TRIM(trabajador.Banco) COLLATE Latin1_General_100_CI_AI NOT IN
+                    (N'BCP',N'Banco de Crédito',N'Banco de Crédito del Perú',N'Banco de Crédito del Perú (BCP)')
+                THEN trabajador.CuentaInterbancaria ELSE trabajador.NumeroCuenta END)) AS destino(Cuenta)
+            CROSS APPLY (VALUES (REPLACE(REPLACE(TRIM(destino.Cuenta), N' ', N''), N'-', N''))) AS cuenta(Normalizada)
+            WHERE detalle.PlanId=@PlanId AND detalle.Incluido=1;
+        END;
 
         IF @Frecuencia='CTS'
             UPDATE detalle SET CuentaCts=trabajador.CuentaCts, BancoCts=trabajador.BancoCts, CciCts=trabajador.CciCts

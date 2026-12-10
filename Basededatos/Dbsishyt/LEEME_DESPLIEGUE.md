@@ -113,3 +113,11 @@ La guía GUIA_ACCESO_ETAPA_2.md explica configuración HTTPS, secretos externos 
 03/11/2026: manifiesto acumulado de 109 fuentes. Aplicar los paquetes ETAPA_3_HYT.sql (30 fuentes) y ETAPA_4_HYT.sql (14 fuentes) en ese orden después de etapas 1 y 2. Los manifiestos incrementales ofrecen las fuentes separadas en su orden. Las huellas SHA256 se entregan junto a cada paquete.
 
 Etapa 3 agrega Activo a ProveedorCliente/TarifarioPartida y los procedimientos de mantenimientos/catálogos. Etapa 4 agrega versiones/partidas de tarifas, publicación, copia y vigencias IGV. Los permisos 012/013 conceden EXECUTE individual al rol web, sin habilitar DML directo. Detalle funcional y pruebas manuales en .NET2026/SistemaWebHYT/GUIA_ETAPAS_3_Y_4.md. No se ejecutó ningún paquete contra SQL Server desde Codex.
+
+## Regularización manual de presupuestos aprobados sin OC
+
+Selecciona la base HYT de destino y ejecuta `Mantenimiento/RegularizarPresupuestosAceptadosSinOC.sql` en vista previa. El script revisa la última revisión y excluye expedientes con cualquier OC registrada. Antes de aplicar la corrección, instala la regla de aceptación por envío y OC en esa misma base. Luego configura `@Aplicar = 1` y el `@UsuarioId` activo de HYT que quedará en la auditoría.
+
+## Regularización manual de ejecuciones de emergencia
+
+Ejecuta `Mantenimiento/RegularizarEjecucionEmergencias.sql` en la base HYT seleccionada. La vista previa identifica emergencias vigentes con fecha de ejecución en la última revisión y sin una ejecución registrada. Para crearlas como terminadas y auditarlas, configura `@Aplicar = 1` y un `@UsuarioId` activo de HYT.

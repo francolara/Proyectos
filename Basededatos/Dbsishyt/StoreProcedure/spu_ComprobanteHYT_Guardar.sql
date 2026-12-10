@@ -1,9 +1,13 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Fija ANSI_NULLS y QUOTED_IDENTIFIER al instalar el procedimiento para evitar el error 1934.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Protege los datos financieros de facturas con cobros registrados. Usa el correlativo de clientes para el alta desde comprobantes.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Permite editar ventas con versión de fila, conserva XML y audita los cambios. Extiende edición a compras, protege saldos y valida las series configuradas de venta.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Operaciones de provisiones y ventas. Admite carga atómica y alta de clientes desde XML y conserva la fecha de vencimiento y calcula la detracción manual con el catálogo de FralseCont y admite depósito en otra moneda con equivalente calculado.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Calcula la detracción de ventas por materiales o conserva los datos declarados en XML y vincula la orden de compra del cliente y valida la factura y el motivo SUNAT en notas de crédito manuales de venta.
 -- Firma: FRANCO LARA | Create date: 14/11/2026 | Verifica la moneda de la factura referenciada por una NC manual.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_ComprobanteHYT_Guardar
     @UsuarioId NVARCHAR(128), @EsVenta BIT, @Datos NVARCHAR(MAX), @Id BIGINT=NULL

@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Agrupa el detalle por tipo de trabajador, muestra subtotales y tarjetas de netos, y destaca la fila principal y su neto a pagar. *@
 @model GestionServicios.Application.Payroll.PayPlan
 @* Firma: FRANCO LARA - 09/11/2026 | Reporte de planilla con el formato corporativo de Presupuestos. Identifica el pago confirmado. *@
 @* Firma: FRANCO LARA - 10/11/2026 | Presenta abonos y cargos e identifica la primera o segunda quincena en la planificación impresa. *@
@@ -10,19 +11,39 @@
     ViewData["ReportFooter"] = "HYT · Planificación guardada del período indicado. Importes en soles.";
     var label = Model.Frecuencia switch { "SEMANAL" => "Semana de pago", "QUINCENAL" => Model.Desde.Day == 1 ? "Primera quincena" : "Segunda quincena", _ => "Mes de pago" };
     var identityColumns = Model.VerCuenta ? 7 : 4;
-}
-<section class="hyt-report-pay-card" aria-labelledby="report-pay-plan-heading">
-    <h2 id="report-pay-plan-heading">Planificación de Planilla</h2>
-    <p>N.º de planificación <strong class="hyt-report-pay-number">@Model.NumeroPlan?.ToString("D6")</strong></p>
-    <p><strong>@label</strong> · @Model.Desde.ToString("dd/MM/yyyy") al @Model.Hasta.ToString("dd/MM/yyyy")</p>
-    <p><strong class="hyt-report-pay-status">@(Model.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</strong> ·
-        @Model.Filas.Length @(Model.Filas.Length == 1 ? "trabajador incluido" : "trabajadores incluidos")</p>
-    @if (Model.FechaPago is DateOnly paid)
+    var groups = new[]
     {
-        <p><strong>Pagada y cerrada</strong> · @paid.ToString("dd/MM/yyyy") · Operación @Model.ReferenciaPago</p>
-        @if (!string.IsNullOrWhiteSpace(Model.ObservacionPago)) { <p>Observación: @Model.ObservacionPago</p> }
-    }
-</section>
+        (Label: "Trabajadores en planilla", TotalLabel: "Total en planilla", Rows: Model.Filas.Where(row => row.Tipo == "PLANILLA").ToArray()),
+        (Label: "Trabajadores externos", TotalLabel: "Total externos", Rows: Model.Filas.Where(row => row.Tipo != "PLANILLA").ToArray())
+    };
+}
+<div class="hyt-report-pay-heading">
+    <section class="hyt-report-pay-card" aria-labelledby="report-pay-plan-heading">
+        <h2 id="report-pay-plan-heading">Planificación de Planilla</h2>
+        <p>N.º de planificación <strong class="hyt-report-pay-number">@Model.NumeroPlan?.ToString("D6")</strong></p>
+        <p><strong>@label</strong> · @Model.Desde.ToString("dd/MM/yyyy") al @Model.Hasta.ToString("dd/MM/yyyy")</p>
+        <p><strong class="hyt-report-pay-status">@(Model.FechaPago.HasValue ? "PAGADA" : "PENDIENTE")</strong> ·
+            @Model.Filas.Length @(Model.Filas.Length == 1 ? "trabajador incluido" : "trabajadores incluidos")</p>
+        @if (Model.FechaPago is DateOnly paid)
+        {
+            <p><strong>Pagada y cerrada</strong> · @paid.ToString("dd/MM/yyyy") · Operación @Model.ReferenciaPago</p>
+            @if (!string.IsNullOrWhiteSpace(Model.ObservacionPago)) { <p>Observación: @Model.ObservacionPago</p> }
+        }
+    </section>
+    <dl class="hyt-report-pay-totals" aria-label="Totales netos a pagar">
+        @foreach (var group in groups)
+        {
+            <div>
+                <dt>@group.TotalLabel</dt>
+                <dd>S/ @group.Rows.Sum(row => row.Neto).ToString("N2")</dd>
+            </div>
+        }
+        <div class="hyt-report-pay-total-final">
+            <dt>Total general</dt>
+            <dd>S/ @Model.Filas.Sum(row => row.Neto).ToString("N2")</dd>
+        </div>
+    </dl>
+</div>
 <div class="hyt-report-table-region" tabindex="0" role="region" aria-label="Detalle de la planificación">
     <table class="hyt-report-table hyt-report-pay-plan">
         <thead>
@@ -32,43 +53,56 @@
                 <th scope="col" class="hyt-report-money">Sueldo base (S/)</th><th scope="col" class="hyt-report-money">Abonos (S/)</th>
                 <th scope="col" class="hyt-report-money">Cargos (S/)</th><th scope="col" class="hyt-report-money">Neto a pagar (S/)</th></tr>
         </thead>
-        <tbody>
         @if (Model.Filas.Length == 0)
         {
-            <tr><td colspan="@(identityColumns + 4)">Sin trabajadores en el período seleccionado.</td></tr>
+            <tbody><tr><td colspan="@(identityColumns + 4)">Sin trabajadores en el período seleccionado.</td></tr></tbody>
         }
-        @for (var index = 0; index < Model.Filas.Length; index++)
+        @{ var itemNumber = 0; }
+        @foreach (var group in groups.Where(group => group.Rows.Length > 0))
         {
-            var row = Model.Filas[index];
-            <tr>
-                <td class="hyt-report-count">@(index + 1)</td>
-                <th scope="row"><strong>@row.Nombre</strong></th><td>@(row.Cargo ?? "—")</td><td>@(row.Tipo == "PLANILLA" ? "En planilla" : "Externo")</td>
-                @if (Model.VerCuenta) { <td>@(row.Banco ?? "—")</td><td class="hyt-report-count">@(row.Cuenta ?? "—")</td><td class="hyt-report-count">@(row.Cci ?? "—")</td> }
-                <td class="hyt-report-money">@row.Base.ToString("N2")</td>
-                <td class="hyt-report-money hyt-report-pay-credit">@row.ImporteExtra.ToString("N2")</td>
-                <td class="hyt-report-money hyt-report-pay-charge">@row.Descuento.ToString("N2")</td>
-                <td class="hyt-report-money">@row.Neto.ToString("N2")</td>
-            </tr>
-            @foreach (var adjustment in row.Ajustes ?? [])
-            {
-                var charge = adjustment.Tipo == "DESCUENTO";
-                <tr class="hyt-report-pay-adjustment">
-                    <td></td>
-                    <td class="@(charge ? "hyt-report-pay-charge" : "hyt-report-pay-credit")">@(charge ? "Cargo" : "Abono")</td>
-                    <td>@(adjustment.Fecha?.ToString("dd/MM/yyyy") ?? "—")</td>
-                    <td colspan="@(identityColumns - 2)">
-                        @(adjustment.Concepto ?? (adjustment.Tipo == "EXTRA" ? "Horas extra" : "—"))
-                        @if (!string.IsNullOrWhiteSpace(adjustment.Presupuesto))
-                        { <small>Presupuesto @adjustment.Presupuesto</small> }
-                    </td>
-                    <td class="hyt-report-money hyt-report-pay-credit">@(charge ? "" : adjustment.Importe.ToString("N2"))</td>
-                    <td class="hyt-report-money hyt-report-pay-charge">@(charge ? adjustment.Importe.ToString("N2") : "")</td>
-                    <td></td>
+            <tbody>
+                <tr class="hyt-report-pay-group">
+                    <th scope="rowgroup" colspan="@(identityColumns + 4)">@group.Label</th>
                 </tr>
-            }
+                @foreach (var row in group.Rows)
+                {
+                    <tr class="hyt-report-pay-worker-row">
+                        <td class="hyt-report-count">@(++itemNumber)</td>
+                        <th scope="row"><strong>@row.Nombre</strong></th><td>@(row.Cargo ?? "—")</td><td>@(row.Tipo == "PLANILLA" ? "En planilla" : "Externo")</td>
+                        @if (Model.VerCuenta) { <td>@(row.Banco ?? "—")</td><td class="hyt-report-count">@(row.Cuenta ?? "—")</td><td class="hyt-report-count">@(row.Cci ?? "—")</td> }
+                        <td class="hyt-report-money">@row.Base.ToString("N2")</td>
+                        <td class="hyt-report-money hyt-report-pay-credit">@row.ImporteExtra.ToString("N2")</td>
+                        <td class="hyt-report-money hyt-report-pay-charge">@row.Descuento.ToString("N2")</td>
+                        <td class="hyt-report-money hyt-report-pay-net"><strong>@row.Neto.ToString("N2")</strong></td>
+                    </tr>
+                    @foreach (var adjustment in row.Ajustes ?? [])
+                    {
+                        var charge = adjustment.Tipo == "DESCUENTO";
+                        <tr class="hyt-report-pay-adjustment">
+                            <td></td>
+                            <td class="@(charge ? "hyt-report-pay-charge" : "hyt-report-pay-credit")">@(charge ? "Cargo" : "Abono")</td>
+                            <td>@(adjustment.Fecha?.ToString("dd/MM/yyyy") ?? "—")</td>
+                            <td colspan="@(identityColumns - 2)">
+                                @(adjustment.Concepto ?? (adjustment.Tipo == "EXTRA" ? "Horas extra" : "—"))
+                                @if (!string.IsNullOrWhiteSpace(adjustment.Presupuesto))
+                                { <small>Presupuesto @adjustment.Presupuesto</small> }
+                            </td>
+                            <td class="hyt-report-money hyt-report-pay-credit">@(charge ? "" : adjustment.Importe.ToString("N2"))</td>
+                            <td class="hyt-report-money hyt-report-pay-charge">@(charge ? adjustment.Importe.ToString("N2") : "")</td>
+                            <td></td>
+                        </tr>
+                    }
+                }
+                <tr class="hyt-report-pay-subtotal">
+                    <th scope="row" colspan="@identityColumns">@group.TotalLabel</th>
+                    <td class="hyt-report-money">@group.Rows.Sum(row => row.Base).ToString("N2")</td>
+                    <td class="hyt-report-money">@group.Rows.Sum(row => row.ImporteExtra).ToString("N2")</td>
+                    <td class="hyt-report-money">@group.Rows.Sum(row => row.Descuento).ToString("N2")</td>
+                    <td class="hyt-report-money">@group.Rows.Sum(row => row.Neto).ToString("N2")</td>
+                </tr>
+            </tbody>
         }
-        </tbody>
-        <tfoot><tr><th colspan="@identityColumns">Totales</th>
+        <tfoot><tr><th colspan="@identityColumns" scope="row">Total general</th>
             <td class="hyt-report-money">@Model.Filas.Sum(row => row.Base).ToString("N2")</td>
             <td class="hyt-report-money">@Model.Filas.Sum(row => row.ImporteExtra).ToString("N2")</td>
             <td class="hyt-report-money">@Model.Filas.Sum(row => row.Descuento).ToString("N2")</td>

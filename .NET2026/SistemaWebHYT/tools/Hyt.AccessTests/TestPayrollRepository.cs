@@ -40,9 +40,11 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
             ? [new(1, "Pérez Ñahui", "1", "00000042", worker.BancoCts, worker.CuentaCts, worker.CciCts, null, "PEN", payPlan!.Filas.Single().Neto, false)]
             : kind == "GRATIF"
             ? [new(1, "Pérez Ñahui", "1", "00000042", "BCP", "1910008791097", null, "C", "PEN", payPlan!.Filas.Single().Neto, false)]
-            : kind == "PLANILLA"
-            ? [new(1, "Pérez Ñahui", "1", "00000042", "BCP", "1910008791097", null, "C", "PEN", 375.10m, false)]
-            : [new(2, "López Díaz", "3", "001ABC", "Interbank", null, "00963200000380987111", null, "PEN", 824.90m, false)], Ruc: "20655555551"));
+            : payPlan!.Filas.Where(row => row.Tipo == kind && row.Incluido).Select(row => row.TrabajadorId == 2
+                ? new TelecreditPayment(2, row.Nombre, "3", "001ABC", "Interbank", null, "00963200000380987111", null, "PEN", row.Neto, false)
+                : new TelecreditPayment(row.TrabajadorId, row.Nombre, "1", row.TrabajadorId == 1 ? "00000042" : "00000043",
+                    "BCP", row.TrabajadorId == 1 ? "1910008791097" : "1910008791098", null, "C", "PEN", row.Neto, false)).ToArray(),
+            Ruc: "20655555551"));
 
     public Task<IReadOnlyList<PayrollConcept>> ConceptsAsync(string actor, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<PayrollConcept>>(concepts);
@@ -71,13 +73,30 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     public Task<PayPlan> ReportPlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct)
         => PlanAsync(actor, frequency, from, ct);
 
+    public Task<PayPlanReceipt?> ReceiptAsync(string actor, long planId, long workerId, CancellationToken ct)
+    {
+        if (payPlan is not { } plan || plan.PlanId != planId ||
+            plan.Filas.SingleOrDefault(row => row.TrabajadorId == workerId) is not { } workerRow)
+            return Task.FromResult<PayPlanReceipt?>(null);
+
+        return Task.FromResult<PayPlanReceipt?>(new(workerRow.PuedeImprimirConstancia, workerRow.Nombre,
+            workerId == 1 ? "00000042" : null, plan.Desde, plan.Hasta, plan.FechaPago, workerRow.Neto, "PEN",
+            plan.ReferenciaPago, plan.NumeroPlan, workerRow.Banco, workerId == 1 ? "1097" : null,
+            "HYT Servicios Generales de prueba", "20655555551"));
+    }
+
     public Task<long> ConfirmPlanAsync(string actor, string frequency, DateOnly from, byte[] version,
         DateOnly date, string reference, CancellationToken ct, PaymentEvidence? evidence = null)
     {
         payPlan = payPlan! with
         {
             FechaPago = date, ReferenciaPago = reference,
-            ObservacionPago = evidence?.Observation, AdjuntosPago = evidence?.Attachments
+            ObservacionPago = evidence?.Observation,
+            AdjuntosPago = evidence?.Attachments,
+            Filas = payPlan.Filas.Select(row => row with
+            {
+                PuedeImprimirConstancia = frequency is "SEMANAL" or "QUINCENAL" or "MENSUAL" && row.Incluido && row.Neto > 0
+            }).ToArray()
         };
         return Task.FromResult(payPlan.PlanId!.Value);
     }
@@ -85,12 +104,15 @@ sealed class TestPayrollRepository : ISupplierPaymentsRepository, IWorkersReposi
     public Task<long> SavePlanAsync(string actor, string frequency, DateOnly from, byte[]? version,
         IReadOnlyList<PayPlanLineInput> lines, CancellationToken ct)
     {
-        var row = lines.Single();
         payPlan = new(1, new byte[8], frequency, from, PeriodEnd(frequency, from),
-            [new(row.TrabajadorId, worker.Name, worker.Kind, row.Base, row.MinutosExtra, row.ImporteExtra, row.Descuento, row.Ajustes, Banco: frequency == "CTS" ? worker.BancoCts : worker.Bank,
+            lines.Select(row => new PayPlanRow(row.TrabajadorId,
+                row.TrabajadorId switch { 2 => "López Díaz", 3 => "Rojas Flores", _ => worker.Name },
+                row.TrabajadorId == 2 ? "EXTERNO" : worker.Kind,
+                row.Base, row.MinutosExtra, row.ImporteExtra, row.Descuento, row.Ajustes,
+                Banco: frequency == "CTS" ? worker.BancoCts : row.TrabajadorId switch { 2 => "Interbank", 3 => "BCP", _ => worker.Bank },
                 Cuenta: frequency == "CTS" ? worker.CuentaCts : worker.Account,
                 Cci: frequency == "CTS" ? worker.CciCts : worker.Cci, Cargo: "Supervisor",
-                Incluido: row.Incluido, CuentaCts: frequency == "CTS" ? worker.CuentaCts : null)], VerCuenta: true, NumeroPlan: 1);
+                Incluido: row.Incluido, CuentaCts: frequency == "CTS" ? worker.CuentaCts : null)).ToArray(), VerCuenta: true, NumeroPlan: 1);
         return Task.FromResult(1L);
     }
 

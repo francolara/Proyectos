@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Registra el envío sin aprobar el presupuesto por una guía previa.
 -- Firma: FRANCO LARA | Create date: 04/12/2026 | Registra el envío y la aceptación automática si el expediente ya tiene guía vigente.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige fecha y observación para Enviada desde Registrado y No Ganada desde Enviada. Guarda y audita la hora indicada de envío.
 -- =============================================
@@ -58,14 +59,9 @@ BEGIN
             IF ISJSON(@Empresa)<>1 OR @Empresa IS NULL OR NULLIF(JSON_VALUE(@Empresa,N'$.Ruc'),N'') IS NULL OR NULLIF(JSON_VALUE(@Empresa,N'$.RazonSocial'),N'') IS NULL
                 THROW 51321,N'[HYT_VALIDACION] Configura los datos de HYT y vuelve a guardar el borrador antes de enviar.',1;
         END;
-        DECLARE @GuiaPreviaId BIGINT, @FechaAceptacion DATE;
-        IF @NuevoEstado=N'ENVIADO'
-            SELECT @GuiaPreviaId=guia.GuiaId FROM dbo.GuiaConformidad AS guia WITH (HOLDLOCK)
-            WHERE guia.PresupuestoId=@PresupuestoId AND guia.Estado<>N'ANULADA';
-        IF @GuiaPreviaId IS NOT NULL SET @FechaAceptacion=CONVERT(DATE,DATEADD(HOUR,-5,SYSUTCDATETIME()));
         IF @NuevoEstado<>N'ENVIADO' SET @HoraEnvio=NULL;
-        UPDATE dbo.PresupuestoRevision SET Estado=CASE WHEN @GuiaPreviaId IS NOT NULL THEN N'APROBADO' ELSE @NuevoEstado END,
-            FechaAprobacion=COALESCE(@FechaAceptacion,FechaAprobacion),FechaEnvio=CASE WHEN @NuevoEstado=N'ENVIADO' THEN @FechaEvento ELSE FechaEnvio END,
+        UPDATE dbo.PresupuestoRevision SET Estado=@NuevoEstado,
+            FechaEnvio=CASE WHEN @NuevoEstado=N'ENVIADO' THEN @FechaEvento ELSE FechaEnvio END,
             HoraEnvio=CASE WHEN @NuevoEstado=N'ENVIADO' THEN @HoraEnvio ELSE HoraEnvio END,
             FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE RevisionId=@RevisionId;
         UPDATE dbo.Presupuesto SET FechaActualizacion=SYSUTCDATETIME(),UsuarioActualizacion=@UsuarioId WHERE PresupuestoId=@PresupuestoId;
@@ -73,14 +69,6 @@ BEGIN
             @MotivoAudit NVARCHAR(1000)=LEFT(@Motivo,1000),@Detalle NVARCHAR(MAX);
         SET @Detalle=(SELECT @EstadoComercial AS EstadoAnterior,@NuevoEstado AS EstadoNuevo,@FechaEvento AS FechaEvento,@HoraEnvio AS HoraEnvio,@Responsable AS Responsable,@Motivo AS Observacion FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'PresupuestoRevision',@Registro,N'CAMBIAR_ESTADO',@EstadoComercial,@NuevoEstado,@FechaReal,@MotivoAudit,@Detalle;
-        IF @GuiaPreviaId IS NOT NULL
-        BEGIN
-            SET @Detalle=(SELECT N'ENVIADO' AS EstadoAnterior,N'APROBADO' AS EstadoNuevo,
-                @FechaAceptacion AS FechaEvento,N'GUIA' AS TipoDocumento,@GuiaPreviaId AS DocumentoId
-                FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES);
-            EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'PresupuestoRevision',@Registro,N'CAMBIAR_ESTADO',
-                N'ENVIADO',N'APROBADO',NULL,N'Aceptación automática al confirmar el envío con guía vigente.',@Detalle;
-        END;
         COMMIT TRANSACTION;
         SELECT p.PresupuestoId,r.RevisionId,p.VersionFila AS VersionPresupuesto,r.VersionFila AS VersionRevision,r.Estado
         FROM dbo.Presupuesto AS p INNER JOIN dbo.PresupuestoRevision AS r ON r.PresupuestoId=p.PresupuestoId AND r.RevisionId=@RevisionId WHERE p.PresupuestoId=@PresupuestoId;

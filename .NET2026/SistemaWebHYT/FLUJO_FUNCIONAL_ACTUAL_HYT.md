@@ -11,7 +11,7 @@ Se registra para un cliente y una tienda. El número visible usa año/mes y corr
 | Registrado | Al guardar el presupuesto; código interno BORRADOR. |
 | Enviado | Al registrar el envío desde el listado. |
 | Observado | Solicita motivo y permite corregir el presupuesto. |
-| Aceptada | Aceptación manual o automática al registrar OC o Guía válidas. |
+| Aceptada | Desde el 09/12/2026, se asigna automáticamente con el envío registrado y una OC vigente del cliente. |
 | Rechazada | El cliente rechaza; requiere motivo. |
 | Cancelado | Se cancela con motivo y validación de documentos vinculados. |
 

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Guarda y valida el sueldo total mensual de planilla y conserva el valor en llamadas anteriores.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -35,7 +36,8 @@ CREATE OR ALTER PROCEDURE dbo.spu_TrabajadorHYT_Guardar
     @ActualizarIdentidadBcp BIT=0, @TipoDocumentoBcp CHAR(1)=NULL, @DocumentoBcp VARCHAR(40)=NULL,
     @ActualizarAbonoBcp BIT=0, @TipoCuentaBcp CHAR(1)=NULL, @MonedaCuentaBcp CHAR(3)=NULL,
     @Nombres NVARCHAR(180)=NULL, @Apellidos NVARCHAR(180)=NULL
-    , @ActualizarCuentaCts BIT=0, @CuentaCts VARCHAR(100)=NULL, @BancoCts NVARCHAR(80)=NULL, @CciCts VARCHAR(100)=NULL
+    , @ActualizarCuentaCts BIT=0, @CuentaCts VARCHAR(100)=NULL, @BancoCts NVARCHAR(80)=NULL, @CciCts VARCHAR(100)=NULL,
+      @SueldoTotalMensual DECIMAL(20,4)=NULL, @ActualizarSueldoTotal BIT=0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -128,6 +130,10 @@ BEGIN
                 THROW 51000,N'Revise la cuenta CTS BCP en soles.',1;
         END;
 
+        IF @ActualizarSueldoTotal = 1 AND @Tipo = 'PLANILLA' AND @SueldoTotalMensual IS NOT NULL
+            AND (@SueldoTotalMensual <= 0 OR @SueldoTotalMensual <> ROUND(@SueldoTotalMensual, 2))
+            THROW 51000, N'Indica un sueldo total mensual positivo con hasta dos decimales.', 1;
+
         BEGIN TRANSACTION;
         IF @ActualizarPuesto = 1
         BEGIN
@@ -146,7 +152,7 @@ BEGIN
         BEGIN
             INSERT INTO dbo.TrabajadorHYT (Documento, NombreCompleto, Nombres, Apellidos, Tipo, FechaIngreso, Banco, NumeroCuenta, CuentaInterbancaria, Activo, CargoId, SueldoMensual,
                  HoraEntradaHabitual, HoraSalidaHabitual, RegimenPrevisional, AdministradoraAFP, FrecuenciaPago,
-                 TipoDocumentoBcp, DocumentoBcp, TipoCuentaBcp, MonedaCuentaBcp, CuentaCts, BancoCts, CciCts)
+                 TipoDocumentoBcp, DocumentoBcp, TipoCuentaBcp, MonedaCuentaBcp, CuentaCts, BancoCts, CciCts, SueldoTotalMensual)
             VALUES (@Documento, @NombreCompleto, @Nombres, @Apellidos, @Tipo, @FechaIngreso, CASE WHEN @ActualizarCuenta = 1 THEN @Banco END,
                     CASE WHEN @ActualizarCuenta = 1 THEN @NumeroCuenta END,
                     CASE WHEN @ActualizarCuenta = 1 AND @ActualizarCCI = 1 THEN @CuentaInterbancaria END, @Activo,
@@ -162,7 +168,8 @@ BEGIN
                     CASE WHEN @ActualizarAbonoBcp=1 THEN @MonedaCuentaBcp END,
                     CASE WHEN @ActualizarCuentaCts=1 THEN @CuentaCts END,
                     CASE WHEN @ActualizarCuentaCts=1 THEN @BancoCts END,
-                    CASE WHEN @ActualizarCuentaCts=1 THEN @CciCts END);
+                    CASE WHEN @ActualizarCuentaCts=1 THEN @CciCts END,
+                    CASE WHEN @Tipo='PLANILLA' AND @ActualizarSueldoTotal=1 THEN @SueldoTotalMensual END);
             SET @TrabajadorId = SCOPE_IDENTITY();
             SET @Accion = N'CREAR';
         END
@@ -175,6 +182,8 @@ BEGIN
                 Tipo = @Tipo, FechaIngreso = @FechaIngreso,
                 CargoId = CASE WHEN @ActualizarPuesto = 1 THEN @CargoId ELSE CargoId END,
                 SueldoMensual = CASE WHEN @ActualizarPuesto = 1 THEN @SueldoMensual ELSE SueldoMensual END,
+                SueldoTotalMensual = CASE WHEN @Tipo<>'PLANILLA' THEN NULL
+                    WHEN @ActualizarSueldoTotal=1 THEN @SueldoTotalMensual ELSE SueldoTotalMensual END,
                 HoraEntradaHabitual = CASE WHEN @ActualizarPlanificacion = 1 THEN @HoraEntradaHabitual ELSE HoraEntradaHabitual END,
                 HoraSalidaHabitual = CASE WHEN @ActualizarPlanificacion = 1 THEN @HoraSalidaHabitual ELSE HoraSalidaHabitual END,
                 RegimenPrevisional = CASE WHEN @ActualizarPlanificacion = 1 THEN @RegimenPrevisional ELSE RegimenPrevisional END,
@@ -226,6 +235,7 @@ BEGIN
                    @HoraEntradaHabitual AS HoraEntradaHabitual, @HoraSalidaHabitual AS HoraSalidaHabitual,
                    @RegimenPrevisional AS RegimenPrevisional, @AdministradoraAFP AS AdministradoraAFP, @FrecuenciaPago AS FrecuenciaPago,
                    @ActualizarIdentidadBcp AS ActualizoIdentidadBcp,@ActualizarAbonoBcp AS ActualizoAbonoBcp,
+                   @ActualizarSueldoTotal AS ActualizoSueldoTotal,
                    JSON_QUERY(@Conceptos) AS Conceptos
             FROM dbo.TrabajadorHYT AS trabajador WHERE trabajador.TrabajadorId=@TrabajadorId
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER

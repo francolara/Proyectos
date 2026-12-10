@@ -1,6 +1,10 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Abre la impresión automática de las constancias válidas después de cargar la vista.
 // Firma: FRANCO LARA - 17/11/2026 | Conserva la marca UTF-8 al abrir CSV en Excel y evita la directiva sep que provoca mojibake.
 // Firma: FRANCO LARA - 10/11/2026 | Impresión y CSV para Excel con títulos, detalle y totales en celdas separadas.
 document.querySelector('[data-report-print]')?.addEventListener('click', () => window.print());
+if (document.body.dataset.reportAutoPrint === 'true') {
+    window.addEventListener('load', () => window.print(), {once: true});
+}
 
 document.querySelector('[data-report-csv]')?.addEventListener('click', () => {
     const encodeCell = value => {

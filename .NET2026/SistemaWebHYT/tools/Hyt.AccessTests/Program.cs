@@ -1453,7 +1453,8 @@ Check(workerConsult == workerUrl && workerHtml.Contains("Guardar trabajador") &&
     workersListing.Contains("Estado de cuenta") && !Regex.IsMatch(workersListing, ">(Ver|Editar)</a>"),
     "Consultar trabajador abre el formulario editable y conserva Estado de cuenta");
 Check(workerHtml.Contains("name=\"CargoId\"") && workerHtml.Contains("Supervisor") &&
-    workerHtml.Contains("name=\"MonthlySalary\""), "La ficha ofrece selección de cargo y sueldo base");
+    workerHtml.Contains("name=\"MonthlySalary\"") && workerHtml.Contains("name=\"TotalMonthlySalary\""),
+    "La ficha de personal en planilla ofrece cargo, sueldo base y sueldo total");
 var positionsHtml = await payrollClient.GetStringAsync("/Planillas/Cargos");
 var positionConsult = ConsultLink(positionsHtml);
 Check(positionConsult == "/Planillas/Cargos/Ficha/1" && !Regex.IsMatch(positionsHtml, ">(Ver|Editar)</a>"),
@@ -1639,10 +1640,12 @@ Check(gratuityPlanning.Contains("datetime=\"2026-07-01\"") && gratuityPlanning.C
     "Gratificaciones de diciembre muestra el semestre y el importe por trabajador");
 var initialPlanningHtml = await payrollClient.GetStringAsync(planningUrl);
 var planningToday = TimeZoneInfo.ConvertTime(payrollFactory.Clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
-var initialHalf = planningToday.Day <= 15 ? "01" : "16";
-Check(initialPlanningHtml.Contains("data-loaded-frequency=\"QUINCENAL\"") &&
-    initialPlanningHtml.Contains($"data-loaded-from=\"{planningToday:yyyy-MM}-{initialHalf}\""),
-    "La planificación abre por defecto la quincena actual en Perú");
+var initialWeek = DateOnly.FromDateTime(planningToday.DateTime);
+while (initialWeek.DayOfWeek != DayOfWeek.Monday)
+    initialWeek = initialWeek.AddDays(-1);
+Check(initialPlanningHtml.Contains("data-loaded-frequency=\"SEMANAL\"") &&
+    initialPlanningHtml.Contains($"data-loaded-from=\"{initialWeek:yyyy-MM-dd}\""),
+    "La planificación abre por defecto la semana actual en Perú");
 var firstHalfHtml = await payrollClient.GetStringAsync(planningUrl + "?frequency=QUINCENAL&month=2026-11&half=1");
 var secondHalfHtml = await payrollClient.GetStringAsync(planningUrl + "?frequency=QUINCENAL&month=2026-11&half=2");
 Check(firstHalfHtml.Contains("name=\"month\"") && firstHalfHtml.Contains("name=\"half\"") &&
@@ -1708,12 +1711,15 @@ Check(workerHtml.Contains("name=\"GivenNames\"") && workerHtml.Contains("name=\"
 Check((await PayrollPost("/Planillas/Trabajadores/Ficha", new()
 {
     ["Document"] = "00001000", ["GivenNames"] = "Ana María", ["Surnames"] = "Pérez Ñahui",
+    ["MonthlySalary"] = "1200", ["TotalMonthlySalary"] = "2000",
     ["Kind"] = "PLANILLA", ["StartDate"] = "2026-11-10", ["Active"] = "true",
     ["EditTelecredit"] = "true", ["Bank"] = "BCP", ["Account"] = "19100000000034",
     ["EditCtsAccount"] = "true", ["BancoCts"] = "BCP", ["CuentaCts"] = "191-00000000-0-34",
     ["CciCts"] = "00219100000000000034"
 })).StatusCode == HttpStatusCode.Redirect, "La ficha registra un trabajador con nombres y apellidos separados");
 var workerRepository = (TestPayrollRepository)payrollFactory.Services.GetRequiredService<IWorkersRepository>();
+Check(workerRepository.LastWorkerInput is { MonthlySalary: 1200m, TotalMonthlySalary: 2000m, UpdateTotalMonthlySalary: true },
+    "La ficha guarda por separado el sueldo base y el sueldo total mensual");
 Check(workerRepository.LastWorkerInput is { UpdateTelecreditAccount: true, Telecredit: { AccountType: "A", Currency: "PEN" } },
     "La ficha asigna ahorros en soles para BCP sin seleccionar tipo ni moneda");
 Check((await PayrollPost("/Planillas/Trabajadores/Ficha", new()
@@ -1785,6 +1791,40 @@ Check(printedPlanningHtml.Contains("class=\"hyt-report-pay-card\"") &&
     "El reporte de planificación incluye la tarjeta, correlativo y cargo");
 Check(savedPlanningHtml.Contains("Exportar BCP") && savedPlanningHtml.Contains("pay-plan-bcp-PLANILLA")
     && savedPlanningHtml.Contains("pay-plan-bcp-EXTERNO"), "La planificación pendiente ofrece las dos descargas");
+using var exportPlan = await PayrollPost(planningUrl, new()
+{
+    ["Frequency"] = "SEMANAL", ["From"] = "2026-11-09", ["Version"] = Convert.ToBase64String(new byte[8]),
+    ["Lines[0].TrabajadorId"] = "1", ["Lines[0].Base"] = "375.10",
+    ["Lines[1].TrabajadorId"] = "2", ["Lines[1].Base"] = "824.90",
+    ["Lines[2].TrabajadorId"] = "3", ["Lines[2].Base"] = "200"
+}, savedPlanningUrl);
+Check(exportPlan.StatusCode == HttpStatusCode.Redirect, "Se guarda la planificación con ambos tipos de trabajador");
+var exportHtml = await payrollClient.GetStringAsync(savedPlanningUrl);
+var groupedReport = await payrollClient.GetStringAsync(planningUrl + "/Reporte?frequency=SEMANAL&from=2026-11-09");
+Check(Regex.IsMatch(groupedReport,
+        """<dl class="hyt-report-pay-totals"[\s\S]*?Total en planilla</dt>\s*<dd>S/ 575\.10</dd>[\s\S]*?Total externos</dt>\s*<dd>S/ 824\.90</dd>[\s\S]*?Total general</dt>\s*<dd>S/ 1,400\.00</dd>""") &&
+    Regex.IsMatch(WebUtility.HtmlDecode(groupedReport),
+        """Trabajadores en planilla</th>[\s\S]*?Rojas Flores[\s\S]*?Total en planilla</th>[\s\S]*?575\.10</td>[\s\S]*?Trabajadores externos</th>[\s\S]*?López Díaz[\s\S]*?Total externos</th>[\s\S]*?824\.90</td>[\s\S]*?Total general</th>[\s\S]*?1,400\.00</td>"""),
+    "El reporte agrupa planilla y externos, muestra sus subtotales y resume el neto en las tarjetas");
+Check(Regex.Matches(groupedReport, """<tr class="hyt-report-pay-worker-row">""").Count == 3 &&
+    Regex.IsMatch(groupedReport, """hyt-report-pay-net"><strong>375\.10</strong>""") &&
+    Regex.IsMatch(printedPlanningHtml, """<tr class="hyt-report-pay-adjustment">"""),
+    "El reporte destaca el neto en la fila del trabajador y conserva el estilo separado de los ajustes");
+string ExportDialog(string html, string kind) =>
+    Regex.Match(html, $"""<dialog id="pay-plan-bcp-{kind}"[\s\S]*?</dialog>""").Value;
+bool ExportWorkerChecked(string html, int workerId) =>
+    Regex.IsMatch(html, $"""name="SelectedWorkerIds" value="{workerId}"\s+checked(?:=|\s|>)""");
+var payrollDialog = ExportDialog(exportHtml, "PLANILLA");
+var feesDialog = ExportDialog(exportHtml, "EXTERNO");
+Check(ExportWorkerChecked(payrollDialog, 1) &&
+    ExportWorkerChecked(payrollDialog, 3) &&
+    !payrollDialog.Contains("""name="SelectedWorkerIds" value="2" """.TrimEnd()) && payrollDialog.Contains(">575.10</output>") &&
+    ExportWorkerChecked(feesDialog, 2) &&
+    !feesDialog.Contains("""name="SelectedWorkerIds" value="1" """.TrimEnd()) && feesDialog.Contains(">824.90</output>"),
+    "Cada pop-up precarga y marca los trabajadores de su tipo con sus netos guardados");
+Check(payrollDialog.Contains("<td>BCP</td>") && feesDialog.Contains("<td>Interbank</td>"),
+    "Los pop-ups muestran el banco de abono de cada trabajador");
+
 Dictionary<string, string> ExportFields(string kind) => new()
 {
     ["Frequency"] = "SEMANAL", ["From"] = "2026-11-09", ["PlanId"] = "1",
@@ -1797,12 +1837,14 @@ foreach (var (kind, subtype, category, accountType, net) in new[]
     ("EXTERNO", '4', "4TA", 'B', "00000000000824.90")
 })
 {
-    using var download = await PayrollPost(planningUrl + "/Telecredito", ExportFields(kind), savedPlanningUrl);
+    var fields = ExportFields(kind);
+    fields["SelectedWorkerIds"] = kind == "PLANILLA" ? "1" : "2";
+    using var download = await PayrollPost(planningUrl + "/Telecredito", fields, savedPlanningUrl);
     var bytes = await download.Content.ReadAsByteArrayAsync();
     var lines = Encoding.ASCII.GetString(bytes).Split("\r\n");
     Check(download.IsSuccessStatusCode && download.Content.Headers.ContentDisposition?.FileName?.Contains($"_{category}_") == true
         && bytes.All(b => b < 128) && lines.Length == 3 && lines[2].Length == 0
-        && lines[0].Length == 113 && lines[0][15] == subtype && lines[1].Length == 195
+        && lines[0].Length == 113 && lines[0][1..7] == "000001" && lines[0][15] == subtype && lines[1].Length == 195
         && lines[1][1] == accountType && lines[1][177..194] == net && lines[1][194] == 'S',
         "Descarga TXT BCP con cabecera y abono del subtipo " + subtype);
 }
@@ -1839,14 +1881,66 @@ Check(defaultAccountExport.File is { } defaultAccountFile &&
 var legacyDollarBatch = savingsBatch with { Abonos = [savingsPayment with { Cuenta = "19100000000034", Moneda = "USD" }] };
 Check(Telecredit.Generate(legacyDollarBatch, "PLANILLA", processDay, processDay, "HABERES", false).File is null,
     "Telecrédito rechaza una cuenta anterior registrada en dólares");
+using var emptyExport = await PayrollPost(planningUrl + "/Telecredito", ExportFields("PLANILLA"), savedPlanningUrl);
+Check(emptyExport.StatusCode == HttpStatusCode.UnprocessableEntity &&
+    WebUtility.HtmlDecode(await emptyExport.Content.ReadAsStringAsync()).Contains("Selecciona al menos un trabajador"),
+    "El servidor rechaza la descarga de un lote sin trabajadores marcados");
+var anotherKind = ExportFields("PLANILLA");
+anotherKind["SelectedWorkerIds"] = "2";
+using var invalidSelection = await PayrollPost(planningUrl + "/Telecredito", anotherKind, savedPlanningUrl);
+Check(invalidSelection.StatusCode == HttpStatusCode.Conflict, "La exportación rechaza un trabajador de otro tipo");
 var wrongReference = ExportFields("PLANILLA");
+wrongReference["SelectedWorkerIds"] = "3";
 wrongReference["Reference"] = "NOVIEMBRE 2026";
 using var failedExport = await PayrollPost(planningUrl + "/Telecredito", wrongReference, savedPlanningUrl);
-Check(failedExport.StatusCode == HttpStatusCode.UnprocessableEntity &&
-    WebUtility.HtmlDecode(await failedExport.Content.ReadAsStringAsync()).Contains("sin números"),
-    "Un dato inválido del lote bloquea el archivo e informa el motivo");
+var failedDialog = WebUtility.HtmlDecode(ExportDialog(await failedExport.Content.ReadAsStringAsync(), "PLANILLA"));
+Check(failedExport.StatusCode == HttpStatusCode.UnprocessableEntity && failedDialog.Contains("sin números") &&
+    failedDialog.Contains("data-hyt-reopen=\"true\"") &&
+    ExportWorkerChecked(failedDialog, 3) &&
+    !ExportWorkerChecked(failedDialog, 1),
+    "Un dato inválido reabre el pop-up y conserva los trabajadores marcados");
 Check(WebUtility.HtmlDecode(await payrollClient.GetStringAsync(savedPlanningUrl)).Contains("Planificación guardada"),
     "La exportación conserva la planificación pendiente");
+var receiptUrl = planningUrl + "/1/ConstanciaAbono/1";
+Check(!(await payrollClient.GetStringAsync(savedPlanningUrl)).Contains("Imprimir constancia de abono"),
+    "La planificación pendiente oculta el icono de la constancia");
+using var pendingReceipt = await payrollClient.GetAsync(receiptUrl);
+Check(pendingReceipt.StatusCode == HttpStatusCode.UnprocessableEntity &&
+    (await pendingReceipt.Content.ReadAsStringAsync()).Contains("Pago confirmado para el trabajador"),
+    "La ruta directa impide imprimir una planificación pendiente");
+
+await workerRepository.ConfirmPlanAsync("prueba", "SEMANAL", new(2026, 11, 9), new byte[8],
+    new(2026, 11, 12), "OPERACION-8812", default);
+var savedReceiptPermissions = payrollAccess.Account.Permissions;
+payrollAccess.Account = payrollAccess.Account with { Permissions = ["PAGOS_PERSONAL.CONSULTAR"] };
+var paidList = await payrollClient.GetStringAsync(savedPlanningUrl);
+Check(paidList.Contains(receiptUrl) && paidList.Contains("""title="Imprimir constancia de abono" """.TrimEnd()),
+    "La planificación pagada muestra el icono a quien tiene permiso de consulta");
+using var printedReceipt = await payrollClient.GetAsync(receiptUrl);
+var receiptHtml = WebUtility.HtmlDecode(await printedReceipt.Content.ReadAsStringAsync());
+Check(printedReceipt.StatusCode == HttpStatusCode.OK && printedReceipt.Headers.CacheControl?.NoStore == true &&
+    receiptHtml.Contains("CONSTANCIA DE ABONO DE REMUNERACIÓN") && receiptHtml.Contains("Trabajador de prueba") &&
+    receiptHtml.Contains("HYT Servicios Generales de prueba") && receiptHtml.Contains("20655555551") &&
+    receiptHtml.Contains("00000042") && receiptHtml.Contains("OPERACION-8812") && receiptHtml.Contains("S/ 375.10") &&
+    receiptHtml.Contains("•••• 1097") && !receiptHtml.Contains("1910008791097") &&
+    !receiptHtml.Contains("López Díaz") && !receiptHtml.Contains("Rojas Flores") && !receiptHtml.Contains("<nav"),
+    "La constancia privada muestra solo el trabajador solicitado y enmascara el número de cuenta");
+Check(receiptHtml.Contains("""data-report-auto-print="true" """.TrimEnd()) && receiptHtml.Contains("hyt-report-actions.js"),
+    "La constancia válida activa la impresión al terminar de cargar");
+using var incompleteReceipt = await payrollClient.GetAsync(planningUrl + "/1/ConstanciaAbono/3");
+var incompleteHtml = WebUtility.HtmlDecode(await incompleteReceipt.Content.ReadAsStringAsync());
+Check(incompleteReceipt.StatusCode == HttpStatusCode.UnprocessableEntity &&
+    incompleteHtml.Contains("Número de cuenta de abono verificable") && !incompleteHtml.Contains("hyt-report-actions.js"),
+    "La falta del número de cuenta impide imprimir y explica el motivo");
+using var otherPlanReceipt = await payrollClient.GetAsync(planningUrl + "/2/ConstanciaAbono/1");
+Check(otherPlanReceipt.StatusCode == HttpStatusCode.NotFound, "La constancia exige que el trabajador pertenezca al período solicitado");
+payrollAccess.Account = payrollAccess.Account with { Permissions = ["TRABAJADORES.CUENTA"] };
+using var deniedReceipt = await payrollClient.GetAsync(receiptUrl);
+Check(deniedReceipt.StatusCode == HttpStatusCode.Forbidden ||
+    deniedReceipt.Headers.Location?.OriginalString.Contains("/Denegado", StringComparison.Ordinal) == true,
+    "El permiso bancario por sí solo no permite imprimir constancias");
+payrollAccess.Account = payrollAccess.Account with { Permissions = savedReceiptPermissions };
+
 using var excludedSave = await PayrollPost(planningUrl, new()
 {
     ["Frequency"] = "SEMANAL", ["From"] = "2026-11-09", ["Version"] = Convert.ToBase64String(new byte[8]),

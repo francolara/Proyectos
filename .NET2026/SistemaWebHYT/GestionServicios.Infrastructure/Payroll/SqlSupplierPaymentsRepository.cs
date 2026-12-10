@@ -39,7 +39,7 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             new WorkerTelecredit(OptionalText(reader, "TipoDocumentoBcp"), OptionalText(reader, "DocumentoBcp"),
                 OptionalText(reader, "TipoCuentaBcp"), OptionalText(reader, "MonedaCuentaBcp")),
             OptionalText(reader, "Nombres"), OptionalText(reader, "Apellidos"), OptionalText(reader, "CuentaCts"), OptionalText(reader, "BancoCts"), OptionalText(reader, "CciCts"),
-            OptionalCount(reader, "ProgramacionVacaciones")), ct);
+            OptionalCount(reader, "ProgramacionVacaciones"), reader["SueldoTotalMensual"] as decimal?), ct);
 
     private sealed record WorkerConcept(long ConceptoId);
 
@@ -101,6 +101,11 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
             Add(command, "@CargoId", SqlDbType.BigInt, input.CargoId);
             Add(command, "@SueldoMensual", SqlDbType.Decimal, input.MonthlySalary);
             Add(command, "@ActualizarPuesto", SqlDbType.Bit, input.UpdatePosition);
+            if (input.UpdateTotalMonthlySalary)
+            {
+                Add(command, "@SueldoTotalMensual", SqlDbType.Decimal, input.TotalMonthlySalary);
+                Add(command, "@ActualizarSueldoTotal", SqlDbType.Bit, true);
+            }
             Add(command, "@HoraEntradaHabitual", SqlDbType.Time, input.PaySettings?.Entry?.ToTimeSpan());
             Add(command, "@HoraSalidaHabitual", SqlDbType.Time, input.PaySettings?.Exit?.ToTimeSpan());
             Add(command, "@RegimenPrevisional", SqlDbType.VarChar, input.PaySettings?.Pension, 3);
@@ -521,6 +526,13 @@ public sealed class SqlSupplierPaymentsRepository(SqlConnectionFactory connectio
 
     public Task<PayPlan> ReportPlanAsync(string actor, string frequency, DateOnly from, CancellationToken ct)
         => ReadPlanAsync(actor, frequency, from, true, ct);
+
+    public Task<PayPlanReceipt?> ReceiptAsync(string actor, long planId, long workerId, CancellationToken ct)
+        => ReadJsonAsync<PayPlanReceipt>("spu_PlanPagoHYT_ConstanciaAbono", actor, command =>
+        {
+            Add(command, "@PlanId", SqlDbType.BigInt, planId);
+            Add(command, "@TrabajadorId", SqlDbType.BigInt, workerId);
+        }, ct);
 
     private async Task<PayPlan> ReadPlanAsync(string actor, string frequency, DateOnly from, bool report, CancellationToken ct)
         => await ReadJsonAsync<PayPlan>("spu_PlanPagoHYT_Consultar", actor, command =>

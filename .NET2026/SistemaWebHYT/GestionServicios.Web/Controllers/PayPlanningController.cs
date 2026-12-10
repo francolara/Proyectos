@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Genera el TXT con los abonos marcados y valida los datos de la constancia individual de remuneración.
 // Firma: FRANCO LARA - 02/12/2026 | Sirve los documentos privados de pagos en vista previa o descarga explícita y devuelve los errores a la confirmación de pago.
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -24,8 +25,9 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
     private bool CanEdit => User.HasClaim(AccessService.PermissionClaim, "PAGOS_PERSONAL.EDITAR");
 
     // Firma: FRANCO LARA - 11/11/2026 | Carga la quincena actual por defecto en Planificación de Planilla.
+    // Firma: FRANCO LARA | Create date: 09/12/2026 | Abre la semana actual por defecto en Planificación de Planilla.
     [HttpGet("")]
-    public async Task<IActionResult> Index(string frequency = "QUINCENAL", DateOnly? from = null,
+    public async Task<IActionResult> Index(string frequency = "SEMANAL", DateOnly? from = null,
         string? month = null, int? half = null, CancellationToken ct = default, int? year = null, int? semester = null)
     {
         var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
@@ -179,6 +181,33 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         return RedirectToAction(nameof(Index), new { frequency, from = from.ToString("yyyy-MM-dd") });
     }
 
+    [HttpGet("{planId:long}/ConstanciaAbono/{workerId:long}")]
+    public async Task<IActionResult> PrintReceipt(long planId, long workerId, CancellationToken ct)
+    {
+        if (planId <= 0 || workerId <= 0) return NotFound();
+
+        var receipt = await repository.ReceiptAsync(Actor, planId, workerId, ct);
+        if (receipt is null) return NotFound();
+
+        var missing = new List<string>();
+        if (!receipt.Pagado) missing.Add("Pago confirmado para el trabajador");
+        if (receipt.FechaPago is null) missing.Add("Fecha de pago");
+        if (receipt.Importe <= 0) missing.Add("Importe mayor que cero");
+        if (string.IsNullOrWhiteSpace(receipt.Moneda)) missing.Add("Moneda del pago");
+        if (string.IsNullOrWhiteSpace(receipt.Trabajador)) missing.Add("Nombre del trabajador");
+        if (receipt.CuentaUltimos4 is not { Length: 4 } digits || !digits.All(char.IsAsciiDigit))
+            missing.Add("Número de cuenta de abono verificable");
+        if (string.IsNullOrWhiteSpace(receipt.Operacion)) missing.Add("Número de operación bancaria");
+        if (string.IsNullOrWhiteSpace(receipt.RazonSocial)) missing.Add("Razón social de la empresa");
+        if (string.IsNullOrWhiteSpace(receipt.Ruc)) missing.Add("RUC de la empresa");
+
+        var issued = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Lima"));
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (missing.Count > 0) Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        return View("Receipt", new PayPlanReceiptPage(receipt, planId, DateOnly.FromDateTime(issued.DateTime), missing));
+    }
+
     [HttpGet("DocumentoPago")]
     public async Task<IActionResult> PaymentDocument(string frequency, DateOnly from, int index, CancellationToken ct, bool download = true)
     {
@@ -257,6 +286,10 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         {
             errors = ["Completa la fecha de proceso y la referencia del lote."];
         }
+        else if (!IsBenefit(input.Kind) && input.SelectedWorkerIds.Length == 0)
+        {
+            errors = ["Selecciona al menos un trabajador para generar el TXT."];
+        }
         else
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
@@ -272,6 +305,16 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
                 }
 
                 var batch = await telecredit.ReadBatchAsync(Actor, input.PlanId, version, input.Kind, ct);
+                if (!IsBenefit(input.Kind))
+                {
+                    var selected = input.SelectedWorkerIds.ToHashSet();
+                    var payments = (batch.Abonos ?? []).Where(payment => selected.Contains(payment.TrabajadorId)).ToArray();
+                    if (payments.Length != selected.Count)
+                        return Conflict("La selección contiene trabajadores que no pertenecen al lote. Vuelve a abrir el período.");
+
+                    batch = batch with { Abonos = payments };
+                }
+
                 var result = Telecredit.Generate(batch, input.Kind, processDate, today, input.Reference, input.ValidateIdentity);
                 if (result.File is { } file)
                     return File(file.Bytes, "text/plain", file.Name);
@@ -344,6 +387,8 @@ public sealed class PayPlanningController(IPayPlanningRepository repository, IBu
         => amount is >= 0 and <= 9999999999999999.99m && decimal.Round(amount, 2) == amount;
 }
 
+public sealed record PayPlanReceiptPage(PayPlanReceipt Receipt, long PlanId, DateOnly IssuedOn, IReadOnlyList<string> Missing);
+
 public sealed record PayPlanningPage(PayPlan Plan, bool CanEdit,
     IReadOnlyList<string>? TelecreditErrors = null, TelecreditExportForm? TelecreditInput = null);
 
@@ -357,6 +402,7 @@ public sealed class TelecreditExportForm
     [Required] public DateOnly? ProcessDate { get; set; }
     [Required, StringLength(40)] public string? Reference { get; set; }
     public bool ValidateIdentity { get; set; }
+    public long[] SelectedWorkerIds { get; set; } = [];
 }
 public sealed record PayPlanAdjustmentField(string Prefix, PayPlanAdjustment? Value, DateOnly From, DateOnly To,
     IReadOnlyList<PayPlanConcept> Concepts);
