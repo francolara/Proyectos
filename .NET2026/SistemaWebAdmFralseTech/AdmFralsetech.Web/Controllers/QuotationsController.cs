@@ -67,7 +67,7 @@ public sealed class QuotationsController(IQuotationRepository quotations, IComme
                      $"{PeruDate.Display(row.FechaRegistro)} · {row.UsuarioRegistro}",
                      row.FechaActualizacion.HasValue ? $"{PeruDate.Display(row.FechaActualizacion.Value)} · {row.UsuarioActualizacion}" : "—"],
                     CanView: true, CanEdit: canModify && row.Estado == "BORRADOR",
-                    Actions: Can("COTIZACIONES.IMPRIMIR") ? [new GridAction("Imprimir", Url.Action(nameof(Print), new { id = row.Id })!)] : null)).ToList()
+                    Actions: Can("COTIZACIONES.IMPRIMIR") ? [new GridAction("Imprimir", Url.Action(nameof(Print), new { id = row.Id })!, NewTab: true)] : null)).ToList()
             }
         });
     }

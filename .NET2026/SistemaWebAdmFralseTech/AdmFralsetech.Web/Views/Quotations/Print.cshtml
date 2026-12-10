@@ -1,4 +1,4 @@
-@* Firma: FRANCO LARA - 05/12/2026 (08/12/2026: cuentas bancarias) | Cotización A4: cabecera con logo en recuadro oscuro, cliente, ítems por sección, opcionales, totales en letras, hitos, secciones, condiciones y firma. *@
+@* Firma: FRANCO LARA - 05/12/2026 (08/12/2026: cuentas bancarias; 10/12/2026: logo claro con divisoria, firma centrada y sin versión) | Cotización A4: cabecera con logo, cliente, ítems por sección, opcionales, totales en letras, hitos, secciones, condiciones y firma. *@
 @using AdmFralsetech.Application.Commercial
 @using AdmFralsetech.Web.ViewModels.Commercial
 @model QuotationPrintModel
@@ -12,19 +12,19 @@
 <html lang="es">
 <head>
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cotización @record.Numero v@(record.Version) | FralseTech</title>
+    <title>Cotización @record.Numero | FralseTech</title>
     <link rel="stylesheet" href="~/adm-document.css" asp-append-version="true" />
     <script src="~/adm-report-actions.js" asp-append-version="true" defer></script>
 </head>
 <body class="adm-doc-body">
-<nav class="adm-doc-toolbar" aria-label="Impresión"><button type="button" data-report-print>Imprimir / Guardar PDF</button><span>Cotización @record.Numero · v@(record.Version) · @QuotationStates.Label(record.Estado)</span></nav>
+<nav class="adm-doc-toolbar" aria-label="Impresión"><button type="button" data-report-print>Imprimir / Guardar PDF</button><span>Cotización @record.Numero · @QuotationStates.Label(record.Estado)</span></nav>
 <main class="adm-doc">
     <header class="adm-doc-header">
         <div class="adm-doc-brand">
-            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /></div>
+            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech-claro.webp" alt="FralseTech" /></div>
             <div><h1>@company.RazonSocial</h1><p class="adm-doc-ruc">RUC @company.Ruc</p><p>@(company.SubtituloCotizacion ?? "Soluciones de software y tecnología")</p></div>
         </div>
-        <div class="adm-doc-id"><span>Cotización</span><strong>@record.Numero</strong><small>Versión @record.Version</small></div>
+        <div class="adm-doc-id"><span>Cotización</span><strong>@record.Numero</strong></div>
     </header>
 
     <section class="adm-doc-meta">

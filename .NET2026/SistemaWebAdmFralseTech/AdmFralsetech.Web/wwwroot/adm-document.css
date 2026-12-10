@@ -1,4 +1,5 @@
 /* Firma: FRANCO LARA - 05/12/2026 | Documentos A4 de FralseTech (cotización y comprobantes): cabecera con logo en recuadro oscuro, paleta de marca y salida de impresión. */
+/* Modificado: FRANCO LARA - 10/12/2026 | Logo claro sin recuadro con línea divisoria vertical (opción C) y firma centrada. */
 :root { --doc-ink: #0F1B2D; --doc-brand: #448EF7; --doc-blue: #2F74DB; --doc-link: #1F5FC4; --doc-steel: #DDE9F4; --doc-cyan: #BDE6F7; --doc-muted: #5B6676; --doc-line: #DCE3EC; }
 * { box-sizing: border-box; }
 body.adm-doc-body { margin: 0; background: #E9EEF5; color: var(--doc-ink); font: 13px/1.5 "Segoe UI", Arial, sans-serif; }
@@ -10,8 +11,9 @@ body.adm-doc-body { margin: 0; background: #E9EEF5; color: var(--doc-ink); font:
 .adm-doc h1, .adm-doc h2, .adm-doc h3, .adm-doc p { margin: 0; }
 .adm-doc-header { display: flex; justify-content: space-between; align-items: stretch; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid var(--doc-brand); }
 .adm-doc-brand { display: flex; gap: 14px; align-items: center; min-width: 0; }
-.adm-doc-logo { background: var(--doc-ink); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; justify-content: center; min-width: 120px; }
-.adm-doc-logo img { width: 104px; height: auto; display: block; }
+.adm-doc-logo { display: flex; align-items: center; justify-content: center; flex: none; }
+.adm-doc-logo img { width: 112px; height: auto; display: block; }
+.adm-doc-logo + div { border-left: 3px solid var(--doc-blue); padding-left: 14px; }
 .adm-doc-brand h1 { font-size: 18px; letter-spacing: -.01em; }
 .adm-doc-brand p { color: var(--doc-muted); font-size: 12px; }
 .adm-doc-brand .adm-doc-ruc { color: var(--doc-ink); font-weight: 700; font-size: 12.5px; }
@@ -49,7 +51,7 @@ body.adm-doc-body { margin: 0; background: #E9EEF5; color: var(--doc-ink); font:
 .adm-doc-milestones { margin: 0; padding-left: 18px; }
 .adm-doc-milestones li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dotted var(--doc-line); }
 .adm-doc-conditions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.adm-doc-signature { margin-top: auto; align-self: flex-end; text-align: center; min-width: 70mm; padding-top: 8px; break-inside: avoid; }
+.adm-doc-signature { margin-top: auto; align-self: center; text-align: center; min-width: 70mm; padding-top: 8px; break-inside: avoid; }
 .adm-doc-signature img { max-height: 70px; max-width: 200px; display: block; margin: 0 auto 2px; }
 .adm-doc-signature p:first-of-type { border-top: 1px solid var(--doc-ink); padding-top: 4px; }
 .adm-doc-signature p { font-size: 12px; }

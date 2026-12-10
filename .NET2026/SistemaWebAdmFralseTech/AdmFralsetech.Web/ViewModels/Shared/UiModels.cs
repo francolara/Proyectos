@@ -40,7 +40,7 @@ public sealed class FilterModel
         return new() { Controller = controller, WithDates = true, From = today.AddMonths(-1), To = today };
     }
 }
-public sealed record GridAction(string Label,string Url,bool Popup=false,bool HasRecord=false);
+public sealed record GridAction(string Label,string Url,bool Popup=false,bool HasRecord=false,bool NewTab=false);
 public sealed record GridCellAction(string Url,bool DoubleClick=false,string? Label=null,bool Navigate=false,string? CssClass=null);
 public sealed record GridRow(string Id, IReadOnlyList<string> Cells, bool CanView = true, bool CanEdit = false,IReadOnlyList<GridAction>? Actions=null,IReadOnlyDictionary<int,GridCellAction>? CellActions=null);
 public sealed class GridModel

@@ -1944,8 +1944,11 @@ try
     })
     {
         var draft = await payroll.PlanAsync(actor, benefit, start, default);
-        Check(draft.Hasta == end && draft.Filas.Length > 0 && draft.Filas.All(row => row.Tipo == "PLANILLA" && row.Base == 0 && row.ImporteExtra == 0),
-            $"{benefit} filtra planilla y precarga el período semestral sin sueldo ni ajustes regulares");
+        Check(draft.Hasta == end && draft.Filas.Length > 0 &&
+            draft.Filas.All(row => row.Tipo == "PLANILLA" && row.ImporteExtra == 0),
+            $"{benefit} filtra planilla y precarga el período semestral sin ajustes regulares");
+        Check(draft.Filas.Any(row => row.Base > 0),
+            $"{benefit} respeta el importe inicial configurado para el beneficio");
         var beneficiary = draft.Filas[0].TrabajadorId;
         if (benefit == "CTS")
         {
@@ -2625,6 +2628,14 @@ try
         .Single(row => row.Entidad == "Prima AFP").Trabajadores!;
     Check(salaryEstimate.Count(row => row.Documento.StartsWith("TOTAL-") && row.SueldoMensual == 1200m) == 3,
         "Pensiones conserva el sueldo base mensual aunque la ficha tenga sueldo total");
+
+    var salaryGratuity = await payroll.PlanAsync(actor, "GRATIF", new(2030, 7, 1), default);
+    var gratuityWorker = (await workers.WorkersAsync(actor, null, "TOTAL-MES", null, 1, default)).Single();
+    Check(salaryGratuity.Filas.Single(row => row.TrabajadorId == gratuityWorker.Id).Base == 1200m,
+        "Gratificaciones precarga el sueldo base mensual de 1200 aunque el sueldo total sea 3000");
+    var salaryCts = await payroll.PlanAsync(actor, "CTS", new(2030, 5, 1), default);
+    Check(salaryCts.Filas.Single(row => row.TrabajadorId == gratuityWorker.Id).Base == 600m,
+        "CTS precarga la mitad del sueldo base mensual de 1200 aunque el sueldo total sea 3000");
 
     const string anotherAdmin = "qa-seguridad-admin";
     await security.SaveUserAsync(actor, userCommand with { Id = anotherAdmin, Email = "qa-admin@example.test", RoleId = "HYT-ADMIN" }, default);

@@ -1,4 +1,4 @@
--- Firma: FRANCO LARA | Create date: 10/12/2026 | Habilita la constancia únicamente en filas incluidas con un movimiento de pago confirmado.
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Habilita la constancia de abono y precarga Gratificaciones con el sueldo base mensual y CTS con la mitad de ese sueldo.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Usa el sueldo total en la precarga ordinaria de planilla y conserva la base previsional.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Precarga la base semanal con la cuarta parte del sueldo mensual.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Admite evidencia de pago y periodos semestrales de CTS y Gratificaciones.
@@ -91,7 +91,9 @@ BEGIN
             INSERT INTO @Trabajadores(TrabajadorId,Nombre,Cargo,Tipo,Regimen,AdministradoraAFP,Sueldo,Base,BasePrevisional,Banco,Cuenta)
             SELECT trabajador.TrabajadorId,trabajador.NombreCompleto,cargo.Nombre,trabajador.Tipo,trabajador.RegimenPrevisional,
                 trabajador.AdministradoraAFP,sueldo.Mensual,
-                CASE WHEN @Beneficio=1 THEN 0 WHEN @Frecuencia='SEMANAL' THEN ROUND(pago.Mensual/4,2)
+                CASE WHEN @Frecuencia='GRATIF' THEN sueldo.Mensual
+                    WHEN @Frecuencia='CTS' THEN ROUND(sueldo.Mensual/2,2)
+                    WHEN @Frecuencia='SEMANAL' THEN ROUND(pago.Mensual/4,2)
                     WHEN @Quincena=1 THEN ROUND(pago.Mensual/2,2)
                     WHEN @Quincena=2 THEN pago.Mensual-ROUND(pago.Mensual/2,2) ELSE pago.Mensual END,
                 CASE WHEN trabajador.Tipo='PLANILLA' AND trabajador.SueldoTotalMensual IS NOT NULL

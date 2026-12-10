@@ -21,7 +21,7 @@
 <main class="adm-doc">
     <header class="adm-doc-header">
         <div class="adm-doc-brand">
-            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech.webp" alt="FralseTech" /></div>
+            <div class="adm-doc-logo"><img src="~/images/logo-fralsetech-claro.webp" alt="FralseTech" /></div>
             <div><h1>@company.RazonSocial</h1>@if (company.NombreComercial is not null) { <p>@company.NombreComercial</p> }
                 <p>@company.Direccion@(string.IsNullOrEmpty(company.Ubicacion) ? "" : " - " + company.Ubicacion)</p>
                 <p>@string.Join(" · ", new[] { company.Telefono, company.Correo, company.Web }.Where(text => !string.IsNullOrWhiteSpace(text)))</p></div>

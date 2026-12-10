@@ -71,7 +71,7 @@ public sealed class InvoicesController(IInvoiceRepository invoices, IQuotationRe
                      $"{row.ClienteNumeroDocumento} · {row.ClienteNombre}", Display.Money(row.Simbolo, row.Total), InvoiceTypes.StateLabel(row.Estado),
                      row.Estado == "BORRADOR" ? "—" : InvoiceTypes.SunatLabel(row.EstadoSunat), $"{PeruDate.Display(row.FechaRegistro)} · {row.UsuarioRegistro}"],
                     CanView: true, CanEdit: canModify && row.Estado == "BORRADOR",
-                    Actions: row.Estado != "BORRADOR" && Can("COMPROBANTES.IMPRIMIR") ? [new GridAction("Imprimir", Url.Action(nameof(Print), new { id = row.Id })!)] : null)).ToList()
+                    Actions: row.Estado != "BORRADOR" && Can("COMPROBANTES.IMPRIMIR") ? [new GridAction("Imprimir", Url.Action(nameof(Print), new { id = row.Id })!, NewTab: true)] : null)).ToList()
             }
         });
     }

@@ -1,6 +1,7 @@
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   05/12/2026
+-- Modificado:    FRANCO LARA - 10/12/2026 | Sin reinicio anual el correlativo continúa y el número toma el año nuevo.
 -- Description:   Crea una cotización (asigna el número con el correlativo bajo bloqueo) o edita la versión vigente en borrador.
 --                Recibe cabecera, ítems, hitos y secciones en JSON; valida cliente, contacto, catálogos, importes y totales.
 -- =============================================
@@ -102,7 +103,8 @@ BEGIN
                 @Digitos = correlativo.Digitos, @AnioCorrelativo = correlativo.Anio, @Ultimo = correlativo.Ultimo
             FROM dbo.CotizacionCorrelativo AS correlativo WITH (UPDLOCK, HOLDLOCK) WHERE correlativo.Id = 1;
             IF @Prefijo IS NULL THROW 52011, N'[ADM_VALIDACION] Configura el correlativo de cotizaciones.', 1;
-            IF @ReiniciaAnual = 1 AND @AnioActual > @AnioCorrelativo BEGIN SET @Ultimo = 0; SET @AnioCorrelativo = @AnioActual; END;
+            -- Al cambiar de año el número toma el año nuevo; el contador vuelve a 1 solo si ReiniciaAnual = 1.
+            IF @AnioActual > @AnioCorrelativo BEGIN IF @ReiniciaAnual = 1 SET @Ultimo = 0; SET @AnioCorrelativo = @AnioActual; END;
             WHILE 1 = 1
             BEGIN
                 SET @Ultimo += 1;
