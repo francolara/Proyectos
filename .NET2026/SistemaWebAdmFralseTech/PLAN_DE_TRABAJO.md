@@ -354,9 +354,9 @@ Reglas:
 - Secretos locales: `Sunat:CertificatePath` y `Sunat:CertificatePassword` en user-secrets del proyecto Web; el certificado de prueba está en `%APPDATA%\AdmFralsetech\certs`.
 
 ## 9. Pendientes y riesgos
-- Conseguir la variante del logo para fondo claro (o el archivo vectorial).
+- ~~Conseguir la variante del logo para fondo claro~~: hecha el 10/12/2026 (`wwwroot/images/logo-fralsetech-claro.webp`). Falta el archivo vectorial original si se quiere más nitidez.
 - Confirmar con el contador la tasa de detracción y si FralseTech es agente de retención o buen contribuyente.
-- Confirmar los requisitos del CDT al tramitarlo.
+- Tramitar el CDT gratuito de SUNAT y el usuario SOL secundario: pasos en `deploy/PRODUCCION.md` §1.1. El certificado actual es autofirmado y solo sirve para beta.
 - Verificar los plazos vigentes de envío del resumen diario y de la comunicación de baja; se guardan como parámetros.
 
 ### Fuentes

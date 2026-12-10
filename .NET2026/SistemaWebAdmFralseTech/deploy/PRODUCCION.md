@@ -1,6 +1,6 @@
 # AdmFralsetech · Puesta en producción (Contabo)
 
-Firma: FRANCO LARA · 05/12/2026
+Firma: FRANCO LARA · 05/12/2026 · Modificado: 10/12/2026 (pasos del CDT gratuito y pendientes)
 
 Este documento prepara el paso a producción. **Ningún archivo de esta carpeta está activo.** Cada paso que crea recursos en el VPS o maneja secretos se ejecuta a mano y se confirma antes.
 
@@ -15,6 +15,21 @@ Este documento prepara el paso a producción. **Ningún archivo de esta carpeta 
 | Cuenta de detracciones | Banco de la Nación | Número de cuenta para la leyenda SPOT |
 
 El usuario y la clave SOL principal **no** se usan en el sistema.
+
+### 1.1 Pendiente: obtener el CDT gratuito de SUNAT
+
+El certificado con el que se probó (05/12/2026) es **autofirmado y solo vale para beta**. En producción SUNAT exige un certificado válido. La opción elegida es el **Certificado Digital Tributario (CDT) gratuito** de SUNAT, que sirve para el SEE - Del contribuyente.
+
+1. Revisar los requisitos vigentes en https://cpe.sunat.gob.pe/certificado-digital-tributario. A la fecha: no tener un CDT vigente, no haber obtenido más de dos CDT y aceptar los términos y condiciones. Notas de prensa antiguas piden además RUC activo y renta de tercera categoría.
+2. Entrar a SOL con la clave SOL del RUC, desde Google Chrome y en un equipo sin programas de congelamiento del sistema.
+3. Ir a **Empresas › Comprobantes de Pago › Certificado Digital Tributario - CDT › Solicitar Certificado Digital Tributario**, aceptar los términos y descargar el certificado.
+4. Guardar el certificado como `.pfx` (o `.p12`) con su clave en un lugar seguro, fuera de Git y fuera de la carpeta del proyecto.
+5. Registrar el certificado en SOL (fila "Registro del certificado" de la tabla anterior).
+6. Crear el usuario SOL secundario con perfil de emisión electrónica.
+7. Probar el CDT real **todavía en BETA**: en desarrollo, apuntar `Sunat:CertificatePath` y `Sunat:CertificatePassword` (user-secrets) al `.pfx` real, emitir una factura de prueba y confirmar que queda aceptada.
+8. Recién entonces seguir con la sección 5 (de beta a producción).
+
+Datos a tener en cuenta: el CDT tiene una vigencia de 3 años (anotar la fecha de vencimiento para renovarlo) y SUNAT lo entrega en esta modalidad hasta el 31/12/2027. El titular lo puede cancelar desde SOL.
 
 ## 2. Secretos (fuera de Git)
 
@@ -54,8 +69,9 @@ En desarrollo los mismos valores van en user-secrets del proyecto Web (`dotnet u
 1. Con ambiente **BETA**, emitir y enviar una factura, una boleta (resumen diario), una nota de crédito y una baja. Todas deben quedar aceptadas.
 2. Cargar el CDT real y el usuario SOL secundario. Reiniciar el contenedor.
 3. Cambiar el ambiente a **PRODUCCION** en Datos de la empresa.
-4. Emitir el primer comprobante real con un monto bajo y verificarlo en *Consulta de validez del CPE* de SUNAT.
-5. Revisar a diario la bandeja **Envíos a SUNAT**:
+4. En **Configuración › Correlativo de cotizaciones**, desactivar "Reinicio anual" (desde el 10/12/2026 el correlativo es continuo; el número toma el año nuevo pero el contador sigue).
+5. Emitir el primer comprobante real con un monto bajo y verificarlo en *Consulta de validez del CPE* de SUNAT.
+6. Revisar a diario la bandeja **Envíos a SUNAT** (el envío es manual: al emitir solo se numera y firma):
    - Facturas y notas F: plazo de 3 días calendario.
    - Resumen diario de boletas: a más tardar al día siguiente.
    - Bajas: dentro de los 7 días.
