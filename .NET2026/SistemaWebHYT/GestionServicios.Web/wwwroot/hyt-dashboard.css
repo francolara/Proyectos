@@ -355,3 +355,201 @@
         to { transform: scaleY(1); }
     }
 }
+
+/* Firma: FRANCO LARA - 10/12/2026 | Atajos de período, filtros removibles, agrupación segmentada, series como botones, tendencia con guía y recuadro flotante, barras con hover, dona con detalle central, barras de cobertura redondeadas y puntos en cero ocultos. */
+.hyt-period-bar {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hyt-border);
+}
+.hyt-period-bar > span { margin-inline-end: 4px; color: var(--hyt-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.hyt-period-preset, .hyt-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 999px;
+    background: var(--hyt-surface);
+    color: var(--hyt-text);
+    font-size: 13px;
+    text-decoration: none;
+    transition: background-color .15s, border-color .15s, color .15s;
+}
+.hyt-period-preset:hover { border-color: var(--hyt-control-border); background: var(--hyt-hover); }
+.hyt-period-preset[aria-current] { border-color: var(--hyt-red); background: var(--hyt-red); color: #fff; font-weight: 600; }
+.hyt-filter-chip { border-style: dashed; background: var(--hyt-subtle); }
+.hyt-filter-chip > span:first-child { color: var(--hyt-muted); }
+.hyt-filter-chip > span[aria-hidden] { color: var(--hyt-link); font-size: 11px; }
+.hyt-filter-chip:hover { border-style: solid; border-color: var(--hyt-link); }
+.hyt-period-preset:focus-visible, .hyt-filter-chip:focus-visible { outline: 2px solid var(--hyt-red); outline-offset: 2px; }
+
+.hyt-segmented {
+    display: inline-flex;
+    gap: 2px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 3px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 10px;
+    background: var(--hyt-surface-alt);
+}
+.hyt-segmented label { position: relative; display: inline-flex; }
+.hyt-segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.hyt-segmented span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 7px;
+    color: var(--hyt-muted);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color .15s, color .15s, box-shadow .15s;
+}
+.hyt-segmented label:hover input:not(:checked) + span { color: var(--hyt-text); }
+.hyt-segmented input:checked + span { background: var(--hyt-surface); color: var(--hyt-text); box-shadow: 0 1px 2px #0000001f, 0 0 0 1px var(--hyt-border); }
+.hyt-segmented input:focus-visible + span { outline: 2px solid var(--hyt-red); outline-offset: 1px; }
+
+.hyt-dashboard .hyt-trend-legend { gap: 8px; margin-block: 4px 12px; }
+.hyt-trend-legend label[data-series=Presupuestos] { --series-color: var(--hyt-dashboard-blue); }
+.hyt-trend-legend label[data-series=Ordenes] { --series-color: var(--hyt-dashboard-indigo); }
+.hyt-trend-legend label[data-series=Confirmaciones] { --series-color: var(--hyt-dashboard-amber); }
+.hyt-trend-legend label[data-series=Marcados] { --series-color: var(--hyt-dashboard-green); }
+.hyt-dashboard .hyt-trend-legend label {
+    min-height: 36px;
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 999px;
+    background: var(--hyt-surface);
+    color: var(--hyt-muted);
+    transition: background-color .15s, border-color .15s, color .15s;
+    user-select: none;
+}
+.hyt-dashboard .hyt-trend-legend label:has(input:checked) {
+    border-color: color-mix(in srgb, var(--series-color) 55%, var(--hyt-border));
+    background: color-mix(in srgb, var(--series-color) 9%, var(--hyt-surface));
+    color: var(--hyt-text);
+    font-weight: 600;
+}
+.hyt-dashboard .hyt-trend-legend label:hover { border-color: var(--series-color); }
+.hyt-trend-legend input { width: 12px; height: 12px; border-width: 2px; }
+.hyt-series-total {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--hyt-surface-alt);
+    color: var(--hyt-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.hyt-series-total:empty { display: none; }
+
+.hyt-trend-canvas { position: relative; }
+.hyt-dashboard-chart svg .hyt-chart-grid { stroke: var(--hyt-border); stroke-dasharray: 3 5; }
+.hyt-dashboard-chart svg .hyt-chart-axis { stroke: var(--hyt-control-border); }
+.hyt-dashboard-chart svg .hyt-chart-now { fill: var(--hyt-red); fill-opacity: .06; }
+.hyt-dashboard-chart svg .hyt-chart-now-label { fill: var(--hyt-link); font-size: 11px; font-weight: 600; }
+.hyt-dashboard-chart svg .hyt-chart-guide { stroke: var(--hyt-chart-muted); stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+.hyt-dashboard-chart svg .hyt-chart-overlay { fill: transparent; cursor: crosshair; }
+.hyt-dashboard-chart svg .hyt-chart-dot { stroke: var(--hyt-surface); stroke-width: 2; cursor: pointer; transition: r .15s var(--hyt-dashboard-ease); }
+.hyt-dashboard-chart svg .hyt-chart-dot:is(.is-dense, .is-zero):not(.is-active, :focus) { opacity: 0; }
+.hyt-dashboard-chart svg .hyt-chart-dot.is-active { r: 6px; opacity: 1; }
+.hyt-dashboard .hyt-chart-tooltip {
+    position: absolute;
+    z-index: 2;
+    min-width: 190px;
+    padding: 10px 12px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 10px;
+    background: var(--hyt-surface);
+    box-shadow: 0 10px 28px #00000024;
+    color: var(--hyt-text);
+    font-size: 12px;
+    pointer-events: none;
+    transform: translateX(14px);
+}
+.hyt-dashboard .hyt-chart-tooltip[hidden] { display: none; }
+.hyt-dashboard .hyt-chart-tooltip.is-flipped { transform: translateX(calc(-100% - 14px)); }
+.hyt-dashboard .hyt-chart-tooltip strong { display: block; margin-bottom: 8px; font-size: 12px; }
+.hyt-dashboard .hyt-chart-tooltip ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hyt-dashboard .hyt-chart-tooltip li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; margin: 0; color: var(--hyt-muted); }
+.hyt-dashboard .hyt-chart-tooltip li b { color: var(--hyt-text); font-variant-numeric: tabular-nums; }
+.hyt-dashboard .hyt-chart-tooltip .hyt-chart-swatch { width: 10px; height: 10px; }
+
+.hyt-dashboard-chart svg :is(.hyt-chart-bar, .hyt-chart-bar-h) { cursor: pointer; transition: opacity .15s, filter .15s; }
+.hyt-dashboard-chart svg[data-state-source]:has(:is(.hyt-chart-bar, .hyt-chart-bar-h):is(:hover, :focus-visible)) :is(.hyt-chart-bar, .hyt-chart-bar-h):not(:hover, :focus-visible) { opacity: .42; }
+.hyt-dashboard-chart svg :is(.hyt-chart-bar, .hyt-chart-bar-h):hover { filter: brightness(1.08); }
+.hyt-dashboard-chart svg .hyt-chart-value { fill: var(--hyt-chart-ink); font-weight: 700; }
+.hyt-dashboard-chart svg .hyt-chart-track { fill: var(--hyt-surface-alt); }
+.hyt-dashboard-chart svg[data-state-source].is-horizontal { max-height: none; }
+
+.hyt-dashboard-chart svg .hyt-donut-value { fill: var(--hyt-chart-ink); font-size: 32px; font-weight: 700; }
+.hyt-dashboard-chart svg .hyt-donut-share { fill: var(--hyt-dashboard-green); font-size: 12px; font-weight: 600; }
+.hyt-dashboard-chart svg [data-segment] { transform-box: view-box; transform-origin: 180px 125px; transition: transform .2s var(--hyt-dashboard-ease), opacity .15s; }
+.hyt-dashboard-chart svg [data-segment].is-active { transform: scale(1.05); }
+.hyt-dashboard-chart svg:has([data-segment].is-active) [data-segment]:not(.is-active) { opacity: .45; }
+.hyt-dashboard [data-donut-legend] li { margin: 4px 0; padding: 6px 8px; border-radius: 6px; transition: background-color .15s; }
+.hyt-dashboard [data-donut-legend] li.is-active { background: var(--hyt-surface-alt); color: var(--hyt-text); font-weight: 600; }
+
+.hyt-dashboard .hyt-budget-coverage-controls {
+    display: inline-flex;
+    gap: 2px;
+    margin-block-end: 4px;
+    padding: 3px;
+    border: 1px solid var(--hyt-border);
+    border-radius: 10px;
+    background: var(--hyt-surface-alt);
+}
+.hyt-dashboard .hyt-budget-coverage-controls [role="tab"] {
+    min-height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    color: var(--hyt-muted);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color .15s, color .15s, box-shadow .15s;
+}
+.hyt-dashboard .hyt-budget-coverage-controls [role="tab"]:hover { color: var(--hyt-text); }
+.hyt-dashboard .hyt-budget-coverage-controls [aria-selected="true"] { background: var(--hyt-surface); color: var(--hyt-text); box-shadow: 0 1px 2px #0000001f, 0 0 0 1px var(--hyt-border); }
+.hyt-dashboard .hyt-budget-coverage-controls [role="tab"]:focus-visible { outline: 2px solid var(--hyt-red); outline-offset: 1px; }
+.hyt-dashboard .hyt-budget-coverage-track { height: 14px; border-radius: 999px; outline: 0; background: var(--hyt-surface-alt); box-shadow: inset 0 0 0 1px var(--hyt-border); }
+.hyt-dashboard .hyt-budget-coverage-fill { border-radius: 999px; }
+@media (max-width: 540px) {
+    .hyt-dashboard .hyt-budget-coverage-controls { display: grid; }
+}
+@media (max-width: 650px) {
+    .hyt-period-preset, .hyt-filter-chip, .hyt-segmented span, .hyt-dashboard .hyt-trend-legend label { min-height: 40px; }
+    .hyt-dashboard .hyt-trend-header { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .hyt-chart-reveal { animation-duration: 700ms; }
+    .hyt-chart-bar-h {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation: hyt-dashboard-grow-x 360ms 75ms var(--hyt-dashboard-ease) both;
+    }
+    @keyframes hyt-dashboard-grow-x {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+    }
+}
+/* Firma: FRANCO LARA - 10/12/2026 | Saludo de Inicio con fecha de hoy, nombre y resumen de pendientes. */
+.hyt-home-hello { min-width: 0; }
+.hyt-home-hello p.hyt-home-date {
+    margin: 0 0 4px;
+    color: var(--hyt-link);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+.hyt-home-hello h1, .hyt-dashboard-header .hyt-home-hello h1 { margin: 0; font-size: clamp(24px, 2.2vw, 32px); letter-spacing: -.02em; line-height: 1.15; }
+.hyt-home-hello p.hyt-home-sub { margin: 6px 0 0; color: var(--hyt-text); font-size: 14px; }
+.hyt-dashboard-header .hyt-home-meta { margin: 4px 0 0; color: var(--hyt-muted); font-size: 12px; }
+.hyt-home-greeting .hyt-home-hello p.hyt-home-sub { color: var(--hyt-muted); }

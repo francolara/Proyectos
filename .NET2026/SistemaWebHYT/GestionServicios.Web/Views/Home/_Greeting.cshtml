@@ -1,0 +1,15 @@
+@using GestionServicios.Web.ViewModels.Reporting
+@model string?
+@* Firma: FRANCO LARA - 10/12/2026 | Saludo de Inicio con la fecha de hoy y buenos días, tardes o noches según la hora de Perú. *@
+@{
+    var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ReportingDates.Lima);
+    var greeting = now.Hour < 12 ? "Buenos días" : now.Hour < 19 ? "Buenas tardes" : "Buenas noches";
+    var dateText = now.ToString("dddd d 'de' MMMM 'de' yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-PE"));
+    dateText = char.ToUpper(dateText[0]) + dateText[1..];
+    var name = User.Identity?.Name;
+}
+<div class="hyt-home-hello">
+    <p class="hyt-home-date">@dateText</p>
+    <h1>@greeting@(string.IsNullOrWhiteSpace(name) ? "" : ", " + name)</h1>
+    @if (!string.IsNullOrWhiteSpace(Model)) { <p class="hyt-home-sub">@Model</p> }
+</div>

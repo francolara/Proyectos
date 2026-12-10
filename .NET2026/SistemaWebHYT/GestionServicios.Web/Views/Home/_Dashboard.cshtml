@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA - 10/12/2026 | Saludo con fecha de hoy y resumen de pendientes. Atajos de período y filtros removibles; agrupación segmentada, series como botones con total y lienzo con guía flotante en la tendencia. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Jerarquía de pendientes y gráfico con detalle por punto y rango del filtro superior. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Rediseña Inicio con indicadores compactos, gráficos de gestión y expedientes junto a la tendencia y cobertura de guía y OC en presupuestos aceptados. Consolida el rediseño con filtros, prioridades y minigráficos del período. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Estados comerciales en el detalle accesible del panel. Guía registrada sin aceptación adicional. Panel centrado en estados vigentes y pendientes documentales; accesos al reporte integral. Series legibles Confirmación del cliente y Facturado con registros vigentes, sin denominaciones de primeros eventos. *@
@@ -19,13 +20,29 @@
     var to = Model.To.ToString("yyyy-MM-dd");
     long Count(string key) => data.GetProperty(key).GetInt64();
     var updated = PeruDate.Display(new DateTimeOffset(DateTime.SpecifyKind(data.GetProperty("ActualizadoUTC").GetDateTime(), DateTimeKind.Utc)));
+    var today = ReportingDates.Today(TimeProvider.System);
+    var monthStart = new DateOnly(today.Year, today.Month, 1);
+    var presets = new[]
+    {
+        (Label: "Último mes", From: today.AddMonths(-1), To: today),
+        (Label: "Este mes", From: monthStart, To: today),
+        (Label: "Mes pasado", From: monthStart.AddMonths(-1), To: monthStart.AddDays(-1)),
+        (Label: "Últimos 90 días", From: today.AddDays(-89), To: today),
+        (Label: "Este año", From: new DateOnly(today.Year, 1, 1), To: today)
+    };
+    var notes = new List<string>();
+    if (hasQueue && Count("TotalPendientes") > 0) notes.Add($"{Count("TotalPendientes"):N0} expediente(s) por completar");
+    if (orders && canSeeInvoice && Count("ListasParaMarcar") > 0) notes.Add($"{Count("ListasParaMarcar"):N0} OC lista(s) para marcar como facturada(s)");
+    var summary = budgets || orders ? notes.Count == 0 ? "Todo al día en el período." : "Tienes " + string.Join(" y ", notes) + "." : null;
+    string PeriodUrl(DateOnly start, DateOnly end, string? client, string? store) =>
+        Url.Action("Index", "Home", new { from = start.ToString("yyyy-MM-dd"), to = end.ToString("yyyy-MM-dd"), client, store })!;
 }
 <link rel="stylesheet" href="~/hyt-dashboard.css" asp-append-version="true" />
 <div class="hyt-dashboard">
 <div class="hyt-dashboard-overview">
     <header class="hyt-dashboard-header">
-        <h1>Resumen de gestión</h1>
-        <p>@Model.From.ToString("dd/MM/yyyy") al @Model.To.ToString("dd/MM/yyyy") · Actualizado @updated</p>
+        <partial name="_Greeting" model="@summary" />
+        <p class="hyt-home-meta">Resumen de gestión · @Model.From.ToString("dd/MM/yyyy") al @Model.To.ToString("dd/MM/yyyy") · Actualizado @updated</p>
     </header>
     @if (budgets || orders)
     {
@@ -38,6 +55,22 @@
             <a class="hyt-button-secondary" asp-controller="Reports" asp-action="Index" asp-route-from="@from" asp-route-to="@to"
                asp-route-client="@Model.Client" asp-route-store="@Model.Store">Consultar reportes</a>
         </form>
+        <nav class="hyt-period-bar" aria-label="Períodos rápidos">
+            <span>Período</span>
+            @foreach (var preset in presets)
+            {
+                var active = preset.From == Model.From && preset.To == Model.To;
+                <a class="hyt-period-preset" href="@PeriodUrl(preset.From, preset.To, Model.Client, Model.Store)" aria-current="@(active ? "true" : null)">@preset.Label</a>
+            }
+            @if (Model.Client is not null)
+            {
+                <a class="hyt-filter-chip" href="@PeriodUrl(Model.From, Model.To, null, Model.Store)" aria-label="Quitar filtro de cliente @Model.Client"><span>Cliente:</span> @Model.Client <span aria-hidden="true">✕</span></a>
+            }
+            @if (Model.Store is not null)
+            {
+                <a class="hyt-filter-chip" href="@PeriodUrl(Model.From, Model.To, Model.Client, null)" aria-label="Quitar filtro de tienda @Model.Store"><span>Tienda:</span> @Model.Store <span aria-hidden="true">✕</span></a>
+            }
+        </nav>
     }
 </div>
 @if (!budgets && !orders)
@@ -114,29 +147,24 @@ else
 <section class="hyt-panel hyt-dashboard-chart hyt-dashboard-trend" id="registros-en-el-tiempo" aria-labelledby="dashboard-trend-title">
     <header class="hyt-trend-header">
         <h2 id="dashboard-trend-title">Registros en el tiempo</h2>
-        <label class="hyt-trend-select">
-            Agrupar por
-            <select data-chart-group>
-                <option value="day">Día</option>
-                <option value="week">Semana</option>
-                <option value="month">Mes</option>
-            </select>
-        </label>
+        <fieldset class="hyt-segmented" data-chart-group>
+            <legend class="hyt-sr-only">Agrupar por</legend>
+            <label><input type="radio" name="chart-group" value="day" checked /><span>Día</span></label>
+            <label><input type="radio" name="chart-group" value="week" /><span>Semana</span></label>
+            <label><input type="radio" name="chart-group" value="month" /><span>Mes</span></label>
+        </fieldset>
     </header>
     <p>Registros por fecha en Perú. Confirmación del cliente y Facturado muestran registros vigentes.</p>
     <div class="hyt-trend-legend" role="group" aria-label="Series del gráfico">
-        @if (budgets)
+        @foreach (var item in new[] { (Key: "Presupuestos", Label: "Presupuestos", Visible: budgets, On: true), (Key: "Ordenes", Label: "OC del cliente", Visible: orders, On: true), (Key: "Confirmaciones", Label: "Confirmación del cliente", Visible: orders, On: false), (Key: "Marcados", Label: "Facturado", Visible: orders, On: false) })
         {
-            <label><input type="checkbox" data-chart-series="Presupuestos" checked /> Presupuestos</label>
-        }
-        @if (orders)
-        {
-            <label><input type="checkbox" data-chart-series="Ordenes" checked /> OC del cliente</label>
-            <label><input type="checkbox" data-chart-series="Confirmaciones" /> Confirmación del cliente</label>
-            <label><input type="checkbox" data-chart-series="Marcados" /> Facturado</label>
+            if (!item.Visible) { continue; }
+            <label data-series="@item.Key"><input type="checkbox" data-chart-series="@item.Key" checked="@item.On" /><span>@item.Label</span><span class="hyt-series-total" data-series-total="@item.Key"></span></label>
         }
     </div>
-    <svg data-chart="trend" viewBox="0 0 760 270" role="img" aria-label="Evolución de los registros seleccionados"></svg>
+    <div class="hyt-trend-canvas">
+        <svg data-chart="trend" viewBox="0 0 760 270" role="img" aria-label="Evolución de los registros seleccionados"></svg>
+    </div>
     <p data-chart-note></p>
     <div class="hyt-trend-detail">
         <output data-chart-readout aria-live="polite"></output>
