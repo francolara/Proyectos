@@ -1,0 +1,146 @@
+[
+  {
+    "path": "Script/098_CantidadOrdenCompraCliente.sql",
+    "sha256": "9a24452a99b0f04cfdc204997f045fc0e189b78f140f091ef6baf257088e1282"
+  },
+  {
+    "path": "Script/100_FechaSubidaPlataformaOC.sql",
+    "sha256": "1a8499e78c7cd03673f5cd9811e9e4da0da1e6f07bd4c50b319af028b3b68d3b"
+  },
+  {
+    "path": "Script/102_CorreccionesPresupuesto.sql",
+    "sha256": "c8593dde5059e1fc4747fbb8025cb43c49c7ad907e18acd19664ed8477b81134"
+  },
+  {
+    "path": "Funciones/fn_Presupuesto_NumeroSerie.sql",
+    "sha256": "c585f04f1b5f969a1545a618e158940834100e4cea2fee4bb35970865fe63a5e"
+  },
+  {
+    "path": "Funciones/fn_Presupuesto_Correccion.sql",
+    "sha256": "78cf11e9ade9bf0e414fbd0f3c4adf1004d572da554a25bf06758896125811b8"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_Corregir.sql",
+    "sha256": "bf01f776481f3a2d7b72be2ae4ad341e1a445384b2dd91924105d06659baef9c"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_Guardar.sql",
+    "sha256": "00d48ba45117d148a364ddcdff39e2685057c7ab2afe5825aebfd8d673a9cc4e"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
+    "sha256": "13a5a57560ff70f96e0d41acb7ca88159fc05d682654b44d44265be254f905ef"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_FirmaGuardar.sql",
+    "sha256": "dbb070df34b91a1d86f7e9976f0e049be40d801b995cd0e9f6f923350689d44b"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_Listar.sql",
+    "sha256": "44b76645ee664db93775fd41bf286c7000af63047de5a9cdb25185889724310d"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_Obtener.sql",
+    "sha256": "647b2c23913c327d7c011c9829a63a1800e28a8b7e3d37baadd0e81ed493e2cb"
+  },
+  {
+    "path": "StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql",
+    "sha256": "4d0ee18f813e87c3364f5014b02befb02b671ee7c25edab1c6d2600173258efa"
+  },
+  {
+    "path": "StoreProcedure/spu_FiltroClienteTienda_Consultar.sql",
+    "sha256": "417744f5bf1ddcc5c5e6ca8ca3806ea6b815e24708aa2249bdc2a93559c1c357"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoOC_Guardar.sql",
+    "sha256": "8487a6399758c6547748a9244cbe895aa1ec156996f12e0e52386f21697fd6c7"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoOC_Obtener.sql",
+    "sha256": "7f16627385d3e8c08bbae1f75bd13cf80154763c8762d5c008019b264ea0411a"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoOC_Listar.sql",
+    "sha256": "bc6e0c8bf3084e154fdb9c6985a9cb6b6b75a89cc9ef017471821d69e2e2472d"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoOC_MarcarSubida.sql",
+    "sha256": "023e4954981cb567ceb44e2c6af42873a16a3c070a415a4b75fd67ea6b3cce92"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoGUIA_Guardar.sql",
+    "sha256": "84f9f483fca1f25d3c416e7de49daf3fc4e193c82da9f2c32f5eb6debadbf783"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoGUIA_Obtener.sql",
+    "sha256": "f491fae5748b1ec2077d697e295d5d4216675762c45fa0f3fc00a387171c286b"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoGUIA_Listar.sql",
+    "sha256": "744cadb33301b38e2fac6a78a807f46c47a96577162edd4bc67092dee195181d"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoEJECUCION_Guardar.sql",
+    "sha256": "d27b02fa3a65a007d23c5fc38e01b32b18df3b723a085d0bb59a2f634844c42d"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoEJECUCION_Obtener.sql",
+    "sha256": "04fc04447e9130c126df4fe15742b8bcf4f2425e3046b76225ec976733ef6bd5"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoEJECUCION_Listar.sql",
+    "sha256": "e657b00f9a3fc5b3c8ca518c5b93bc01293aea5f12e53c699a185abdaabfcdf8"
+  },
+  {
+    "path": "StoreProcedure/spu_SeguimientoCONFIRMACION_Listar.sql",
+    "sha256": "a9395af1f8b0eb8658b354acfe69593cd386a1eb3384fb9ba2ea94fdb56ad736"
+  },
+  {
+    "path": "StoreProcedure/spu_Reporte_Listar.sql",
+    "sha256": "fee6ae28b72f3115f6dad4c447e4ee117b9bfb17de5d955f488edd38e7e41f06"
+  },
+  {
+    "path": "StoreProcedure/spu_Dashboard_Obtener.sql",
+    "sha256": "d2be2da77cdb8e52db8f50be9058dbf632d09d021b9a9cd9826c93299773a235"
+  },
+  {
+    "path": "StoreProcedure/spu_ComprobanteHYT_Consultar.sql",
+    "sha256": "f730e389a5a46cead8f7d74c86cdf710a2797d9d13a5bc7ee4ae666c1255cc17"
+  },
+  {
+    "path": "StoreProcedure/spu_ComprobanteHYT_Guardar.sql",
+    "sha256": "98b2c8aa0136f0a952e77bd24fa9eb5a66e6297b35590fecc6f694e3ed791951"
+  },
+  {
+    "path": "StoreProcedure/spu_ComprobanteHYT_Vincular.sql",
+    "sha256": "7720c8514bbcf0071b2ba680a4dcd72182045714137af739292126dd56221c13"
+  },
+  {
+    "path": "StoreProcedure/spu_CostoProveedor_Registrar.sql",
+    "sha256": "50b1fa2b796d784d3534a80d4b1f93edaba0a40ff0e0bc7cbea2c78e551b0d58"
+  },
+  {
+    "path": "StoreProcedure/spu_PlanPagoHYT_Consultar.sql",
+    "sha256": "8dacaabc2d0140fbbeed9a5945235dcef3d8918aa82d9c8bea94b42f8e7da7e4"
+  },
+  {
+    "path": "StoreProcedure/spu_PlanPagoHYT_Guardar.sql",
+    "sha256": "0fd84fc4ed3b41f8b51ef363b79ee2e580e4d2207dfc534d56bce41e19943ee1"
+  },
+  {
+    "path": "StoreProcedure/spu_MantTienda_Listar.sql",
+    "sha256": "bd3350be648d1dd6333aac4d46eba6e135596734f52e593b31794c0c4149e16b"
+  },
+  {
+    "path": "StoreProcedure/spu_MantContactoCliente_Listar.sql",
+    "sha256": "9191c2cc4bfde15fb20dd27abe4ab41be858ae3d6335fb99674752a083a68684"
+  },
+  {
+    "path": "Script/099_PermisoFiltroClienteTienda.sql",
+    "sha256": "698b839eec420654a886cd14b362bda4271e9b53455c67e714a72896c66748aa"
+  },
+  {
+    "path": "Script/101_PermisoMarcarSubidaOC.sql",
+    "sha256": "190738d34807d12ad722b613e563eed6341fa81d0b80c4c486161e8896cb7a9d"
+  }
+]

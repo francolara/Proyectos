@@ -120,3 +120,15 @@ Selecciona la base HYT de destino y ejecuta `Mantenimiento/RegularizarPresupuest
 ## Regularización manual de ejecuciones de emergencia
 
 Ejecuta `Mantenimiento/RegularizarEjecucionEmergencias.sql` en la base HYT seleccionada. La vista previa identifica emergencias vigentes con fecha de ejecución en la última revisión y sin una ejecución registrada. Para crearlas como terminadas y auditarlas, configura `@Aplicar = 1` y un `@UsuarioId` activo de HYT.
+
+## Actualización de producción del 17/12/2026
+
+Lleva una base con la web 614d6bb4 (10/12/2026) a la versión 02673626. Haz antes un respaldo COPY_ONLY de SistemaWebHYT. Ejecuta `.NET2026/SistemaWebHYT/entregables/ACTUALIZAR_20261217_HYT.sql`, o las 36 fuentes de `manifest-actualizacion-20261217.json` en orden, y publica la web 02673626 justo después. Las huellas están en `SHA256_ACTUALIZAR_20261217.json`.
+
+Ejecuta el paquete desde SSMS o con `sqlcmd -I`. Sin `-I`, sqlcmd abre la sesión con QUOTED_IDENTIFIER OFF, y un procedimiento compilado así no puede escribir en Presupuesto porque esa tabla tiene un índice filtrado.
+
+El orden importa. Primero van las columnas (098, 100 y 102), luego las funciones y los procedimientos, y al final los permisos (099 y 101). Mientras la base esté actualizada y la web siga en la versión anterior, la impresión de presupuestos fallará. La web nueva no funciona sin la base actualizada.
+
+## Retiro del historial de impresiones
+
+El script 102 conserva `dbo.ImpresionPresupuesto` cuando tiene filas. Para retirarla después de la actualización, ejecuta `Mantenimiento/RetirarHistorialImpresiones.sql` en vista previa. Revisa la cantidad de filas y el rango de fechas. Luego configura `@Aplicar = 1` y un `@UsuarioId` activo de HYT. El script se detiene si otra tabla o un objeto SQL todavía usa la tabla, y registra el retiro en la auditoría. El retiro no se puede deshacer sin un respaldo.
