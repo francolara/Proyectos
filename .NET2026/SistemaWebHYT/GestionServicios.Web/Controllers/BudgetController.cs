@@ -1,3 +1,6 @@
+// Firma: FRANCO LARA | Create date: 17/12/2026 | Abre los presupuestos del listado en modo consulta y valida permisos, versión y confirmación del cambio de tipo o eliminación. Acepta observación opcional en ambos cambios de estado.
+// Firma: FRANCO LARA | Create date: 12/12/2026 | Muestra el FICO junto al nombre de tienda en el listado de presupuestos y su impresión.
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra el símbolo junto al importe y permite filtrar por cliente y tienda en el listado de presupuestos y su impresión.
 // Firma: FRANCO LARA | Create date: 09/12/2026 | Muestra la fecha de emisión después de cliente y tienda en el listado y su impresión.
 // Firma: FRANCO LARA | Create date: 08/12/2026 | Indica que el buscador de presupuestos admite el numero de guia. Muestra el total sin IGV en el listado y su impresion. Ordena Ejecucion, Guia, Fecha de envio, OC cliente y Facturado. Inicializa la fecha de solicitud y valida la fecha de ejecucion al crear emergencias. Muestra la fecha de termino en el listado.
 // Firma: FRANCO LARA - 02/12/2026 | Unifica los accesos de la grilla en Consultar, con edición según el permiso y estado del presupuesto. Coordina el flujo comercial, las fechas y observaciones de los cambios manuales y las acciones documentales. Muestra el alta de Ejecución a partir de la aceptación y antes de facturar. Muestra la fecha y hora de envío en el listado y su impresión. Muestra Ejecutado en el presupuesto y en la impresión del listado. Abre la Guía editable a quien puede modificarla desde Presupuestos.
@@ -22,7 +25,7 @@ namespace GestionServicios.Web.Controllers;
 // Firma: FRANCO LARA - 11/11/2026 | Imprime todos los presupuestos de la consulta activa.
 [Authorize(Policy="perm:PRESUPUESTOS.CONSULTAR")]
 [Route("Presupuestos")]
-public sealed class BudgetController(IBudgetRepository repository,TimeProvider clock):Controller
+public sealed class BudgetController(IBudgetRepository repository,TimeProvider clock,ICustomerStoreFilters customerStore):Controller
 {
     private string Actor=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private bool CanEdit => Has("PRESUPUESTOS.MODIFICAR");
@@ -31,17 +34,22 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
     private DateOnly Today=>DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),Lima).DateTime);
     private string Back(string? url)=>Url.IsLocalUrl(url)?url!:Url.Action(nameof(Index))!;
     private static bool Date(string? text,out DateOnly date)=>DateOnly.TryParseExact(text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date);
-    private static string Money(decimal? amount)=>amount?.ToString("N2",CultureInfo.GetCultureInfo("es-PE"))??"Precio pendiente";
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(string? search,DateOnly? from,DateOnly? to,int page=1,string? client=null,string? store=null,string? state=null,string? type=null,bool pendingGuide=false,bool pendingOrder=false,CancellationToken ct=default,bool print=false)
+    public async Task<IActionResult> Index(string? search,DateOnly? from,DateOnly? to,int page=1,string? client=null,string? store=null,string? state=null,string? type=null,bool pendingGuide=false,bool pendingOrder=false,CancellationToken ct=default,bool print=false,long? clientId=null,long? storeId=null)
     {
         var first=from??Today.AddMonths(-1);var last=to??Today;
         if(type is not (null or "INVITACION" or "EMERGENCIA"))return BadRequest("Tipo de atención no válido.");
         if(!ModelState.IsValid||(state is not null && !BudgetStates.Labels.ContainsKey(state))||client?.Length>200||store?.Length>200||state?.Length>40||page is <1 or >100000000||search?.Length>200||first>last||last==DateOnly.MaxValue)return BadRequest("Revisa los filtros.");
+        if (clientId is <= 0 || storeId is <= 0) return BadRequest("Revisa el cliente y la tienda.");
+        CustomerStoreSelection? selection;
+        try { selection = await customerStore.ResolveAsync(Actor, clientId, storeId, ct); }
+        catch (MaintenanceException error) { return Conflict(error.Message); }
+        if (selection is null) return BadRequest("Selecciona una tienda del cliente indicado.");
+        var customerFilter = new CustomerStoreFilterModel(selection, client, store);
         var start=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(first.ToDateTime(TimeOnly.MinValue),Lima));
         var end=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(last.AddDays(1).ToDateTime(TimeOnly.MinValue),Lima));
-        Task<BudgetPage> Load(int number) => repository.ListAsync(Actor,start,end,search,number,state,ct,client,store,type,pendingGuide,pendingOrder);
+        Task<BudgetPage> Load(int number) => repository.ListAsync(Actor,start,end,search,number,state,ct,client,store,type,pendingGuide,pendingOrder,clientId,storeId);
         if (print)
         {
             if (!Has("REPORTES.IMPRIMIR")) return Forbid();
@@ -54,15 +62,14 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
                 }, (BudgetListItem row) => row.BudgetId);
                 var summary = new List<string> { ListingReport.Range(first, last), ListingReport.Filter("Buscar", search),
                     ListingReport.Filter("Tipo", type), ListingReport.Filter("Estado", state is null ? null : BudgetStates.Label(state)) };
-                if (client is not null) summary.Add(ListingReport.Filter("Cliente", client));
-                if (store is not null) summary.Add(ListingReport.Filter("Tienda", store));
+                if (customerFilter.ClientLabel is { } clientLabel) summary.Add(ListingReport.Filter("Cliente", clientLabel));
+                if (customerFilter.StoreLabel is { } storeLabel) summary.Add(ListingReport.Filter("Tienda", storeLabel));
                 if (pendingGuide) summary.Add("Pendiente de guía");
                 if (pendingOrder) summary.Add("Pendiente de OC del cliente");
                 return View("ListingReport", new ListingReport("Presupuestos", summary, rows.Count,
-                    new(null, ["Presupuesto", "Registro", "Cliente", "Tienda", "Fecha de emisión", "Descripción", "Tipo / estado", "Moneda", "Total sin IGV", "Seguimiento"],
-                        rows.Select(row => new[] { row.Number, PeruDate.Display(row.CreatedAt), row.ClientName, row.StoreName, row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "—", row.Description,
-                            $"{row.Type}\n{BudgetStates.Label(row.State)}", row.Currency,
-                            row.Net.HasValue ? ListingReport.Money(row.Net) : "Precio pendiente",
+                    new(null, ["Presupuesto", "Registro", "Cliente", "Tienda", "Fecha de emisión", "Descripción", "Tipo / estado", "Total sin IGV", "Seguimiento"],
+                        rows.Select(row => new[] { row.Number, PeruDate.Display(row.CreatedAt), row.ClientName, StoreDisplay.Label(row.StoreName,row.StoreFico), row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "—", row.Description,
+                            $"{row.Type}\n{BudgetStates.Label(row.State)}", ReportDisplay.Money(row.Currency, row.Net, "Precio pendiente"),
                             string.Join("\n", new[] {
                                 row.ExecutionEndedOn is { } endedOn ? "Ejecución " + endedOn.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : null,
                                 row.GuideNumber is null ? null : "Guía " + row.GuideNumber,
@@ -70,24 +77,24 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
                                 row.CustomerOrderNumber is null ? null : "OC " + row.CustomerOrderNumber,
                                 Has("FACTURADO.CONSULTAR") && row.Invoiced ? (row.InvoiceReferences is null ? "Facturado" : "Comprobante " + row.InvoiceReferences) : null
                             }.Where(item => item is not null)) })),
-                    new("Totales por moneda", ["Moneda", "Presupuestos", "Total sin IGV", "Precios pendientes"],
-                        rows.GroupBy(row => row.Currency).Select(group => new[] { group.Key, group.Count().ToString(),
-                            ListingReport.Money(group.Sum(row => row.Net)), group.Count(row => row.Net is null).ToString() }))));
+                    new("Totales por moneda", ["Presupuestos", "Total sin IGV", "Precios pendientes"],
+                        rows.GroupBy(row => row.Currency).Select(group => new[] { group.Count().ToString(),
+                            ReportDisplay.Money(group.Key, group.Sum(row => row.Net)), group.Count(row => row.Net is null).ToString() }))));
             }
             catch (MaintenanceException error) { return Conflict(error.Message); }
         }
         var data=await Load(page);
-        var returnUrl=Url.Action(nameof(Index),new {search,client,store,state,type,pendingGuide,pendingOrder,from=first.ToString("yyyy-MM-dd"),to=last.ToString("yyyy-MM-dd"),page})!;
+        var returnUrl=Url.Action(nameof(Index),new {search,client,store,clientId,storeId,state,type,pendingGuide,pendingOrder,from=first.ToString("yyyy-MM-dd"),to=last.ToString("yyyy-MM-dd"),page})!;
         return View(new BudgetListModel(new GridModel
         {
-            Label="Presupuestos",Controller="Budget",ConsultEditAction=nameof(Edit),Page=page,TotalRecords=data.Total,
-            Headers=["Presupuesto","Cliente / tienda","Fecha de emisión","Tipo","Estado","Moneda","Total sin IGV","Ejecución","Guía","Fecha de envío","OC cliente","Facturado"],
+            Label="Presupuestos",Controller="Budget",ConsultEditAction=nameof(Details),Page=page,TotalRecords=data.Total,
+            Headers=["Presupuesto","Cliente / tienda","Fecha de emisión","Tipo","Estado","Total sin IGV","Ejecución","Guía","Fecha de envío","OC cliente","Facturado"],
             HeaderPartials=new Dictionary<int,string> { [4]="_StatusLegend" },
-            Rows=data.Rows.Select(row=>new GridRow(row.BudgetId.ToString(),[row.Number,row.ClientName+" / "+row.StoreName,
-                row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"—",row.Type,BudgetStates.Label(row.State),row.Currency,Money(row.Net),row.ExecutionEndedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"-",row.GuideNumber??"Sin guía",
-                row.SentOn is { } sentOn ? BudgetStates.FormatSendDate(sentOn,row.SentTime) : "—",row.CustomerOrderNumber??"Sin OC",Has("FACTURADO.CONSULTAR")?(row.Invoiced?"Sí":"Pendiente"):"—"],true,CanEdit&&(row.State is "BORRADOR" or "OBSERVADO")&&!row.PurchaseOrderId.HasValue,DocumentActions(row,returnUrl))).ToArray(),
-            Query=new() { ["type"]=type??"",["pendingGuide"]=pendingGuide.ToString().ToLowerInvariant(),["pendingOrder"]=pendingOrder.ToString().ToLowerInvariant(),["client"]=client??"",["store"]=store??"",["state"]=state??"",["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd") },RowQuery=new() { ["returnUrl"]=returnUrl }
-        },new FilterModel { Checks=[new("pendingGuide","Pendiente de guía",pendingGuide),new("pendingOrder","Pendiente de OC del cliente",pendingOrder)],Selects=[new("type","Tipo",type??"",[new("","Todos"),new("INVITACION","Invitación"),new("EMERGENCIA","Emergencia")]),new("state","Estado",state??"",new[] { new FilterChoice("", "Todos") }.Concat(BudgetStates.Labels.Select(pair => new FilterChoice(pair.Key, pair.Value))).ToArray())],Controller="Budget",Search=search??"",WithDates=true,From=first,To=last,Placeholder="Número, descripción, partida, cliente, tienda o guía" },Has("PRESUPUESTOS.CREAR"),BudgetStates.Labels.Select(pair=>new StateKpi(pair.Key,pair.Value,data.StateCounts?.GetValueOrDefault(pair.Key)??0)).ToArray()));
+            Rows=data.Rows.Select(row=>new GridRow(row.BudgetId.ToString(),[row.Number,row.ClientName+" / "+StoreDisplay.Label(row.StoreName,row.StoreFico),
+                row.IssuedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"—",row.Type,BudgetStates.Label(row.State),ReportDisplay.Money(row.Currency,row.Net,"Precio pendiente"),row.ExecutionEndedOn?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)??"-",row.GuideNumber??"Sin guía",
+                row.SentOn is { } sentOn ? BudgetStates.FormatSendDate(sentOn,row.SentTime) : "—",row.CustomerOrderNumber??"Sin OC",Has("FACTURADO.CONSULTAR")?(row.Invoiced?"Sí":"Pendiente"):"—"],Actions:DocumentActions(row,returnUrl))).ToArray(),
+            Query=new() { ["clientId"]=clientId?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"",["storeId"]=storeId?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"",["type"]=type??"",["pendingGuide"]=pendingGuide.ToString().ToLowerInvariant(),["pendingOrder"]=pendingOrder.ToString().ToLowerInvariant(),["client"]=client??"",["store"]=store??"",["state"]=state??"",["search"]=search??"",["from"]=first.ToString("yyyy-MM-dd"),["to"]=last.ToString("yyyy-MM-dd") },RowQuery=new() { ["returnUrl"]=returnUrl }
+        },new FilterModel { CustomerStore=customerFilter, Checks=[new("pendingGuide","Pendiente de guía",pendingGuide),new("pendingOrder","Pendiente de OC del cliente",pendingOrder)],Selects=[new("type","Tipo",type??"",[new("","Todos"),new("INVITACION","Invitación"),new("EMERGENCIA","Emergencia")]),new("state","Estado",state??"",new[] { new FilterChoice("", "Todos") }.Concat(BudgetStates.Labels.Select(pair => new FilterChoice(pair.Key, pair.Value))).ToArray())],Controller="Budget",Search=search??"",WithDates=true,From=first,To=last,Placeholder="Número, descripción, partida, cliente, tienda o guía" },Has("PRESUPUESTOS.CREAR"),BudgetStates.Labels.Select(pair=>new StateKpi(pair.Key,pair.Value,data.StateCounts?.GetValueOrDefault(pair.Key)??0)).ToArray()));
     }
 
     [HttpGet("Nuevo")]
@@ -250,6 +257,60 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
         if(!Date(date,out var emission)||clientId<=0||storeId<=0)return BadRequest();
         return Json(await repository.DefaultsAsync(Actor,emission,clientId,storeId,ct));
     }
+    private bool CanCorrect(string operation) =>
+        operation is BudgetCorrection.ChangeType or BudgetCorrection.Delete && Has("PRESUPUESTOS." + operation);
+
+    [HttpGet("{id:long}/Corregir/{operation}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Correction(long id, string operation, string? returnUrl, CancellationToken ct)
+    {
+        if (!CanCorrect(operation)) return Forbid();
+        var record = await repository.GetAsync(Actor, id, null, 1, ct);
+        if (record is null) return NotFound();
+        if (!BudgetCorrection.Allows(record, operation))
+            return Conflict("El presupuesto ya no admite esta acción. Vuelve a consultarlo.");
+        return PartialView("_Correction", new BudgetCorrection(record, operation, Back(returnUrl)));
+    }
+
+    [HttpPost("{id:long}/Corregir/{operation}")]
+    public async Task<IActionResult> Correct(long id, string operation, long revisionId, string? headerVersion,
+        string? revisionVersion, bool? releaseNumber, string? nextNumber, string? executionDate,
+        string? reason, string? returnUrl, CancellationToken ct)
+    {
+        if (!CanCorrect(operation)) return Forbid();
+        reason = reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000)
+            return BadRequest("Indica el motivo de la operación (hasta 1000 caracteres).");
+        var record = await repository.GetAsync(Actor, id, null, 1, ct);
+        if (record is null) return NotFound();
+        if (!BudgetCorrection.Allows(record, operation) || revisionId != record.Revision.GetProperty("RevisionId").GetInt64()
+            || headerVersion != record.Text("VersionFila") || revisionVersion != BudgetRecord.Text(record.Revision, "VersionFila"))
+            return Conflict("El presupuesto cambió. Vuelve a consultarlo.");
+        var correction = new BudgetCorrection(record, operation, Back(returnUrl));
+        if (releaseNumber != correction.ReleaseNumber || nextNumber != correction.NextNumber)
+            return Conflict("Cambió el correlativo. Vuelve a abrir la confirmación para revisar los números.");
+        DateOnly? date = null;
+        if (!correction.IsDelete && !correction.IsEmergency)
+        {
+            if (!Date(executionDate, out var entered)) return BadRequest("Indica la fecha de ejecución de la emergencia.");
+            date = entered;
+        }
+
+        var original = new BudgetVersion(id, revisionId, record.Text("NumeroInterno"), record.Revision.GetProperty("NumeroRevision").GetInt32(),
+            Convert.FromBase64String(headerVersion), Convert.FromBase64String(revisionVersion));
+        try
+        {
+            await repository.CorrectAsync(Actor, original, operation, reason, correction.ReleaseNumber, correction.NextNumber, date, ct);
+        }
+        catch (MaintenanceException error) { return Conflict(error.Message); }
+
+        TempData["SuccessMessage"] = correction.IsDelete
+            ? $"Se eliminó el presupuesto {original.Number}."
+            : $"Se cambió el tipo de atención de {original.Number}. El nuevo número es {correction.NextNumber}.";
+        return Json(new { redirect = correction.IsDelete ? correction.ReturnUrl :
+            Url.Action(nameof(Details), new { id, revisionId, returnUrl = correction.ReturnUrl }) });
+    }
+
     [HttpGet("{id:long}/Estado")]
     [Authorize(Policy="perm:PRESUPUESTOS.CAMBIAR_ESTADO")]
     public async Task<IActionResult> StateForm(long id,string? returnUrl,CancellationToken ct)
@@ -281,14 +342,14 @@ public sealed class BudgetController(IBudgetRepository repository,TimeProvider c
             sentTime = time;
         }
         var responsible = User.Identity?.Name ?? Actor;
-        input.Reason = input.Reason?.Trim();
-        if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 2000)
-            return BadRequest("Indica la observación del cambio de estado (hasta 2000 caracteres).");
+        var reason = input.Reason?.Trim();
+        if (reason is { Length: > 2000 })
+            return BadRequest("La observación del cambio de estado admite hasta 2000 caracteres.");
         BudgetVersion? original;
         try {original=new BudgetInputModel {Id=input.Id,RevisionId=input.RevisionId,HeaderVersion=input.HeaderVersion,RevisionVersion=input.RevisionVersion}.Original();}
         catch(FormatException){return BadRequest("Vuelve a abrir la revisión.");}
         if(original is null)return BadRequest();
-        try {await repository.ChangeStateAsync(Actor,original,input.NewState,eventDate,responsible,input.Reason,ct,sentTime);TempData["SuccessMessage"]="Cambio de estado registrado.";}
+        try {await repository.ChangeStateAsync(Actor,original,input.NewState,eventDate,responsible,string.IsNullOrEmpty(reason) ? null : reason,ct,sentTime);TempData["SuccessMessage"]="Cambio de estado registrado.";}
         catch(MaintenanceException error){if(Request.Headers["X-Requested-With"]=="XMLHttpRequest")return Conflict(error.Message);TempData["Notice"]=error.Message;}
         if(Request.Headers["X-Requested-With"]=="XMLHttpRequest")return Json(new {redirect=Back(input.ReturnUrl)});
         return RedirectToAction(nameof(Details),new {id=input.Id,revisionId=input.RevisionId,returnUrl=Back(input.ReturnUrl)});

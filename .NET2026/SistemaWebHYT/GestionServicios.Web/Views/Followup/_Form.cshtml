@@ -3,6 +3,7 @@
 @* Firma: FRANCO LARA - 07/11/2026 | Acciones visibles según los permisos del perfil. *@
 @* Firma: FRANCO LARA | Create date: 01/12/2026 | Alinéa y formatea campos monetarios a dos decimales. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Número de presupuesto en tarjeta derecha y estado informativo en lugar del selector de revisión OC; fechas OC al ancho de su columna; retira el botón Ver registro y estados; Guía/Ejecución comparten campos en consulta y edición; consulta permite Editar registro según permiso dentro del popup. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Presenta la fecha de llegada y la descripción de la OC, y alinea la cantidad a la derecha con dos decimales. *@
 @using GestionServicios.Web.ViewModels.Budgets
 @using GestionServicios.Application.Budgets
 @using GestionServicios.Application.Followup
@@ -31,7 +32,8 @@
 @foreach(var field in DocumentFields.For(Model.Kind))
 {
     var name="Fields["+field.Name+"]";var id="document-"+field.Name;var value=Value(field.Name);
-    var required = field.Required && !(field.Kind == "OrderPosition" && input.Id.HasValue && value.Length == 0);
+    var required = field.Required && !(field.Kind == "OrderPosition" && input.Id.HasValue && value.Length == 0)
+        && !(Model.Kind.Code == "OC" && field.Name == "Observacion" && BudgetRecord.Text(Model.Record.Data,"EstadoComercialOC") == "FACTURADO");
     <div class="hyt-field">
     @if(field.Kind=="Date")
     {<partial name="_DatePicker" model="@(new DatePickerModel(name,field.Label,DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null,Required:field.Required,ReadOnly:Model.ReadOnly))" />}
@@ -45,7 +47,9 @@
     {
         <label for="@id">@field.Label @(required?"*":"")</label>
         @if(field.Kind=="LongText")
-        {<textarea id="@id" name="@name" maxlength="@field.Maximum" rows="3">@value</textarea>}
+        {<textarea id="@id" name="@name" maxlength="@field.Maximum" rows="3" required="@required">@value</textarea>}
+        else if(field.Kind=="Quantity")
+        {<input data-hyt-money="quantity" id="@id" name="@name" value="@value" inputmode="decimal" pattern="[0-9]{1,17}([.,][0-9]{1,2})?" maxlength="20" /><small>Hasta dos decimales.</small>}
         else if(field.Kind=="Money")
         {<input data-hyt-money id="@id" name="@name" value="@value" inputmode="decimal" pattern="[0-9]{1,17}([.][0-9]{1,2})?" maxlength="20" /><small>Moneda de la revisión. Hasta dos decimales; usa punto decimal.</small>}
         else

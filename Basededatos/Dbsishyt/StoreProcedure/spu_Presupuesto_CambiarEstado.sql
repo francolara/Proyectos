@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados y permite ambos cambios de estado con observación opcional.
 -- Firma: FRANCO LARA | Create date: 10/12/2026 | Impide marcar No Ganada cuando el presupuesto tiene guia.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Registra el envío sin aprobar el presupuesto por una guía previa.
 -- Firma: FRANCO LARA | Create date: 04/12/2026 | Registra el envío y la aceptación automática si el expediente ya tiene guía vigente.
@@ -14,6 +15,9 @@
 -- =============================================
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Comprueba el permiso específico del perfil antes de realizar la acción.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_CambiarEstado
     @UsuarioId NVARCHAR(128),@CorrelacionId UNIQUEIDENTIFIER,@PresupuestoId BIGINT,@RevisionId BIGINT,
@@ -35,11 +39,10 @@ BEGIN
             THROW 51300,N'[HYT_PERMISO] No tiene permiso para cambiar el estado.',1;
         IF @FechaEvento IS NULL OR NULLIF(LTRIM(RTRIM(@Responsable)),N'') IS NULL OR @NuevoEstado IS NULL
             THROW 51318,N'[HYT_VALIDACION] Indica fecha y responsable de la acción.',1;
-        IF NULLIF(LTRIM(RTRIM(@Motivo)),N'') IS NULL
-            THROW 51318,N'[HYT_VALIDACION] Indica la observación del cambio de estado.',1;
+        SET @Motivo=NULLIF(TRIM(NCHAR(9)+NCHAR(10)+NCHAR(13)+N' ' FROM @Motivo),N'');
         BEGIN TRANSACTION;
         SET @Propia=1;
-        IF NOT EXISTS (SELECT 1 FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.VersionFila=@VersionPresupuesto)
+        IF NOT EXISTS (SELECT 1 FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.FechaEliminacion IS NULL AND p.VersionFila=@VersionPresupuesto)
             THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a consultarlo.',1;
         DECLARE @Estado NVARCHAR(20),@Empresa NVARCHAR(MAX),@Moneda NVARCHAR(3),@Total DECIMAL(19,2),@FechaEnvio DATE,@EstadoComercial NVARCHAR(20);
         SELECT @Estado=r.Estado,@FechaEnvio=r.FechaEnvio,@Empresa=r.EmpresaSnapshotJson,@Moneda=r.CodigoMoneda,@Total=r.Total

@@ -1,4 +1,7 @@
+// Firma: FRANCO LARA | Create date: 12/12/2026 | Comparte el rótulo de tienda con FICO opcional y conserva el nombre simple en los filtros de los cuadros.
 using System.Globalization;
+using System.Text.Json;
+using GestionServicios.Application.Budgets;
 using GestionServicios.Application.Payroll;
 using GestionServicios.Contracts;
 using Microsoft.AspNetCore.Mvc;
@@ -64,8 +67,37 @@ public sealed record FilterSelect(string Name,string Label,string Value,IReadOnl
 public sealed record FilterCheck(string Name,string Label,bool Checked);
 public sealed record StateKpi(string Code,string Label,long Count);
 public sealed record FilterText(string Name,string Label,string Value);
+public static class StoreDisplay
+{
+    public static string Label(string? name, string? fico, string empty = "")
+    {
+        name = name?.Trim();
+        fico = fico?.Trim();
+        if (string.IsNullOrEmpty(name)) return empty;
+        if (string.IsNullOrEmpty(fico) || name.Equals(fico, StringComparison.OrdinalIgnoreCase)) return name;
+        if (name.StartsWith(fico + " ", StringComparison.OrdinalIgnoreCase))
+            name = name[fico.Length..].TrimStart();
+        return $"{fico} {name}";
+    }
+
+    public static string FromRow(JsonElement row, string empty = "")
+    {
+        var fico = BudgetRecord.Text(row, "TiendaCentroSAPFICO");
+        return Label(BudgetRecord.Text(row, "TiendaNombre"),
+            string.IsNullOrWhiteSpace(fico) ? BudgetRecord.Text(row, "Fico") : fico, empty);
+    }
+}
+
+public sealed record CustomerStoreFilterModel(GestionServicios.Application.Maintenance.CustomerStoreSelection Selection,
+    string? ClientText = null, string? StoreText = null, bool ShowFico = true)
+{
+    public string? ClientLabel => Selection.Client?.Name ?? ClientText;
+    public string? StoreLabel => ShowFico && Selection.Store is { } store
+        ? StoreDisplay.Label(store.Name, store.Fico) : Selection.Store?.Name ?? StoreText;
+}
 public sealed class FilterModel
 {
+    public CustomerStoreFilterModel? CustomerStore { get; init; }
     public IReadOnlyList<FilterCheck> Checks {get;init;}=[];
     public IReadOnlyList<FilterText> Texts {get;init;}=[];
     public IReadOnlyList<FilterSelect> Selects {get;init;}=[];
@@ -82,7 +114,7 @@ public sealed class FilterModel
         return new() { Controller = controller, WithDates = true, From = today.AddMonths(-1), To = today };
     }
 }
-public sealed record GridAction(string Label,string Url,bool Popup=false,bool HasRecord=false);
+public sealed record GridAction(string Label,string Url,bool Popup=false,bool HasRecord=false,bool NewTab=false);
 public sealed record GridCellAction(string Url,bool DoubleClick=false,string? Label=null,bool Navigate=false,string? CssClass=null);
 public sealed record GridRow(string Id, IReadOnlyList<string> Cells, bool CanView = true, bool CanEdit = false,IReadOnlyList<GridAction>? Actions=null,IReadOnlyDictionary<int,GridCellAction>? CellActions=null);
 public sealed class GridModel

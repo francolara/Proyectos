@@ -3,7 +3,9 @@
   "scripts": [
     "Funciones/fn_OrdenCompraCliente_Estado.sql",
     "Funciones/fn_Presupuesto_Estado.sql",
+    "Script/100_FechaSubidaPlataformaOC.sql",
     "StoreProcedure/spu_SeguimientoOC_Listar.sql",
+    "Script/098_CantidadOrdenCompraCliente.sql",
     "StoreProcedure/spu_SeguimientoOC_Obtener.sql",
     "StoreProcedure/spu_Presupuesto_Listar.sql",
     "StoreProcedure/spu_Reporte_Listar.sql",

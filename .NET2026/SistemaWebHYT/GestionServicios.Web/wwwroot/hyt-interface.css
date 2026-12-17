@@ -1,4 +1,4 @@
-/* Firma: FRANCO LARA | Create date: 10/12/2026 | Presenta el acceso de impresión de cada abono como un ícono compacto. */
+/* Firma: FRANCO LARA | Create date: 10/12/2026 | Presenta la impresión de abonos como un ícono compacto y adapta el diálogo de fecha de subida de OC. Extiende el sombreado alterno a los listados de HYT y destaca el enlace al número de guía de la OC. */
 /* Firma: FRANCO LARA | Create date: 02/12/2026 | Columna de posición en el detalle de presupuesto, leyenda de vigencia de SCTR y acciones Consultar sin iconos en Maestros y fondo verde para confirmaciones de guardado. Ajusta el ancho y la lectura de la leyenda de estados del presupuesto. Corrige el fondo de la leyenda en ambos temas. Iguala los botones de acciones en Presupuestos. Unifica los encabezados de las leyendas y el ancho de los indicadores en SCTR. Alinea las acciones de adjuntos de planillas. */
 /* Firma: FRANCO LARA - 19/11/2026 | Adapta la tarjeta de tema al menú y a la paleta de HYT. */
 /* Firma: FRANCO LARA - 05/11/2026 | Interfaz HYT uniforme, acciones, trazabilidad, cabeceras, temas claro/oscuro y ventana compacta de tarifario simple. Detalle de presupuesto al ancho completo. */
@@ -176,6 +176,14 @@ form[data-budget-form] .hyt-budget-table .hyt-detail-icon{box-sizing:border-box;
 .hyt-table a.hyt-action-registered::before{content:"✓";color:var(--hyt-red);font-weight:700}
 /* Firma: FRANCO LARA - 04/12/2026 | Burbuja de vacaciones sin periodos programados: borde punteado y texto atenuado. Periodos anulados atenuados y tachados. Ajusta la alineación del listado de proveedores por la columna Comprobante de pago. */
 .hyt-table a.hyt-schedule-empty{border-style:dashed;color:var(--hyt-muted);font-weight:400;background:transparent}
+.hyt-cell-action.hyt-guide-link {
+    padding-inline: 0;
+    border: 0;
+    background: transparent;
+    color: var(--hyt-link);
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
 .hyt-align-workers .hyt-table a.hyt-cell-action{white-space:nowrap}
 .hyt-align-vacation-schedule tr > :is(th, td):nth-child(-n+4){white-space:nowrap}
 .hyt-align-vacation-schedule tr.hyt-schedule-cancelled > td{color:var(--hyt-muted)}
@@ -773,6 +781,31 @@ input[data-hyt-money] {
     line-height: 1.2;
 }
 
+@media screen {
+    :root {
+        --hyt-table-heading: #dce5ef;
+        --hyt-table-heading-text: #233249;
+        --hyt-table-heading-border: #becbd9;
+    }
+
+    :root[data-hyt-theme="dark"] {
+        --hyt-table-heading: #384555;
+        --hyt-table-heading-text: #fff;
+        --hyt-table-heading-border: #526174;
+    }
+
+    .hyt-table > thead > tr > th {
+        background-color: var(--hyt-table-heading);
+        color: var(--hyt-table-heading-text);
+        border-bottom-color: var(--hyt-table-heading-border);
+        font-weight: 600;
+    }
+
+    :where(.hyt-table > tbody > tr:nth-child(even of :not([hidden], .hyt-row-detail))) {
+        background-color: var(--hyt-surface-alt);
+    }
+}
+
 .hyt-payment-document + .hyt-payment-document { margin-top: 6px; }
 .hyt-payment-document-actions { display: inline-flex; flex-wrap: wrap; column-gap: 10px; margin-inline-start: 8px; }
 
@@ -800,3 +833,23 @@ input[data-hyt-money] {
     padding: 4px 10px;
     font-size: 0.875rem;
 }
+
+.hyt-modal:has([data-platform-upload]) { width: min(1220px, calc(100vw - 16px)); }
+[data-platform-upload] .hyt-table { min-width: 1160px; }
+[data-platform-upload] .hyt-platform-compact { white-space: nowrap; overflow-wrap: normal; }
+
+/* Firma: FRANCO LARA | Create date: 17/12/2026 | Organiza las acciones de consulta y edición y destaca el efecto de las correcciones en la confirmación. Diferencia los encabezados de las tablas en los temas claro y oscuro sin alterar las filas cebra. */
+.hyt-budget-header .hyt-budget-actions {
+    flex-basis: 100%;
+    margin: 0;
+}
+.hyt-budget-actions:empty{display:none}
+.hyt-budget-save-actions { margin: 0; }
+.hyt-budget-actions .hyt-budget-change{color:#854900;border-color:#ba7609}
+:root[data-hyt-theme="dark"] .hyt-budget-actions .hyt-budget-change{color:#ffce76;border-color:#dc9e36}
+.hyt-budget-actions .hyt-budget-delete{color:var(--hyt-link);border-color:var(--hyt-red);gap:6px}
+.hyt-budget-correction p{overflow-wrap:anywhere;margin:6px 0}
+.hyt-budget-correction .hyt-field{margin:14px 0}
+.hyt-budget-effect{background:var(--hyt-subtle);border-left:3px solid var(--hyt-red);padding:12px 16px;margin:16px 0}
+.hyt-budget-effect p:last-child{margin-bottom:0}
+.hyt-budget-correction .hyt-master-related{justify-content:flex-end}

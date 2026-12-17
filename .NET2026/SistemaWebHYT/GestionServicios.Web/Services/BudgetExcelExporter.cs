@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 12/12/2026 | Exporta el FICO opcional junto al nombre de la tienda.
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Exporta una revision de presupuesto desde la plantilla Excel oficial y conserva el encabezado comercial y toma las consideraciones de la revision.
 // Firma: FRANCO LARA | Create date: 10/12/2026 | Aplica el símbolo de moneda a precios, subtotales e importes finales de Excel.
 using System.Globalization;
@@ -81,8 +82,7 @@ public sealed class BudgetExcelExporter(IWebHostEnvironment environment, TimePro
                 PutText(CellAt(data.Elements<Row>().Single(item => item.RowIndex?.Value == row), column), value);
 
             var number = model.Number;
-            var store = model.Text("TiendaNombre");
-            if (string.IsNullOrWhiteSpace(store)) store = model.Text("TiendaCodigo");
+            var store = model.StoreLabel;
 
             Heading(1, "A", $"{model.CompanyText("RazonSocial")}\nRUC {model.CompanyText("Ruc")}");
             Heading(4, "B", model.Text("ClienteNombre"));

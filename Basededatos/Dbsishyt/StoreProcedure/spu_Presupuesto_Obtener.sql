@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Expone las opciones de corrección de la revisión vigente.
 -- Firma: FRANCO LARA | Create date: 03/12/2026 | Expone el FICO de la tienda para titular documentos y recupera el tipo de formato de la revisión.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Consulta la vigencia del comprobante emitido para presupuestos con OC.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Informa la facturación por comprobantes vinculados.
@@ -38,6 +39,7 @@ BEGIN
            OR EXISTS(SELECT 1 FROM dbo.GuiaArchivo AS vinculo INNER JOIN @Referencias AS referencia ON referencia.Entidad=N'GuiaConformidad' AND referencia.RegistroId=CONVERT(NVARCHAR(100),vinculo.GuiaId) WHERE vinculo.ArchivoId=archivo.ArchivoId)
            OR EXISTS(SELECT 1 FROM dbo.ConfirmacionArchivo AS vinculo INNER JOIN @Referencias AS referencia ON referencia.Entidad=N'ConfirmacionFacturacion' AND referencia.RegistroId=CONVERT(NVARCHAR(100),vinculo.ConfirmacionId) WHERE vinculo.ArchivoId=archivo.ArchivoId);
         SELECT (SELECT p.PresupuestoId,p.NumeroPresupuesto AS NumeroInterno,
+            correccion.NumeroDestino,correccion.LiberaNumero,correccion.PuedeEliminar,correccion.EjecucionAutomaticaId,
             CONVERT(BIT,CASE WHEN flujo.Estado=N'FACTURADA'
                 AND EXISTS(SELECT 1 FROM @Permisos AS vista WHERE vista.Codigo=N'FACTURADO.CONSULTAR') THEN 1 ELSE 0 END) AS FacturadoComprobante,flujo.Estado AS EstadoComercial,p.ClienteId,p.TiendaId,p.TipoAtencion,p.Descripcion,p.FechaSolicitud,p.FechaRegistro,p.FechaActualizacion,p.VersionFila,
             CONVERT(BIT,CASE WHEN ejecucion.Estado<>N'CANCELADA' AND (ejecucion.FechaTerminoReal IS NOT NULL OR ejecucion.Estado=N'TERMINADA') THEN 1 ELSE 0 END) AS EjecucionTerminada,
@@ -59,7 +61,8 @@ BEGIN
             FROM dbo.ContactoCliente AS contacto
             WHERE contacto.ClienteId=p.ClienteId AND contacto.TiendaId=p.TiendaId AND contacto.Activo=1
         ) AS contactosTienda
-        WHERE p.PresupuestoId=@Id AND EXISTS (SELECT 1 FROM dbo.PresupuestoRevision AS r WHERE r.RevisionId=@RevisionId AND r.PresupuestoId=@Id)
+        OUTER APPLY dbo.fn_Presupuesto_Correccion(p.PresupuestoId,@RevisionId) AS correccion
+        WHERE p.PresupuestoId=@Id AND p.FechaEliminacion IS NULL AND EXISTS (SELECT 1 FROM dbo.PresupuestoRevision AS r WHERE r.RevisionId=@RevisionId AND r.PresupuestoId=@Id)
         FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES) AS Datos;
         SELECT evento.EventoId,evento.Accion,evento.EstadoAnterior,evento.EstadoNuevo,evento.FechaRegistro,evento.FechaEvento,usuario.Nombres AS Usuario,evento.Motivo,evento.CambiosJson,evento.Entidad
         FROM dbo.EventoAuditoria AS evento INNER JOIN dbo.AspNetUsers AS usuario ON usuario.Id=evento.UsuarioId

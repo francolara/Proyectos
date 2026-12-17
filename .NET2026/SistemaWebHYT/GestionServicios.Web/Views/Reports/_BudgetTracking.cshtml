@@ -1,0 +1,52 @@
+@* Firma: FRANCO LARA | Create date: 12/12/2026 | Restablece las columnas de FICO y Tienda del cuadro de seguimiento. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra una fila por presupuesto y calcula mes y año desde la fecha de emisión. *@
+@using System.Globalization
+@using GestionServicios.Application.Budgets
+@using GestionServicios.Web.ViewModels.Budgets
+@using GestionServicios.Web.ViewModels.Reporting
+@model ReportModel
+@{
+    var selectable = ViewData["SelectDispatchRows"] is true;
+    var culture = CultureInfo.GetCultureInfo("es-PE");
+}
+<div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Cuadro de seguimiento de presupuestos">
+    <table class="hyt-table hyt-report-table hyt-budget-tracking-table">
+        <thead><tr>
+            @if (selectable) { <th scope="col">Incluir</th> }
+            <th scope="col">FICO</th><th scope="col">Tienda</th><th scope="col">Ppto.</th>
+            <th scope="col">Monto sin IGV</th><th scope="col" class="hyt-tracking-description">Descripción</th>
+            <th scope="col">Fecha de emisión</th><th scope="col">Mes</th><th scope="col">Año</th>
+            <th scope="col">Fecha de ejecución</th><th scope="col">Guía</th><th scope="col">Coordinador</th>
+            <th scope="col">OC</th><th scope="col">Pos.</th>
+        </tr></thead>
+        <tbody>
+        @foreach (var row in Model.Data.Rows)
+        {
+            string Read(string key) => BudgetRecord.Text(row, key);
+            string Cell(string key) => string.IsNullOrWhiteSpace(Read(key)) ? "-" : Read(key);
+            var number = BudgetPrintModel.FormatNumber(Read("PresupuestoNumero"), " ");
+            DateOnly? issued = DateOnly.TryParseExact(Read("FechaEmision"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+            var hasOrder = !string.IsNullOrWhiteSpace(Read("NumeroCliente"));
+            <tr>
+                @if (selectable)
+                {
+                    <td><input type="checkbox" data-dispatch-row value="@Read("Id")" checked aria-label="@($"Incluir {number} en la impresión")" /></td>
+                }
+                <td>@Cell("Fico")</td><td>@Cell("TiendaNombre")</td><td>@number</td>
+                <td class="hyt-report-money">@ReportDisplay.Money(Read("CodigoMoneda"), ListingReport.Amount(row, "Total"))</td>
+                <td>@Cell("DescripcionTrabajo")</td>
+                <td class="hyt-tracking-date">@(issued?.ToString("dd/MM/yyyy", culture) ?? "-")</td>
+                <td>@(issued?.ToString("MMMM", culture).ToUpper(culture) ?? "-")</td>
+                <td>@(issued?.ToString("yyyy", culture) ?? "-")</td>
+                <td class="hyt-tracking-date">@ReportDisplay.BusinessDate(row, "FechaEjecucion")</td>
+                <td>@Cell("Guia")</td><td>@Cell("Coordinador")</td><td>@Cell("NumeroCliente")</td>
+                <td>@(hasOrder ? Cell("PosicionOC") : "-")</td>
+            </tr>
+        }
+        @if (Model.Data.Rows.Count == 0)
+        {
+            <tr class="new-empty-row"><td colspan="@(selectable ? 14 : 13)">Sin presupuestos para los filtros seleccionados.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

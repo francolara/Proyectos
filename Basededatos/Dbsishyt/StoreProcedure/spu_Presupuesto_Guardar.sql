@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Valida la vigencia, conserva el tipo al editar y comparte el formato de la serie.
 -- Firma: FRANCO LARA | Create date: 10/12/2026 | Usa la intercalacion de HYT al validar unidades del formato Anterior.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Registra y audita la ejecucion terminada al guardar una emergencia con fecha y sin ejecucion previa. Corrige las fechas reales de la ejecucion automatica cuando cambia la fecha de la cotizacion.
 -- Firma: FRANCO LARA | Create date: 03/12/2026 | Actualiza la dirección fiscal y el ubigeo del cliente. Guarda el tipo de formato y valida material o unidad según el detalle.
@@ -14,6 +15,9 @@
 -- Firma: FRANCO LARA | Create date: 06/11/2026 | Numeración visible del presupuesto por año/mes de registro en Lima y correlativo mensual y nombre completo del tipo de servicio. Edición directa de OBSERVADO conservando su estado y auditoría. Posición desde código interno del material y centro FICO desde tienda.
 -- Firma: FRANCO LARA | Create date: 07/11/2026 | Valida por separado el registro y la edición del presupuesto.
 USE [SistemaWebHYT];
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_Guardar
     @UsuarioId NVARCHAR(128),@CorrelacionId UNIQUEIDENTIFIER,@Datos NVARCHAR(MAX),
@@ -76,9 +80,9 @@ BEGIN
         BEGIN
             SELECT @Anterior=(SELECT p.ClienteId,p.TiendaId,p.TipoAtencion,p.Descripcion,p.FechaSolicitud FOR JSON PATH,WITHOUT_ARRAY_WRAPPER,INCLUDE_NULL_VALUES),
                 @ClienteAnterior=p.ClienteId,@TiendaAnterior=p.TiendaId,@TipoAnterior=p.TipoAtencion,@NumeroAnterior=p.NumeroPresupuesto
-            FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.VersionFila=@VersionPresupuesto;
+            FROM dbo.Presupuesto AS p WITH (UPDLOCK,HOLDLOCK) WHERE p.PresupuestoId=@PresupuestoId AND p.FechaEliminacion IS NULL AND p.VersionFila=@VersionPresupuesto;
             IF @Anterior IS NULL THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a consultarlo.',1;
-            IF @TipoAnterior <> @Tipo AND (@NumeroAnterior LIKE N'PS %' OR @NumeroAnterior LIKE N'PPTO %')
+            IF @TipoAnterior <> @Tipo
                 THROW 51305, N'[HYT_VALIDACION] El tipo no puede cambiar después de asignar un número de serie.', 1;
             SELECT @Estado=r.Estado,@MonedaAnterior=r.CodigoMoneda,
                 @AnteriorRevision=(SELECT r.RevisionId,r.NumeroRevision,r.FechaEmision,r.NumeroCotizacionCliente,r.ClienteNombre,r.ClienteDocumento,r.ClienteDireccion,r.TiendaNombre,r.TiendaDireccion,
@@ -261,10 +265,7 @@ BEGIN
             WHERE TipoAtencion = @Tipo AND Ultimo < 9223372036854775807;
             IF @@ROWCOUNT = 0
                 THROW 51305, N'[HYT_VALIDACION] El correlativo de este tipo se agotó o no está inicializado.', 1;
-            DECLARE @Prefijo NVARCHAR(4) = CASE WHEN @Tipo = N'EMERGENCIA' THEN N'PS' ELSE N'PPTO' END;
-            SET @NumeroPresupuesto = CONCAT(@Prefijo, N' ',
-                CASE WHEN @Secuencia < 1000000 THEN RIGHT(CONCAT(N'000000', @Secuencia), 6)
-                     ELSE CONVERT(NVARCHAR(20), @Secuencia) END);
+            SET @NumeroPresupuesto = dbo.fn_Presupuesto_NumeroSerie(@Tipo,@Secuencia);
             INSERT INTO dbo.Presupuesto (NumeroInterno,NumeroPresupuesto,FechaRegistro,ClienteId,TiendaId,TipoAtencion,Descripcion,FechaSolicitud,UsuarioRegistro)
             VALUES (@NumeroInterno,@NumeroPresupuesto,@RegistroUtc,@ClienteId,@TiendaId,@Tipo,@Descripcion,@FechaSolicitud,@UsuarioId);
             SET @PresupuestoId=CONVERT(BIGINT,SCOPE_IDENTITY());

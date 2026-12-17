@@ -180,10 +180,6 @@
     "sha256": "25ed9626128ed7d913fa49a0bef38ecf6d26a21adda1da5485f33beacf1baef2"
   },
   {
-    "path": "Tablas/ImpresionPresupuesto.sql",
-    "sha256": "c16870ab0c42d19d4bb191fdd7c422ee12f8fbb57eadc99272c832ed1fd6ef1f"
-  },
-  {
     "path": "Tablas/NumeracionInterna.sql",
     "sha256": "058c0d3ae33a747da184835c7bb5c17e2d61cc2f10c1900b2092fc3400973fb1"
   },
@@ -237,6 +233,6 @@
   },
   {
     "path": "ETAPA_1_HYT.sql",
-    "sha256": "ded8b485e6d506672604abee369dad9fab15d038cbd1812920a72b9beec0e464"
+    "sha256": "c0255b32aa1b6c9abd1af4e5811b329b44a842897ed30bcd73d3c9328edc9d09"
   }
 ]

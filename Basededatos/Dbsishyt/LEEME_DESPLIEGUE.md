@@ -4,7 +4,7 @@ Fecha: 03/11/2026. Base: **SistemaWebHYT**. Requiere SQL Server 2022 o superior.
 
 ## Alcance y ejecución
 
-Este paquete prepara una base nueva: 46 tablas, catálogos internos, roles/permisos, relaciones, auditoría y cuatro procedimientos de soporte. **Codex no se conecta ni ejecuta estos scripts.** No se crean cuentas SQL ni usuarios de aplicación, no hay contraseñas predeterminadas y no se copian datos de FralseCont.
+Este paquete prepara una base nueva: 45 tablas, catálogos internos, roles/permisos, relaciones, auditoría y cuatro procedimientos de soporte. **Codex no se conecta ni ejecuta estos scripts.** No se crean cuentas SQL ni usuarios de aplicación, no hay contraseñas predeterminadas y no se copian datos de FralseCont.
 
 El archivo consolidado está en `.NET2026/SistemaWebHYT/entregables/ETAPA_1_HYT.sql`, relativo a la raíz del repositorio. Contiene las mismas fuentes del manifiesto en orden y puede abrirse en SSMS para revisión y ejecución manual por el usuario. Alternativamente ejecutar cada fuente en el orden de la lista inferior. No ejecutar ambas opciones como pasos diferentes necesarios.
 
@@ -87,20 +87,19 @@ No hay recuperación de errores ni despliegue automático al iniciar la web. Los
 43. `Tablas/OrdenCompraArchivo.sql`
 44. `Tablas/GuiaArchivo.sql`
 45. `Tablas/ConfirmacionArchivo.sql`
-46. `Tablas/ImpresionPresupuesto.sql`
-47. `Tablas/NumeracionInterna.sql`
-48. `Script/002_CargarTiposDocumento.sql`
-49. `Script/003_CargarTiposIGV.sql`
-50. `Script/004_CargarTasaIGV.sql`
-51. `Script/005_CargarMonedas.sql`
-52. `Script/006_CargarRolesPermisos.sql`
-53. `Script/009_CargarNumeracion.sql`
-54. `StoreProcedure/spu_ObtenerNumeroInterno.sql`
-55. `StoreProcedure/spu_RegistrarAuditoria.sql`
-56. `StoreProcedure/spu_ListarClientes.sql`
-57. `StoreProcedure/spu_RegistrarTasaIGV.sql`
-58. `Script/007_ProteccionAuditoria.sql`
-59. `Script/008_PermisosAplicacion.sql`
+46. `Tablas/NumeracionInterna.sql`
+47. `Script/002_CargarTiposDocumento.sql`
+48. `Script/003_CargarTiposIGV.sql`
+49. `Script/004_CargarTasaIGV.sql`
+50. `Script/005_CargarMonedas.sql`
+51. `Script/006_CargarRolesPermisos.sql`
+52. `Script/009_CargarNumeracion.sql`
+53. `StoreProcedure/spu_ObtenerNumeroInterno.sql`
+54. `StoreProcedure/spu_RegistrarAuditoria.sql`
+55. `StoreProcedure/spu_ListarClientes.sql`
+56. `StoreProcedure/spu_RegistrarTasaIGV.sql`
+57. `Script/007_ProteccionAuditoria.sql`
+58. `Script/008_PermisosAplicacion.sql`
 
 ## Entrega incremental de etapa 2
 

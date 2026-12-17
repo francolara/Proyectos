@@ -1,3 +1,5 @@
+-- Firma: FRANCO LARA | Create date: 12/12/2026 | Devuelve el FICO junto al nombre de tienda del presupuesto.
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Filtra por cliente y tienda y expone la fecha y el indicador filtrable de subida a plataforma. Devuelve el subtotal sin IGV de la revisión de presupuesto vinculada como Importe.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Lista la posicion y usa el total de la revision vinculada.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Filtra y cuenta los cuatro estados según documentos vigentes. Expone la ejecución compartida y la disponibilidad de guía para las acciones.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Usa la referencia vigente para el listado de OC, su comprobante y sus pendientes.
@@ -13,7 +15,8 @@
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_SeguimientoOC_Listar
-    @UsuarioId NVARCHAR(128),@Desde DATETIME2(3),@HastaExclusiva DATETIME2(3),@Pagina INT=1,@Busqueda NVARCHAR(200)=NULL,@Estado NVARCHAR(40)=NULL,@Confirmada BIT=NULL,@Cliente NVARCHAR(200)=NULL,@Tienda NVARCHAR(200)=NULL,@PendienteConfirmacion BIT=0,@PendienteFacturar BIT=0
+    @UsuarioId NVARCHAR(128),@Desde DATETIME2(3),@HastaExclusiva DATETIME2(3),@Pagina INT=1,@Busqueda NVARCHAR(200)=NULL,@Estado NVARCHAR(40)=NULL,@Confirmada BIT=NULL,@Cliente NVARCHAR(200)=NULL,@Tienda NVARCHAR(200)=NULL,@PendienteConfirmacion BIT=0,@PendienteFacturar BIT=0,
+    @ClienteId BIGINT=NULL,@TiendaId BIGINT=NULL,@PendienteSubida BIT=0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -27,14 +30,14 @@ BEGIN
         IF @Pagina<1 OR @Pagina>100000000 OR @Desde IS NULL OR @HastaExclusiva IS NULL OR @HastaExclusiva<=@Desde THROW 51420,N'[HYT_VALIDACION] Revisa rango de fechas y página.',1;
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[') + N'%';
-        SELECT documento.OrdenCompraId AS Id,documento.PresupuestoId AS PadreId,p.PresupuestoId,p.NumeroPresupuesto AS PresupuestoNumero,p.TipoAtencion,fuente.ClienteNombre,fuente.TiendaNombre,
-            CONVERT(NVARCHAR(100),documento.NumeroRegistroInterno) AS NumeroInterno,documento.NumeroOCCliente AS NumeroDocumento,documento.Posicion,flujo.Estado,documento.FechaEmisionOC AS FechaDocumento,documento.FechaRecepcionOC,
-            fuente.CodigoMoneda,fuente.Total AS Importe,
+        SELECT documento.OrdenCompraId AS Id,documento.PresupuestoId AS PadreId,p.PresupuestoId,p.NumeroPresupuesto AS PresupuestoNumero,p.TipoAtencion,fuente.ClienteNombre,fuente.TiendaNombre,tienda.CentroSAPFICO AS TiendaCentroSAPFICO,
+            CONVERT(NVARCHAR(100),documento.NumeroRegistroInterno) AS NumeroInterno,documento.NumeroOCCliente AS NumeroDocumento,documento.Posicion,flujo.Estado,documento.FechaEmisionOC AS FechaDocumento,documento.FechaRecepcionOC,documento.FechaSubidaPlataforma,
+            fuente.CodigoMoneda,fuente.Subtotal AS Importe,
             emitido.ComprobanteId,emitido.NumeroComprobante,
             documento.FechaRegistro,creador.Nombres AS UsuarioRegistro,documento.FechaActualizacion,editor.Nombres AS UsuarioActualizacion,CONVERT(BINARY(8),documento.VersionFila) AS VersionFila,
             CONVERT(BINARY(8),p.VersionFila) AS VersionPadre,(SELECT COUNT_BIG(1) FROM dbo.OrdenCompraArchivo AS vinculo INNER JOIN dbo.ArchivoAdjunto AS archivo ON archivo.ArchivoId=vinculo.ArchivoId AND archivo.Retirado=0 WHERE vinculo.OrdenCompraId=documento.OrdenCompraId) AS Adjuntos,(SELECT MIN(archivo.ArchivoId) FROM dbo.OrdenCompraArchivo AS vinculo INNER JOIN dbo.ArchivoAdjunto AS archivo ON archivo.ArchivoId=vinculo.ArchivoId AND archivo.Retirado=0 WHERE vinculo.OrdenCompraId=documento.OrdenCompraId) AS PrimerArchivoId,
             ejecucion.EjecucionId,
-            CONVERT(BIT,CASE WHEN EXISTS(SELECT 1 FROM dbo.GuiaConformidad AS g WHERE g.PresupuestoId=p.PresupuestoId AND g.Estado<>N'ANULADA') THEN 1 ELSE 0 END) AS GuiaVigente,
+            guiaActual.GuiaVigente,subida.PendienteSubida,
             guia.GuiaId,guia.NumeroActa AS NumeroGuia,
             (SELECT COUNT_BIG(1) FROM dbo.GuiaArchivo AS vinculo INNER JOIN dbo.ArchivoAdjunto AS archivo ON archivo.ArchivoId=vinculo.ArchivoId AND archivo.Retirado=0 WHERE vinculo.GuiaId=guia.GuiaId) AS AdjuntosGuia,
             confirmacion.ConfirmacionId,confirmacion.NumeroConfirmacion,confirmacion.FechaConfirmacion,
@@ -44,6 +47,12 @@ BEGIN
         LEFT JOIN dbo.Ejecucion AS ejecucion ON ejecucion.PresupuestoId=p.PresupuestoId
         LEFT JOIN dbo.ReferenciaComprobanteExterno AS vigente ON vigente.OrdenCompraId=documento.OrdenCompraId AND vigente.Vigente=1
         CROSS APPLY dbo.fn_OrdenCompraCliente_Estado(documento.Estado,ejecucion.Estado,ejecucion.FechaTerminoReal,confirmacion.ConfirmacionId,vigente.ReferenciaId) AS flujo
+        CROSS APPLY (VALUES(CONVERT(BIT,CASE WHEN EXISTS(
+            SELECT 1 FROM dbo.GuiaConformidad AS g WHERE g.PresupuestoId=p.PresupuestoId AND g.Estado<>N'ANULADA'
+        ) THEN 1 ELSE 0 END))) AS guiaActual(GuiaVigente)
+        CROSS APPLY (VALUES(CONVERT(BIT,CASE
+            WHEN flujo.Estado=N'EJECUTADO' AND guiaActual.GuiaVigente=1 AND documento.FechaSubidaPlataforma IS NULL
+            THEN 1 ELSE 0 END))) AS subida(PendienteSubida)
         OUTER APPLY
         (
             SELECT referencia.ComprobanteId,CONCAT(referencia.Serie,N'-',referencia.NumeroDocumento) AS NumeroComprobante
@@ -53,17 +62,20 @@ BEGIN
         ) AS emitido
         LEFT JOIN dbo.GuiaConformidad AS guia ON guia.PresupuestoId=p.PresupuestoId AND EXISTS
             (SELECT 1 FROM dbo.AspNetUserRoles AS rolGuia INNER JOIN dbo.RolPermiso AS permisoGuia ON permisoGuia.RoleId=rolGuia.RoleId WHERE rolGuia.UserId=@UsuarioId AND permisoGuia.CodigoPermiso=N'GUIAS.CONSULTAR')
+        LEFT JOIN dbo.Tienda AS tienda ON tienda.TiendaId=p.TiendaId
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id=documento.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id=documento.UsuarioActualizacion
         WHERE documento.FechaRegistro>=@Desde AND documento.FechaRegistro<@HastaExclusiva
+            AND (@ClienteId IS NULL OR p.ClienteId=@ClienteId) AND (@TiendaId IS NULL OR p.TiendaId=@TiendaId)
             AND (@Cliente IS NULL OR fuente.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR fuente.TiendaNombre LIKE N'%'+@Tienda+N'%')
             AND (@Busqueda IS NULL OR CONVERT(NVARCHAR(100),documento.NumeroRegistroInterno) LIKE @Patron ESCAPE N'~' OR documento.NumeroOCCliente LIKE @Patron ESCAPE N'~' OR documento.Posicion LIKE @Patron ESCAPE N'~' OR p.NumeroPresupuesto LIKE @Patron ESCAPE N'~' OR fuente.ClienteNombre LIKE @Patron ESCAPE N'~' OR fuente.TiendaNombre LIKE @Patron ESCAPE N'~')
             AND (@Confirmada IS NULL OR (@Confirmada=1 AND confirmacion.ConfirmacionId IS NOT NULL) OR (@Confirmada=0 AND confirmacion.ConfirmacionId IS NULL))
+            AND (@PendienteSubida=0 OR subida.PendienteSubida=1)
             AND (@PendienteConfirmacion=0 OR confirmacion.ConfirmacionId IS NULL)
             AND (@PendienteFacturar=0 OR (vigente.ReferenciaId IS NULL AND documento.Estado<>N'CANCELADA'));
-        SELECT (SELECT pagina.Id,pagina.PadreId,pagina.PresupuestoId,pagina.PresupuestoNumero,pagina.TipoAtencion,pagina.ClienteNombre,pagina.TiendaNombre,pagina.NumeroInterno,pagina.NumeroDocumento,pagina.Posicion,
+        SELECT (SELECT pagina.Id,pagina.PadreId,pagina.PresupuestoId,pagina.PresupuestoNumero,pagina.TipoAtencion,pagina.ClienteNombre,pagina.TiendaNombre,pagina.TiendaCentroSAPFICO,pagina.NumeroInterno,pagina.NumeroDocumento,pagina.Posicion,
             pagina.Estado,pagina.FechaDocumento,pagina.CodigoMoneda,pagina.Importe,pagina.FechaRegistro,pagina.UsuarioRegistro,pagina.FechaActualizacion,pagina.UsuarioActualizacion,pagina.VersionFila,pagina.VersionPadre,pagina.Adjuntos,pagina.PrimerArchivoId,
-            pagina.EjecucionId,pagina.GuiaVigente,pagina.GuiaId,pagina.NumeroGuia,pagina.AdjuntosGuia,pagina.ConfirmacionId,pagina.NumeroConfirmacion,pagina.FechaConfirmacion,pagina.AdjuntosConfirmacion,pagina.ComprobanteId,pagina.NumeroComprobante,pagina.FechaRecepcionOC,JSON_QUERY(pagina.Facturado) AS Facturado
+            pagina.EjecucionId,pagina.GuiaVigente,pagina.GuiaId,pagina.NumeroGuia,pagina.AdjuntosGuia,pagina.ConfirmacionId,pagina.NumeroConfirmacion,pagina.FechaConfirmacion,pagina.AdjuntosConfirmacion,pagina.ComprobanteId,pagina.NumeroComprobante,pagina.FechaRecepcionOC,pagina.FechaSubidaPlataforma,pagina.PendienteSubida,JSON_QUERY(pagina.Facturado) AS Facturado
             FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado) ORDER BY pagina.FechaRegistro DESC,pagina.Id DESC OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY FOR JSON PATH,INCLUDE_NULL_VALUES) AS Datos;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado);
         SELECT pagina.Estado,COUNT_BIG(1) AS Cantidad FROM #Pagina AS pagina GROUP BY pagina.Estado;

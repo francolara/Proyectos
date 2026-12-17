@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Retira la dependencia del archivo de impresiones.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -11,9 +12,7 @@ GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_CambiarEstado TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_DatosIniciales TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Guardar TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Listar TO hyt_app_executor;
-GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_ListarImpresiones TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Obtener TO hyt_app_executor;
-GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_ObtenerImpresion TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_RegistrarImpresion TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_ConfiguracionHYT_Guardar TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_ConfiguracionHYT_Obtener TO hyt_app_executor;

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Operaciones de provisiones de compras y comprobantes de venta. Devuelve arreglos vacíos para consultas sin coincidencias y lista clientes y proveedores activos desde la apertura de la ayuda y consulta el IGV vigente y la fecha de vencimiento. Identifica facturas sin factoring y consulta el catálogo de detracciones.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Filtra ventas con o sin factoring y devuelve la fecha de desembolso registrada en el lote y expone la detracción de ventas y su consulta por material, la orden vinculada y su confirmación vigente. Busca trabajos disponibles y presupuestos de venta por número o descripción y ofrece las facturas del cliente y los catálogos SUNAT.
 -- Firma: FRANCO LARA | Create date: 12/11/2026 | Agrega documento del tercero, forma de pago y referencias autorizadas para imprimir los listados.
@@ -124,7 +125,7 @@ BEGIN
                     CROSS APPLY (SELECT TOP (1) rev.RevisionId,rev.CodigoMoneda,rev.Total,rev.Estado FROM dbo.PresupuestoRevision AS rev WHERE rev.PresupuestoId=p.PresupuestoId ORDER BY rev.NumeroRevision DESC) AS r
                     LEFT JOIN dbo.GuiaConformidad AS guia ON guia.PresupuestoId=p.PresupuestoId AND guia.Estado<>N'ANULADA'
                     LEFT JOIN dbo.OrdenCompraCliente AS orden ON orden.PresupuestoId=p.PresupuestoId AND orden.Estado<>N'CANCELADA'
-                    WHERE p.ClienteId=@ClienteId AND r.Estado<>N'CANCELADO' AND (@PresupuestoId IS NULL OR p.PresupuestoId=@PresupuestoId)
+                    WHERE p.FechaEliminacion IS NULL AND p.ClienteId=@ClienteId AND r.Estado<>N'CANCELADO' AND (@PresupuestoId IS NULL OR p.PresupuestoId=@PresupuestoId)
                       AND (@Id IS NOT NULL OR (
                           orden.OrdenCompraId IS NOT NULL
                           AND NOT EXISTS (
@@ -152,7 +153,7 @@ BEGIN
                 JSON_QUERY(COALESCE(CASE WHEN @EsVenta=1 OR @Id IS NULL OR @Busqueda IS NULL OR LEN(@Busqueda)<2
                     OR dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.CONSULTAR')=0 THEN N'[]' ELSE (
                     SELECT TOP (30) p.PresupuestoId,p.NumeroPresupuesto,p.Descripcion
-                    FROM dbo.Presupuesto AS p WHERE CHARINDEX(@Busqueda,p.NumeroPresupuesto)>0 OR CHARINDEX(@Busqueda,p.Descripcion)>0
+                    FROM dbo.Presupuesto AS p WHERE p.FechaEliminacion IS NULL AND (CHARINDEX(@Busqueda,p.NumeroPresupuesto)>0 OR CHARINDEX(@Busqueda,p.Descripcion)>0)
                     ORDER BY p.PresupuestoId DESC FOR JSON PATH)
                 END,N'[]')) AS OpcionesCostoPresupuesto,
                 JSON_QUERY(COALESCE(CASE WHEN @EsVenta=0 OR @Busqueda IS NULL THEN N'[]' ELSE (

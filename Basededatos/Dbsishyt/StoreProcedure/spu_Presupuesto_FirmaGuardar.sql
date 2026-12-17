@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Permite elegir una firma activa para reimprimir una revisión existente, conservando los datos del presupuesto.
 USE [SistemaWebHYT];
 GO
@@ -16,6 +17,7 @@ BEGIN
             WHERE firma.FirmaId=@FirmaId AND firma.Activo=1;
         IF @Archivo IS NULL THROW 51305,N'[HYT_VALIDACION] Selecciona una firma activa.',1;
         SELECT @Empresa=revision.EmpresaSnapshotJson FROM dbo.PresupuestoRevision AS revision WITH(UPDLOCK,HOLDLOCK)
+            INNER JOIN dbo.Presupuesto AS p WITH (HOLDLOCK) ON p.PresupuestoId=revision.PresupuestoId AND p.FechaEliminacion IS NULL
             WHERE revision.PresupuestoId=@PresupuestoId AND revision.RevisionId=@RevisionId AND revision.VersionFila=@Version;
         IF @@ROWCOUNT=0 THROW 51309,N'[HYT_CONCURRENCIA] El presupuesto cambió. Vuelve a abrirlo.',1;
         SET @Anterior=@Empresa;

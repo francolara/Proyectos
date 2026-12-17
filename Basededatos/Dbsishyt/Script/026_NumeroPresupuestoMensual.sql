@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Evita alterar la columna cuando ya tiene el índice filtrado de vigentes.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Limita los contadores historicos a presupuestos con numeracion mensual.
 -- Firma: FRANCO LARA | Create date: 06/11/2026 | Numeración visible del presupuesto por año/mes de registro en Lima y correlativo mensual.
 USE [SistemaWebHYT];
@@ -23,7 +24,8 @@ BEGIN TRY
     SELECT LEFT(p.NumeroPresupuesto,6),MAX(TRY_CONVERT(BIGINT,SUBSTRING(p.NumeroPresupuesto,7,34))) FROM dbo.Presupuesto AS p
     WHERE p.NumeroPresupuesto NOT LIKE N'%[^0-9]%'
       AND NOT EXISTS(SELECT 1 FROM dbo.PresupuestoCorrelativoMensual AS c WHERE c.Periodo=LEFT(p.NumeroPresupuesto,6)) GROUP BY LEFT(p.NumeroPresupuesto,6);
-    ALTER TABLE dbo.Presupuesto ALTER COLUMN NumeroPresupuesto NVARCHAR(40) NOT NULL;
+    IF COLUMNPROPERTY(OBJECT_ID(N'dbo.Presupuesto'),N'NumeroPresupuesto','AllowsNull')=1
+        ALTER TABLE dbo.Presupuesto ALTER COLUMN NumeroPresupuesto NVARCHAR(40) NOT NULL;
     IF NOT EXISTS(SELECT 1 FROM sys.indexes AS i WHERE i.object_id=OBJECT_ID(N'dbo.Presupuesto') AND i.name=N'UX_Presupuesto_NumeroPresupuesto') CREATE UNIQUE INDEX UX_Presupuesto_NumeroPresupuesto ON dbo.Presupuesto(NumeroPresupuesto);
     COMMIT TRANSACTION;
 END TRY

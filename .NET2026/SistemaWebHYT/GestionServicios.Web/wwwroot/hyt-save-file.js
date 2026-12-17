@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 13/12/2026 | Abre Guardar como con el nombre sugerido para los PDF que se unen en HYT.
 // Firma: FRANCO LARA | Create date: 10/12/2026 | Abre directamente el selector de carpeta y conserva los archivos existentes con el mismo nombre. Sugiere el nombre del Excel en Guardar como.
 (() => {
     const canChoose = typeof window.showDirectoryPicker === 'function';
@@ -15,15 +16,34 @@
         }
     }
 
-    async function chooseFile(name) {
+    async function chooseFile(name, options = {}) {
         try {
             return await window.showSaveFilePicker({
+                ...options,
                 suggestedName: name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
             });
         } catch (error) {
             if (error.name === 'AbortError') return null;
             throw error;
         }
+    }
+
+    async function choosePdfDestination(name) {
+        if (typeof window.showSaveFilePicker !== 'function')
+            return allowBrowserDownload() ? { name } : null;
+
+        const file = await chooseFile(name, {
+            types: [{ description: 'Documento PDF', accept: { 'application/pdf': ['.pdf'] } }],
+            excludeAcceptAllOption: true
+        });
+        if (!file) return null;
+
+        return {
+            write: async blob => {
+                const writable = await file.createWritable();
+                await blob.stream().pipeTo(writable);
+            }
+        };
     }
 
     async function writeToDirectory(directory, name, stream) {
@@ -73,5 +93,5 @@
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
 
-    window.hytSaveFile = { canChoose, allowBrowserDownload, chooseDirectory, chooseFile, writeToDirectory, choose, write };
+    window.hytSaveFile = { canChoose, allowBrowserDownload, chooseDirectory, chooseFile, choosePdfDestination, writeToDirectory, choose, write };
 })();

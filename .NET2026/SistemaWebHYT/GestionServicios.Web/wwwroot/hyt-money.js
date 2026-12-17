@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Completa los dos decimales de la cantidad de OC y admite coma o punto.
 // Firma: FRANCO LARA | Create date: 02/12/2026 | Reconoce los importes de los maestros sin formatear identificadores.
 // Firma: FRANCO LARA | Create date: 01/12/2026 | Formatea importes al cargar, al salir del campo y al guardar.
 (() => {
@@ -5,6 +6,15 @@
 
     function formatMoney(input) {
         if (input.dataset.hytMoney === "calculation" && input.form?.elements.Calculation?.value !== "IMPORTE") {
+            return;
+        }
+
+        if (input.dataset.hytMoney === "quantity") {
+            const quantity = /^([0-9]{1,17})(?:([.,])([0-9]{1,2}))?$/.exec(input.value.trim());
+            if (quantity) {
+                const [, integer, separator = ".", fraction = ""] = quantity;
+                input.value = integer + separator + fraction.padEnd(2, "0");
+            }
             return;
         }
 

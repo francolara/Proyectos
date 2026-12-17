@@ -87,6 +87,8 @@ public static class SecurityDisplay
         "MODIFICAR" or "EDITAR" => "Editar",
         "ACTIVAR" => "Activar o desactivar",
         "CAMBIAR_ESTADO" => "Cambiar estado",
+        "CAMBIAR_TIPO" => "Cambiar tipo de atención",
+        "ELIMINAR" => "Eliminar",
         "IMPRIMIR" => "Imprimir",
         "DESCARGAR" => "Descargar",
         "RESTABLECER" => "Restablecer contraseña",

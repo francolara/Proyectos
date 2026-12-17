@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 17/12/2026 | Muestra Editar y las correcciones permitidas en la cabecera de consulta. Permite volver a la consulta desde la edición sin guardar. *@
 @* Firma: FRANCO LARA | Create date: 10/12/2026 | Abre Guardar como con el nombre del presupuesto sugerido para Excel. Usa el atributo exclusivo de descarga. *@
 @* Firma: FRANCO LARA | Create date: 08/12/2026 | Aclara el uso de la fecha de ejecucion para emergencias e invitaciones. Indica como reordenar las partidas del detalle. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Unifica el formato de los campos con ayuda emergente. *@
@@ -35,6 +36,32 @@
 }
 @if(record?.Text("FacturadoComprobante").Equals("true",StringComparison.OrdinalIgnoreCase)==true){<p class="hyt-status" role="status">Facturado · Comprobante de venta vinculado</p>}
 <header class="hyt-page-header hyt-budget-header"><div><h1>@(record is null?"Nuevo presupuesto":"Presupuesto")</h1><p>@(input.NewRevision?"Nueva revisión a partir de la anterior":record is null?"Registrado":("Revisión "+BudgetRecord.Text(record.Revision,"NumeroRevision")+" · "+BudgetStates.Label(record.Data.GetProperty("Revisiones")[0].GetProperty("RevisionId").GetInt64() == input.RevisionId ? BudgetStates.Current(record) : state)))</p></div><div class="hyt-master-heading-actions"><a class="hyt-button-secondary" href="@input.ReturnUrl">Volver al listado</a><div class="hyt-internal-code"><span>Número de presupuesto</span><output id="budget-record-number">@(record?.Text("NumeroInterno")??"Se asigna al guardar")</output></div></div>
+@if (Model.ReadOnly && record is not null)
+{
+    bool CanCorrect(string operation) => BudgetCorrection.Allows(record, operation)
+        && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "PRESUPUESTOS." + operation);
+    <div class="hyt-master-related hyt-budget-actions">
+        @if (Model.CanEdit && state is "BORRADOR" or "OBSERVADO")
+        {
+            <a class="hyt-button-primary" asp-action="Edit" asp-route-id="@input.Id" asp-route-revisionId="@input.RevisionId" asp-route-returnUrl="@input.ReturnUrl">Editar presupuesto</a>
+        }
+        @if (CanCorrect(BudgetCorrection.ChangeType))
+        {
+            <a class="hyt-button-secondary hyt-budget-change" asp-action="Correction" asp-route-id="@input.Id"
+               asp-route-operation="@BudgetCorrection.ChangeType" asp-route-returnUrl="@input.ReturnUrl" data-document-open>Cambiar tipo de atención</a>
+        }
+        @if (CanCorrect(BudgetCorrection.Delete))
+        {
+            <a class="hyt-button-secondary hyt-budget-delete" asp-action="Correction" asp-route-id="@input.Id"
+               asp-route-operation="@BudgetCorrection.Delete" asp-route-returnUrl="@input.ReturnUrl" data-document-open>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                </svg>
+                Eliminar presupuesto
+            </a>
+        }
+    </div>
+}
 @if (record is not null && !input.NewRevision && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.CONSULTAR"))
 {
     var canPrint = User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "PRESUPUESTOS.IMPRIMIR");
@@ -189,7 +216,17 @@
     </div>
 </div>
 @foreach(var hidden in new[]{"Coordinador","Encargado"}){<input type="hidden" name="Draft.Revision[@hidden]" value="@Header(hidden)"/>}
-@if(!Model.ReadOnly){<button type="submit" class="hyt-button-primary">Guardar presupuesto</button>}
+@if (!Model.ReadOnly)
+{
+    <div class="hyt-master-related hyt-budget-save-actions">
+        <button type="submit" class="hyt-button-primary">Guardar presupuesto</button>
+        @if (input.Id is > 0)
+        {
+            <a class="hyt-button-secondary" asp-action="Details" asp-route-id="@input.Id"
+               asp-route-revisionId="@input.RevisionId" asp-route-returnUrl="@input.ReturnUrl">Volver a la consulta</a>
+        }
+    </div>
+}
 </fieldset></form>
 @if(Model.ReadOnly)
 {
@@ -218,7 +255,6 @@
     </section>
 }
 
-@if(Model.ReadOnly&&Model.CanEdit&&state is "BORRADOR" or "OBSERVADO"){<p><a class="hyt-button-primary" asp-action="Edit" asp-route-id="@input.Id" asp-route-revisionId="@input.RevisionId" asp-route-returnUrl="@input.ReturnUrl">Editar presupuesto</a></p>}
 @if(record is not null)
 {
 <partial name="_TraceSummary" model="@(TraceSummary.From(record.Text))" />

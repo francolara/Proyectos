@@ -5,7 +5,15 @@
   },
   {
     "path": "Script/026_NumeroPresupuestoMensual.sql",
-    "sha256": "5a1b63b4d577cdfaec5d309c388f0987fe4b67190fe3602b57ba53330a867b3b"
+    "sha256": "4380e177c151bc02b2b9ba2d3283b1292d8f7dd918fc88e6fadb807a7477b026"
+  },
+  {
+    "path": "Script/102_CorreccionesPresupuesto.sql",
+    "sha256": "c8593dde5059e1fc4747fbb8025cb43c49c7ad907e18acd19664ed8477b81134"
+  },
+  {
+    "path": "Funciones/fn_Presupuesto_NumeroSerie.sql",
+    "sha256": "c585f04f1b5f969a1545a618e158940834100e4cea2fee4bb35970865fe63a5e"
   },
   {
     "path": "Script/027_NombreTipoServicioPresupuesto.sql",
@@ -13,7 +21,7 @@
   },
   {
     "path": "Script/014_PresupuestosDocumentos.sql",
-    "sha256": "0d01583a704e4443f4323abf60dd9dfc591d010a19def9420b74a7ddbb6f59b2"
+    "sha256": "eef74b37aed97dae43227e3fc012068c2d3129ccec2e4d6086878c054c9657af"
   },
   {
     "path": "StoreProcedure/spu_Presupuesto_AyudaTarifario.sql",
@@ -72,10 +80,6 @@
     "sha256": "0e1f7e5056fc0310549f0e0b96bd4e8b2ce27e2295c25f394f32467d96409283"
   },
   {
-    "path": "StoreProcedure/spu_Presupuesto_ListarImpresiones.sql",
-    "sha256": "25cf7b472f8b97513a336734d66706655c34ef04562613accd6a5a5b8bc90393"
-  },
-  {
     "path": "Tablas/ReferenciaComprobanteHistorial.sql",
     "sha256": "837d09773f7ff616d8de0a9c502fbf254d503f7c9d4242f028422014f97399da"
   },
@@ -88,12 +92,8 @@
     "sha256": "048f5faf1d24c50f3af58f98afc9ffa85ac455b4a7ba0a7b1ce2f44345484327"
   },
   {
-    "path": "StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql",
-    "sha256": "6e1c8d3ab17ba053001769ebb6f332fd892b3d6c262e03373e19f08f0d09cb8e"
-  },
-  {
     "path": "StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql",
-    "sha256": "85a15d14efb1cb22ec57a975d17a86ac4c760d1c995e35aed9b13365c8a6ff1c"
+    "sha256": "4d0ee18f813e87c3364f5014b02befb02b671ee7c25edab1c6d2600173258efa"
   },
   {
     "path": "StoreProcedure/spu_ConfiguracionHYT_Guardar.sql",
@@ -105,10 +105,10 @@
   },
   {
     "path": "Script/015_PermisosEtapa5.sql",
-    "sha256": "bcfe4f9d30b3c583566fafd581a728710880b081045aeca321810f8510a47c48"
+    "sha256": "ca7520bbf108ff922f762bbb7a4b8f64bb76f11fea17d1141f523bf023163f9f"
   },
   {
     "path": "ETAPA_5_HYT.sql",
-    "sha256": "1e99226f2c22d88deff4fc60e6ec9e48592fab35e215a4b9fa821d90ef86a0d3"
+    "sha256": "311d5554238a61f75c0b182e76dbd3baafd75731a4c96437877d8bde06eed873"
   }
 ]

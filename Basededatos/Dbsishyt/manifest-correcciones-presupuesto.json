@@ -1,0 +1,29 @@
+{
+  "database": "SistemaWebHYT",
+  "sqlServerMinimum": "SQL Server 2022",
+  "scripts": [
+    "Script/102_CorreccionesPresupuesto.sql",
+    "Funciones/fn_Presupuesto_NumeroSerie.sql",
+    "Funciones/fn_Presupuesto_Correccion.sql",
+    "StoreProcedure/spu_Presupuesto_Corregir.sql",
+    "StoreProcedure/spu_Presupuesto_Guardar.sql",
+    "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
+    "StoreProcedure/spu_Presupuesto_FirmaGuardar.sql",
+    "StoreProcedure/spu_Presupuesto_Listar.sql",
+    "StoreProcedure/spu_Presupuesto_Obtener.sql",
+    "StoreProcedure/spu_Reporte_Listar.sql",
+    "StoreProcedure/spu_Dashboard_Obtener.sql",
+    "StoreProcedure/spu_ComprobanteHYT_Consultar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_Guardar.sql",
+    "StoreProcedure/spu_ComprobanteHYT_Vincular.sql",
+    "StoreProcedure/spu_CostoProveedor_Registrar.sql",
+    "StoreProcedure/spu_PlanPagoHYT_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoGUIA_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoGUIA_Obtener.sql",
+    "StoreProcedure/spu_SeguimientoOC_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoOC_Obtener.sql",
+    "StoreProcedure/spu_SeguimientoEJECUCION_Guardar.sql",
+    "StoreProcedure/spu_SeguimientoEJECUCION_Obtener.sql",
+    "StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql"
+  ]
+}

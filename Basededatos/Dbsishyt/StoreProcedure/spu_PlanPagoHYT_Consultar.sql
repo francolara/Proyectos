@@ -1,4 +1,4 @@
--- Firma: FRANCO LARA | Create date: 10/12/2026 | Habilita la constancia de abono y precarga Gratificaciones con el sueldo base mensual y CTS con la mitad de ese sueldo.
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Habilita la constancia de abono y precarga Gratificaciones con el sueldo base mensual y CTS con la mitad de ese sueldo. La precarga ordinaria excluye AFP y ONP y conserva los ajustes guardados.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Usa el sueldo total en la precarga ordinaria de planilla y conserva la base previsional.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Precarga la base semanal con la cuarta parte del sueldo mensual.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Admite evidencia de pago y periodos semestrales de CTS y Gratificaciones.
@@ -85,20 +85,15 @@ BEGIN
         IF @FechaPago IS NULL AND (@PlanId IS NULL OR @Reporte=0)
         BEGIN
             DECLARE @Trabajadores TABLE (TrabajadorId BIGINT PRIMARY KEY, Nombre NVARCHAR(180), Cargo NVARCHAR(100), Tipo VARCHAR(10),
-                Regimen VARCHAR(3), AdministradoraAFP NVARCHAR(100), Sueldo DECIMAL(18,2), Base DECIMAL(18,2),
-                BasePrevisional DECIMAL(18,2),
+                Sueldo DECIMAL(18,2), Base DECIMAL(18,2),
                 Banco NVARCHAR(80), Cuenta NVARCHAR(34));
-            INSERT INTO @Trabajadores(TrabajadorId,Nombre,Cargo,Tipo,Regimen,AdministradoraAFP,Sueldo,Base,BasePrevisional,Banco,Cuenta)
-            SELECT trabajador.TrabajadorId,trabajador.NombreCompleto,cargo.Nombre,trabajador.Tipo,trabajador.RegimenPrevisional,
-                trabajador.AdministradoraAFP,sueldo.Mensual,
+            INSERT INTO @Trabajadores(TrabajadorId,Nombre,Cargo,Tipo,Sueldo,Base,Banco,Cuenta)
+            SELECT trabajador.TrabajadorId,trabajador.NombreCompleto,cargo.Nombre,trabajador.Tipo,sueldo.Mensual,
                 CASE WHEN @Frecuencia='GRATIF' THEN sueldo.Mensual
                     WHEN @Frecuencia='CTS' THEN ROUND(sueldo.Mensual/2,2)
                     WHEN @Frecuencia='SEMANAL' THEN ROUND(pago.Mensual/4,2)
                     WHEN @Quincena=1 THEN ROUND(pago.Mensual/2,2)
                     WHEN @Quincena=2 THEN pago.Mensual-ROUND(pago.Mensual/2,2) ELSE pago.Mensual END,
-                CASE WHEN trabajador.Tipo='PLANILLA' AND trabajador.SueldoTotalMensual IS NOT NULL
-                    THEN CASE @Frecuencia WHEN 'SEMANAL' THEN ROUND(sueldo.Mensual/4,2)
-                        WHEN 'MENSUAL' THEN sueldo.Mensual END END,
                 CASE WHEN @VerCuenta=1 THEN trabajador.Banco END,
                 CASE WHEN @VerCuenta=1 THEN CASE
                     WHEN @Reporte=0 AND trabajador.CuentaInterbancaria IS NOT NULL
@@ -130,25 +125,19 @@ BEGIN
             INSERT INTO @Precarga(TrabajadorId,ConceptoId,Nombre,Tipo,Porcentaje,Importe,BasePorcentaje)
             SELECT personal.TrabajadorId,concepto.ConceptoId,concepto.Nombre,
                 CASE WHEN concepto.Naturaleza='ABONO' THEN 'ABONO' ELSE 'DESCUENTO' END,
-                CASE WHEN concepto.Calculo='PORCENTAJE' THEN tasa.Valor END,
+                CASE WHEN concepto.Calculo='PORCENTAJE' THEN concepto.Valor END,
                 CASE WHEN concepto.Calculo='PORCENTAJE' THEN
-                    ROUND(COALESCE(calculo.BaseMensual,personal.Base)*COALESCE(tasa.Valor,0)/100,2)
+                    ROUND(COALESCE(calculo.BaseMensual,personal.Base)*COALESCE(concepto.Valor,0)/100,2)
                     ELSE COALESCE(concepto.Valor,0) END,
                 calculo.BaseMensual
             FROM @Trabajadores AS personal
             CROSS JOIN dbo.ConceptoPlanillaHYT AS concepto
-            LEFT JOIN dbo.EntidadPrevisionalHYT AS entidad ON entidad.Regimen=concepto.Regimen
-                AND (entidad.Regimen='ONP' OR entidad.Nombre=personal.AdministradoraAFP)
-            CROSS APPLY (VALUES(COALESCE(concepto.Valor,entidad.PorcentajeEstimado))) AS tasa(Valor)
-            CROSS APPLY (VALUES(CASE WHEN concepto.Calculo='PORCENTAJE' THEN
-                CASE WHEN @Quincena=2 AND (concepto.Regimen IS NOT NULL OR concepto.CodigoSistema='ASIGNACION_FAMILIAR')
-                    THEN personal.Sueldo WHEN concepto.Regimen IS NOT NULL THEN personal.BasePrevisional END
-                END)) AS calculo(BaseMensual)
-            WHERE @Beneficio=0 AND concepto.Activo=1
-                AND (ISNULL(@Quincena,0)<>1 OR (concepto.Regimen IS NULL AND concepto.CodigoSistema IS NULL))
-                AND ((concepto.Regimen=personal.Regimen AND personal.Tipo='PLANILLA')
-                    OR EXISTS (SELECT 1 FROM dbo.TrabajadorConceptoHYT AS asignado
-                        WHERE asignado.TrabajadorId=personal.TrabajadorId AND asignado.ConceptoId=concepto.ConceptoId));
+            CROSS APPLY (VALUES(CASE WHEN concepto.Calculo='PORCENTAJE' AND @Quincena=2
+                    AND concepto.CodigoSistema='ASIGNACION_FAMILIAR' THEN personal.Sueldo END)) AS calculo(BaseMensual)
+            WHERE @Beneficio=0 AND concepto.Activo=1 AND concepto.Regimen IS NULL
+                AND (ISNULL(@Quincena,0)<>1 OR concepto.CodigoSistema IS NULL)
+                AND EXISTS (SELECT 1 FROM dbo.TrabajadorConceptoHYT AS asignado
+                    WHERE asignado.TrabajadorId=personal.TrabajadorId AND asignado.ConceptoId=concepto.ConceptoId);
 
             INSERT INTO @Filas (TrabajadorId, Nombre, Cargo, Tipo, Base, MinutosExtra, Banco, Cuenta,
                 SueldoMensual, ImporteExtra, Descuento, Ajustes)

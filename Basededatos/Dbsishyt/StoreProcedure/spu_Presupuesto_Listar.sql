@@ -1,3 +1,6 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
+-- Firma: FRANCO LARA | Create date: 12/12/2026 | Devuelve el FICO del maestro junto al nombre de tienda de la revisión.
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Aplica filtros exactos por identificador de cliente y tienda antes de paginar y totalizar.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Devuelve la fecha de emisión de la última revisión en el listado.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Busca presupuestos por el numero de guia asociado y devuelve la fecha real de termino de la ejecucion.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Usa el estado comercial para filtros y totales y devuelve la fecha de envío. Devuelve la hora de envío disponible por revisión. Muestra también el comprobante de la referencia manual vigente de la OC. Devuelve la marca de ejecución terminada.
@@ -15,7 +18,8 @@ USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_Listar
     @UsuarioId NVARCHAR(128),@Desde DATETIME2(3),@HastaExclusiva DATETIME2(3),
-    @Pagina INT=1,@Busqueda NVARCHAR(200)=NULL,@Estado NVARCHAR(20)=NULL,@Cliente NVARCHAR(200)=NULL,@Tienda NVARCHAR(200)=NULL,@TipoAtencion NVARCHAR(20)=NULL,@PendienteGuia BIT=0,@PendienteOC BIT=0
+    @Pagina INT=1,@Busqueda NVARCHAR(200)=NULL,@Estado NVARCHAR(20)=NULL,@Cliente NVARCHAR(200)=NULL,@Tienda NVARCHAR(200)=NULL,@TipoAtencion NVARCHAR(20)=NULL,@PendienteGuia BIT=0,@PendienteOC BIT=0,
+    @ClienteId BIGINT=NULL,@TiendaId BIGINT=NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -31,7 +35,7 @@ BEGIN
         SET @Busqueda=NULLIF(LTRIM(RTRIM(@Busqueda)),N'');
         DECLARE @Patron NVARCHAR(410)=N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Busqueda,N'~',N'~~'),N'%',N'~%'),N'_',N'~_'),N'[',N'~[') + N'%';
         SELECT p.PresupuestoId,p.NumeroPresupuesto AS NumeroInterno,p.Descripcion,p.TipoAtencion,p.ClienteId,p.TiendaId,
-            revision.RevisionId,revision.NumeroRevision,revision.FechaEmision,revision.ClienteNombre,revision.TiendaNombre,flujo.Estado,
+            revision.RevisionId,revision.NumeroRevision,revision.FechaEmision,revision.ClienteNombre,revision.TiendaNombre,tienda.CentroSAPFICO AS TiendaCentroSAPFICO,flujo.Estado,
             revision.CodigoMoneda,revision.Subtotal,revision.Impuesto,revision.Total,CASE WHEN flujo.Estado IN (N'APROBADO',N'LISTA_FACTURAR',N'FACTURADA') THEN revision.FechaAprobacion END AS FechaAprobacion,revision.FechaEnvio,revision.HoraEnvio,
             p.FechaRegistro,creador.Nombres AS UsuarioRegistro,p.FechaActualizacion,editor.Nombres AS UsuarioActualizacion,
             oc.OrdenCompraId,oc.NumeroOCCliente,oc.Estado AS EstadoOC,oc.RevisionId AS RevisionOC,guia.GuiaId,guia.NumeroActa,guia.Estado AS EstadoGuia,ejecucion.EjecucionId,
@@ -43,12 +47,14 @@ BEGIN
         OUTER APPLY (SELECT TOP (1) r.RevisionId,r.NumeroRevision,r.FechaEmision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.CodigoMoneda,r.Subtotal,r.Impuesto,r.Total,r.FechaAprobacion,r.FechaEnvio,r.HoraEnvio,r.FechaActualizacion,r.UsuarioActualizacion
             FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS revision
         CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,revision.Estado,revision.FechaEnvio) AS flujo
+        LEFT JOIN dbo.Tienda AS tienda ON tienda.TiendaId=p.TiendaId
         INNER JOIN dbo.AspNetUsers AS creador ON creador.Id=p.UsuarioRegistro
         LEFT JOIN dbo.AspNetUsers AS editor ON editor.Id=p.UsuarioActualizacion
         LEFT JOIN dbo.OrdenCompraCliente AS oc ON oc.PresupuestoId=p.PresupuestoId
         LEFT JOIN dbo.GuiaConformidad AS guia ON guia.PresupuestoId=p.PresupuestoId
         LEFT JOIN dbo.Ejecucion AS ejecucion ON ejecucion.PresupuestoId=p.PresupuestoId
-        WHERE p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva AND (@TipoAtencion IS NULL OR p.TipoAtencion=@TipoAtencion) AND (@PendienteGuia=0 OR guia.GuiaId IS NULL) AND (@PendienteOC=0 OR oc.OrdenCompraId IS NULL)
+        WHERE p.FechaEliminacion IS NULL AND p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva AND (@TipoAtencion IS NULL OR p.TipoAtencion=@TipoAtencion) AND (@PendienteGuia=0 OR guia.GuiaId IS NULL) AND (@PendienteOC=0 OR oc.OrdenCompraId IS NULL)
+          AND (@ClienteId IS NULL OR p.ClienteId=@ClienteId) AND (@TiendaId IS NULL OR p.TiendaId=@TiendaId)
           AND (@Cliente IS NULL OR revision.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR revision.TiendaNombre LIKE N'%'+@Tienda+N'%')
             AND (@Busqueda IS NULL OR p.NumeroPresupuesto LIKE @Patron ESCAPE N'~' OR p.Descripcion LIKE @Patron ESCAPE N'~' OR revision.ClienteNombre LIKE @Patron ESCAPE N'~' OR revision.TiendaNombre LIKE @Patron ESCAPE N'~'
                 OR guia.NumeroActa LIKE @Patron ESCAPE N'~'
@@ -74,7 +80,7 @@ BEGIN
                     FROM dbo.ReferenciaComprobanteExterno AS referencia
                     WHERE referencia.OrdenCompraId=pagina.OrdenCompraId AND referencia.Vigente=1 AND referencia.ComprobanteId IS NULL
                 ) AS comprobantes
-            ) END AS Comprobantes,pagina.FechaEnvio,pagina.HoraEnvio,pagina.EjecucionTerminada,pagina.FechaTerminoEjecucion,pagina.FechaEmision
+            ) END AS Comprobantes,pagina.FechaEnvio,pagina.HoraEnvio,pagina.EjecucionTerminada,pagina.FechaTerminoEjecucion,pagina.FechaEmision,pagina.TiendaCentroSAPFICO
         FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado) ORDER BY pagina.FechaRegistro DESC,pagina.PresupuestoId DESC OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
         SELECT COUNT_BIG(1) AS Total FROM #Pagina AS pagina WHERE (@Estado IS NULL OR pagina.Estado=@Estado);
         SELECT pagina.Estado,COUNT_BIG(1) AS Cantidad FROM #Pagina AS pagina GROUP BY pagina.Estado;

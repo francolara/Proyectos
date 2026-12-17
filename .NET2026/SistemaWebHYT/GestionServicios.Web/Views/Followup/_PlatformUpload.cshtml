@@ -1,0 +1,73 @@
+@* Firma: FRANCO LARA | Create date: 12/12/2026 | Muestra el FICO junto al nombre de tienda en las OC seleccionables. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Selecciona las OC del listado filtrado y muestra cuáles aún están pendientes de subida. Identifica el importe sin IGV. *@
+@using GestionServicios.Application.Budgets
+@using GestionServicios.Web.ViewModels.Followup
+@using GestionServicios.Web.ViewModels.Reporting
+@model PlatformUploadModel
+
+<form asp-action="MarkUpload" asp-route-kind="oc-cliente" method="post" data-document-form data-platform-upload
+      data-selection-limit="@PlatformUploadModel.SelectionLimit" data-document-title="Marcar subida a plataforma">
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <input type="hidden" name="selection" value="[]" />
+    <p>Selecciona las OC y aplica una fecha. Si una orden ya tiene fecha, se reemplazará.</p>
+    <div class="hyt-field">
+        <partial name="_DatePicker" model="@(new DatePickerModel("uploadDate", "Fecha de subida a plataforma", Model.Today, Required: true))" />
+    </div>
+    <p role="status" data-platform-count>0 seleccionadas</p>
+    <div data-platform-rows>
+        @if (Model.Page.Rows.Count > 0)
+        {
+            <div class="hyt-table-wrap" tabindex="0" role="region" aria-label="Órdenes de compra filtradas">
+                <table class="hyt-table">
+                    <thead><tr>
+                        <th scope="col"><label><input type="checkbox" data-platform-page /> Marcar página</label></th>
+                        <th scope="col">Registro interno</th><th scope="col">OC del cliente</th><th scope="col">Posición</th>
+                        <th scope="col">Presupuesto</th><th scope="col">Cliente / tienda</th><th scope="col">Estado</th>
+                        <th scope="col">Emisión</th><th scope="col">Adjuntos</th><th scope="col">Importe del presupuesto sin IGV</th>
+                        <th scope="col">Confirmación del cliente</th><th scope="col">Guía</th><th scope="col">Fecha de subida</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Page.Rows)
+                    {
+                        var orderNumber = BudgetRecord.Text(row, "NumeroDocumento");
+                        <tr>
+                            <td><input type="checkbox" data-platform-id="@BudgetRecord.Text(row,"Id")"
+                                       value="@BudgetRecord.Text(row,"VersionFila")" aria-label="Seleccionar OC @orderNumber" /></td>
+                            <td class="hyt-platform-compact">@BudgetRecord.Text(row,"NumeroInterno")</td><td class="hyt-platform-compact">@orderNumber</td><td>@BudgetRecord.Text(row,"Posicion")</td>
+                            <td>@BudgetRecord.Text(row,"PresupuestoNumero")</td><td>@BudgetRecord.Text(row,"ClienteNombre") / @StoreDisplay.FromRow(row)</td>
+                            <td>@ReportDisplay.State(BudgetRecord.Text(row,"Estado"))</td><td class="hyt-platform-compact">@ReportDisplay.BusinessDate(row,"FechaDocumento")</td>
+                            <td>@BudgetRecord.Text(row,"Adjuntos")</td>
+                            <td>@ReportDisplay.Money(BudgetRecord.Text(row,"CodigoMoneda"),ListingReport.Amount(row,"Importe"),"—")</td>
+                            <td>@(BudgetRecord.Text(row,"NumeroConfirmacion") is { Length: > 0 } confirmation ? confirmation : "Pendiente")</td>
+                            <td>@(BudgetRecord.Text(row,"GuiaId").Length > 0 ? "Sí" : "—")</td>
+                            <td class="hyt-platform-compact">@ReportDisplay.PlatformUpload(row)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p>No hay órdenes para los filtros del listado.</p>
+        }
+        <nav class="hyt-pagination" aria-label="Páginas de órdenes de compra">
+            <span>@Model.Page.Total órdenes · Página @Model.Page.Page</span>
+            <div>
+                @if (Model.Page.Page > 1)
+                {
+                    <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@Model.ForPage(Model.Page.Page - 1)" data-platform-pager>Anterior</a>
+                }
+                @if ((long)Model.Page.Page * 20 < Model.Page.Total)
+                {
+                    <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@Model.ForPage(Model.Page.Page + 1)" data-platform-pager>Siguiente</a>
+                }
+            </div>
+        </nav>
+    </div>
+    <p role="alert" data-platform-error hidden></p>
+    <div class="hyt-form-actions">
+        <button type="submit" class="hyt-button-primary" disabled>Aplicar fecha</button>
+        <button type="button" class="hyt-button-secondary" data-hyt-close>Cancelar</button>
+    </div>
+</form>

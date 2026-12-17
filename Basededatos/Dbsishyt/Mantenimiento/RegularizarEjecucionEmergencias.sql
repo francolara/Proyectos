@@ -1,4 +1,5 @@
-﻿-- Firma: FRANCO LARA | Create date: 09/12/2026 | Registra ejecuciones históricas de emergencia usando la fecha guardada en la última revisión del presupuesto.
+﻿-- Firma: FRANCO LARA | Create date: 17/12/2026 | Omite las emergencias eliminadas.
+-- Firma: FRANCO LARA | Create date: 09/12/2026 | Registra ejecuciones históricas de emergencia usando la fecha guardada en la última revisión del presupuesto.
 -- Selecciona la base HYT de destino. 0 muestra la vista previa y 1 aplica con un usuario activo de HYT.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -32,7 +33,7 @@ BEGIN TRY
         WHERE revision.PresupuestoId = presupuesto.PresupuestoId
         ORDER BY revision.NumeroRevision DESC
     ) AS actual
-    WHERE presupuesto.TipoAtencion = N'EMERGENCIA'
+    WHERE presupuesto.FechaEliminacion IS NULL AND presupuesto.TipoAtencion = N'EMERGENCIA'
         AND actual.FechaEjecucion IS NOT NULL
         AND actual.Estado NOT IN (N'CANCELADO', N'RECHAZADO', N'VENCIDO')
         AND NOT EXISTS (

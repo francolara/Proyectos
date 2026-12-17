@@ -423,13 +423,6 @@ for name,key,owner,ownerkey in [('OrdenCompraArchivo','OrdenCompraId','OrdenComp
         CONSTRAINT PK_{name} PRIMARY KEY ({key}, ArchivoId),
         CONSTRAINT FK_{name}_Owner FOREIGN KEY ({key}) REFERENCES dbo.{owner}({ownerkey}),
         CONSTRAINT FK_{name}_Archivo FOREIGN KEY (ArchivoId) REFERENCES dbo.ArchivoAdjunto(ArchivoId)''')
-table('ImpresionPresupuesto', '''        ImpresionId BIGINT IDENTITY NOT NULL CONSTRAINT PK_ImpresionPresupuesto PRIMARY KEY,
-        RevisionId BIGINT NOT NULL,
-        Formato NVARCHAR(10) NOT NULL,
-        VersionFormato NVARCHAR(20) NOT NULL,
-        CONSTRAINT FK_Impresion_Revision FOREIGN KEY (RevisionId) REFERENCES dbo.PresupuestoRevision(RevisionId),
-        CONSTRAINT CK_Impresion_Formato CHECK (Formato IN (N'ANTERIOR', N'NUEVO')),
-''' + audit('ImpresionPresupuesto'))
 table('NumeracionInterna', '''        TipoRegistro NVARCHAR(40) NOT NULL CONSTRAINT PK_NumeracionInterna PRIMARY KEY,
         Prefijo NVARCHAR(20) NOT NULL,
         UltimoNumero BIGINT NOT NULL DEFAULT 0,

@@ -128,6 +128,14 @@
     "sha256": "bd5b17535f1f0167eaabd8558d0a1f67432de60458c5c6597bf1f8c2ed069441"
   },
   {
+    "path": "Script/102_CorreccionesPresupuesto.sql",
+    "sha256": "c8593dde5059e1fc4747fbb8025cb43c49c7ad907e18acd19664ed8477b81134"
+  },
+  {
+    "path": "Funciones/fn_Presupuesto_NumeroSerie.sql",
+    "sha256": "c585f04f1b5f969a1545a618e158940834100e4cea2fee4bb35970865fe63a5e"
+  },
+  {
     "path": "StoreProcedure/spu_Presupuesto_CambiarEstado.sql",
     "sha256": "f40914e181a39e60dede98b521c4cb426fedb4600ae1dd3886665a8e3a97122d"
   },
@@ -152,12 +160,8 @@
     "sha256": "223f0b694c868e453b5648d583fb32578f60ab1457197ee1b122d045db744a21"
   },
   {
-    "path": "StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql",
-    "sha256": "6e1c8d3ab17ba053001769ebb6f332fd892b3d6c262e03373e19f08f0d09cb8e"
-  },
-  {
     "path": "StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql",
-    "sha256": "85a15d14efb1cb22ec57a975d17a86ac4c760d1c995e35aed9b13365c8a6ff1c"
+    "sha256": "4d0ee18f813e87c3364f5014b02befb02b671ee7c25edab1c6d2600173258efa"
   },
   {
     "path": "StoreProcedure/spu_SeguimientoCONFIRMACION_CambiarEstado.sql",
@@ -245,6 +249,6 @@
   },
   {
     "path": "ADMINISTRACION_HYT.sql",
-    "sha256": "23811d77bbf8aac7241cf2a5ca48a68c41a49fa0f783cb2a4ce57c0e734b111b"
+    "sha256": "723e6171f6e2940f3837d7c2c9513554641157d645e85291af08da7cb58d9b06"
   }
 ]

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- Firma: FRANCO LARA | Create date: 09/12/2026 | Permite conservar la base del sueldo original para ajustes previsionales semanales y mensuales.
 -- Firma: FRANCO LARA | Create date: 24/11/2026 | Guarda importes de CTS y Gratificaciones; la cuenta CTS se administra en el maestro y el correlativo se asigna por serie.
 -- =============================================
@@ -96,7 +97,7 @@ BEGIN
                OR (ajuste.Tipo = 'DESCUENTO' AND ajuste.Importe = 0 AND ajuste.ConceptoId IS NULL)
                OR (ajuste.Presupuesto IS NOT NULL AND NOT EXISTS (
                    SELECT 1 FROM dbo.Presupuesto AS presupuesto
-                   WHERE presupuesto.NumeroPresupuesto = ajuste.Presupuesto OR presupuesto.NumeroInterno = ajuste.Presupuesto)))
+                   WHERE presupuesto.FechaEliminacion IS NULL AND (presupuesto.NumeroPresupuesto = ajuste.Presupuesto OR presupuesto.NumeroInterno = ajuste.Presupuesto))))
             THROW 51000, N'Revise fecha, presupuesto, concepto, horas e importe de los ajustes.', 1;
 
         UPDATE fila SET MinutosExtra = COALESCE(totales.Horas, 0) * 60,

@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Retira el almacenamiento de copias y el historial de impresiones de presupuestos. Deja opcional la observación al marcar Enviada o No Ganada.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Incluye la numeracion de presupuestos por series PS y PPTO y la posicion de los materiales. Exige posiciones enteras.
 -- Firma: FRANCO LARA | Create date: 30/11/2026 | Correlativo global de presupuestos y configuración de arranque.
 -- =============================================
@@ -54,7 +55,8 @@ BEGIN TRY
     SELECT LEFT(p.NumeroPresupuesto,6),MAX(TRY_CONVERT(BIGINT,SUBSTRING(p.NumeroPresupuesto,7,34))) FROM dbo.Presupuesto AS p
     WHERE p.NumeroPresupuesto NOT LIKE N'%[^0-9]%'
       AND NOT EXISTS(SELECT 1 FROM dbo.PresupuestoCorrelativoMensual AS c WHERE c.Periodo=LEFT(p.NumeroPresupuesto,6)) GROUP BY LEFT(p.NumeroPresupuesto,6);
-    ALTER TABLE dbo.Presupuesto ALTER COLUMN NumeroPresupuesto NVARCHAR(40) NOT NULL;
+    IF COLUMNPROPERTY(OBJECT_ID(N'dbo.Presupuesto'),N'NumeroPresupuesto','AllowsNull')=1
+        ALTER TABLE dbo.Presupuesto ALTER COLUMN NumeroPresupuesto NVARCHAR(40) NOT NULL;
     IF NOT EXISTS(SELECT 1 FROM sys.indexes AS i WHERE i.object_id=OBJECT_ID(N'dbo.Presupuesto') AND i.name=N'UX_Presupuesto_NumeroPresupuesto') CREATE UNIQUE INDEX UX_Presupuesto_NumeroPresupuesto ON dbo.Presupuesto(NumeroPresupuesto);
     COMMIT TRANSACTION;
 END TRY
@@ -65,6 +67,67 @@ BEGIN CATCH
 END CATCH;
 GO
 
+-- Fuente: Script/102_CorreccionesPresupuesto.sql
+USE [SistemaWebHYT];
+GO
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+IF COL_LENGTH(N'dbo.Presupuesto',N'FechaEliminacion') IS NULL
+    ALTER TABLE dbo.Presupuesto ADD FechaEliminacion DATETIME2(3) NULL;
+GO
+BEGIN TRY
+    BEGIN TRANSACTION;
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes AS i WHERE i.object_id=OBJECT_ID(N'dbo.Presupuesto')
+        AND i.name=N'UX_Presupuesto_NumeroPresupuesto' AND i.has_filter=1)
+    BEGIN
+        DROP INDEX IF EXISTS UX_Presupuesto_NumeroPresupuesto ON dbo.Presupuesto;
+        CREATE UNIQUE INDEX UX_Presupuesto_NumeroPresupuesto ON dbo.Presupuesto(NumeroPresupuesto)
+            WHERE FechaEliminacion IS NULL;
+    END;
+
+    DECLARE @Nuevos TABLE (Codigo NVARCHAR(100));
+    INSERT INTO dbo.Permiso (Codigo,Descripcion)
+    OUTPUT inserted.Codigo INTO @Nuevos(Codigo)
+    SELECT permiso.Codigo,permiso.Descripcion
+    FROM (VALUES (N'PRESUPUESTOS.CAMBIAR_TIPO',N'Cambiar tipo de atención de un presupuesto registrado'),
+                 (N'PRESUPUESTOS.ELIMINAR',N'Eliminar un presupuesto registrado')) AS permiso(Codigo,Descripcion)
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.Permiso AS actual WHERE actual.Codigo=permiso.Codigo);
+
+    INSERT INTO dbo.RolPermiso (RoleId,CodigoPermiso)
+    SELECT rol.Id,nuevo.Codigo FROM dbo.AspNetRoles AS rol CROSS JOIN @Nuevos AS nuevo
+    WHERE rol.NormalizedName=N'ADMINISTRADOR';
+
+    DROP PROCEDURE IF EXISTS dbo.spu_Presupuesto_ObtenerImpresion;
+    DROP PROCEDURE IF EXISTS dbo.spu_Presupuesto_ListarImpresiones;
+    -- Una base con copias históricas requiere una purga autorizada por separado.
+    IF OBJECT_ID(N'dbo.ImpresionPresupuesto',N'U') IS NOT NULL
+        EXEC sys.sp_executesql N'IF NOT EXISTS (SELECT 1 FROM dbo.ImpresionPresupuesto WITH (TABLOCKX,HOLDLOCK)) DROP TABLE dbo.ImpresionPresupuesto;';
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
+    SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
+    RAISERROR (@ErrorMessage,@ErrorSeverity,@ErrorState);
+END CATCH;
+GO
+
+-- Fuente: Funciones/fn_Presupuesto_NumeroSerie.sql
+USE [SistemaWebHYT];
+GO
+CREATE OR ALTER FUNCTION dbo.fn_Presupuesto_NumeroSerie(@Tipo NVARCHAR(20), @Secuencia BIGINT)
+RETURNS NVARCHAR(40)
+AS
+BEGIN
+    RETURN CASE WHEN @Secuencia>0 THEN
+        CONCAT(CASE WHEN @Tipo=N'EMERGENCIA' THEN N'PS ' ELSE N'PPTO ' END,
+            CASE WHEN @Secuencia<1000000 THEN RIGHT(CONCAT(N'000000',@Secuencia),6)
+                 ELSE CONVERT(NVARCHAR(20),@Secuencia) END) END;
+END;
+GO
 
 -- Fuente: Script/027_NombreTipoServicioPresupuesto.sql
 USE [SistemaWebHYT];
@@ -98,10 +161,6 @@ IF COL_LENGTH(N'dbo.PresupuestoPartida',N'OrigenPrecio') IS NULL
     ALTER TABLE dbo.PresupuestoPartida ADD OrigenPrecio NVARCHAR(20) NOT NULL CONSTRAINT DF_Partida_Origen DEFAULT N'MANUAL' WITH VALUES;
 IF COL_LENGTH(N'dbo.PresupuestoPartida',N'MotivoPrecioManual') IS NULL
     ALTER TABLE dbo.PresupuestoPartida ADD MotivoPrecioManual NVARCHAR(300) NULL;
-IF COL_LENGTH(N'dbo.ImpresionPresupuesto',N'ContenidoHTML') IS NULL
-    ALTER TABLE dbo.ImpresionPresupuesto ADD ContenidoHTML NVARCHAR(MAX) NULL;
-IF COL_LENGTH(N'dbo.ImpresionPresupuesto',N'SHA256') IS NULL
-    ALTER TABLE dbo.ImpresionPresupuesto ADD SHA256 CHAR(64) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Revision_EmpresaJSON')
     ALTER TABLE dbo.PresupuestoRevision WITH CHECK ADD CONSTRAINT CK_Revision_EmpresaJSON CHECK (EmpresaSnapshotJson IS NULL OR ISJSON(EmpresaSnapshotJson)=1);
@@ -114,7 +173,6 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Partida_DosDe
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_GuiaPartida_DosDecimales')
     ALTER TABLE dbo.GuiaPartida WITH CHECK ADD CONSTRAINT CK_GuiaPartida_DosDecimales CHECK (Cantidad=ROUND(Cantidad,2));
 GO
-
 
 -- Fuente: StoreProcedure/spu_Presupuesto_AyudaTarifario.sql
 USE [SistemaWebHYT];
@@ -203,7 +261,7 @@ BEGIN
             THROW 51300,N'[HYT_PERMISO] No tiene permiso para cambiar el estado.',1;
         IF @FechaEvento IS NULL OR NULLIF(LTRIM(RTRIM(@Responsable)),N'') IS NULL OR @NuevoEstado IS NULL
             THROW 51318,N'[HYT_VALIDACION] Indica fecha y responsable de la acción.',1;
-        IF @NuevoEstado IN (N'OBSERVADO',N'RECHAZADO',N'CANCELADO') AND NULLIF(LTRIM(RTRIM(@Motivo)),N'') IS NULL
+        IF @NuevoEstado IN (N'OBSERVADO',N'RECHAZADO') AND NULLIF(LTRIM(RTRIM(@Motivo)),N'') IS NULL
             THROW 51318,N'[HYT_VALIDACION] Indica el motivo del cambio de estado.',1;
         BEGIN TRANSACTION;
         SET @Propia=1;
@@ -1011,35 +1069,6 @@ END;
 GO
 
 
--- Fuente: StoreProcedure/spu_Presupuesto_ListarImpresiones.sql
-USE [SistemaWebHYT];
-GO
-CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_ListarImpresiones
-    @UsuarioId NVARCHAR(128),@RevisionId BIGINT,@Pagina INT=1
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        IF (SELECT COUNT(DISTINCT permiso.CodigoPermiso) FROM dbo.AspNetUsers AS usuario INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
-            INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId
-            WHERE usuario.Id=@UsuarioId AND usuario.Activo=1 AND permiso.CodigoPermiso IN (N'PRESUPUESTOS.CONSULTAR',N'REPORTES.CONSULTAR'))<>2
-            THROW 51300,N'[HYT_PERMISO] No tiene permiso para consultar impresiones.',1;
-        IF @Pagina<1 OR @Pagina>100000000 THROW 51301,N'[HYT_VALIDACION] Página no válida.',1;
-        SELECT impresion.ImpresionId,impresion.RevisionId,revision.PresupuestoId,impresion.Formato,impresion.VersionFormato,impresion.FechaRegistro,usuario.Nombres AS Usuario
-        FROM dbo.ImpresionPresupuesto AS impresion INNER JOIN dbo.PresupuestoRevision AS revision ON revision.RevisionId=impresion.RevisionId
-        INNER JOIN dbo.AspNetUsers AS usuario ON usuario.Id=impresion.UsuarioRegistro WHERE impresion.RevisionId=@RevisionId
-        ORDER BY impresion.ImpresionId DESC OFFSET (CONVERT(BIGINT,@Pagina)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY;
-        SELECT COUNT_BIG(1) AS Total FROM dbo.ImpresionPresupuesto AS impresion WHERE impresion.RevisionId=@RevisionId;
-    END TRY
-    BEGIN CATCH
-        DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
-        SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
-        RAISERROR (@ErrorMessage,@ErrorSeverity,@ErrorState);
-    END CATCH
-END;
-GO
-
-
 -- Fuente: Tablas/ReferenciaComprobanteHistorial.sql
 USE [SistemaWebHYT];
 GO
@@ -1181,41 +1210,12 @@ END;
 GO
 
 
--- Fuente: StoreProcedure/spu_Presupuesto_ObtenerImpresion.sql
-USE [SistemaWebHYT];
-GO
-CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_ObtenerImpresion
-    @UsuarioId NVARCHAR(128),@ImpresionId BIGINT,@Descargar BIT=0
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        IF @Descargar=1 AND dbo.fn_HYTPermiso(@UsuarioId,N'PRESUPUESTOS.DESCARGAR')=0
-            THROW 51700,N'[HYT_PERMISO] No tiene permiso para descargar el presupuesto.',1;
-        IF (SELECT COUNT(DISTINCT permiso.CodigoPermiso) FROM dbo.AspNetUsers AS usuario INNER JOIN dbo.AspNetUserRoles AS rol ON rol.UserId=usuario.Id
-            INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId
-            WHERE usuario.Id=@UsuarioId AND usuario.Activo=1 AND permiso.CodigoPermiso IN (N'PRESUPUESTOS.CONSULTAR',N'REPORTES.CONSULTAR'))<>2
-            THROW 51300,N'[HYT_PERMISO] No tiene permiso para consultar impresiones.',1;
-        SELECT impresion.ImpresionId,impresion.RevisionId,revision.PresupuestoId,impresion.Formato,impresion.VersionFormato,impresion.FechaRegistro,
-            usuario.Nombres AS Usuario,impresion.ContenidoHTML,impresion.SHA256
-        FROM dbo.ImpresionPresupuesto AS impresion INNER JOIN dbo.PresupuestoRevision AS revision ON revision.RevisionId=impresion.RevisionId
-        INNER JOIN dbo.AspNetUsers AS usuario ON usuario.Id=impresion.UsuarioRegistro WHERE impresion.ImpresionId=@ImpresionId;
-    END TRY
-    BEGIN CATCH
-        DECLARE @ErrorMessage NVARCHAR(4000),@ErrorSeverity INT,@ErrorState INT;
-        SELECT @ErrorMessage=ERROR_MESSAGE(),@ErrorSeverity=ERROR_SEVERITY(),@ErrorState=ERROR_STATE();
-        RAISERROR (@ErrorMessage,@ErrorSeverity,@ErrorState);
-    END CATCH
-END;
-GO
-
-
 -- Fuente: StoreProcedure/spu_Presupuesto_RegistrarImpresion.sql
 USE [SistemaWebHYT];
 GO
 CREATE OR ALTER PROCEDURE dbo.spu_Presupuesto_RegistrarImpresion
     @UsuarioId NVARCHAR(128),@CorrelacionId UNIQUEIDENTIFIER,@RevisionId BIGINT,@VersionOriginal BINARY(8),
-    @Formato NVARCHAR(10),@VersionFormato NVARCHAR(20),@ContenidoHTML NVARCHAR(MAX)
+    @Formato NVARCHAR(10),@VersionFormato NVARCHAR(20)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -1229,22 +1229,19 @@ BEGIN
             INNER JOIN dbo.RolPermiso AS permiso ON permiso.RoleId=rol.RoleId
             WHERE usuario.Id=@UsuarioId AND usuario.Activo=1 AND permiso.CodigoPermiso IN (N'PRESUPUESTOS.CONSULTAR',N'REPORTES.CONSULTAR'))<>2
             THROW 51300,N'[HYT_PERMISO] No tiene permiso para generar impresiones.',1;
-        IF @Formato IS NULL OR @Formato NOT IN (N'ANTERIOR',N'NUEVO') OR NULLIF(@VersionFormato,N'') IS NULL OR @ContenidoHTML IS NULL
-            OR LEN(@ContenidoHTML)<100 OR LEN(@ContenidoHTML)>2000000 OR LOWER(LEFT(@ContenidoHTML,15))<>N'<!doctype html>'
-            THROW 51322,N'[HYT_VALIDACION] Formato o contenido de impresión no válido.',1;
+        IF @Formato IS NULL OR @Formato NOT IN (N'ANTERIOR',N'NUEVO') OR NULLIF(@VersionFormato,N'') IS NULL
+            THROW 51322,N'[HYT_VALIDACION] Formato de impresión no válido.',1;
         BEGIN TRANSACTION;
         SET @Propia=1;
         DECLARE @Estado NVARCHAR(20);
-        SELECT @Estado=revision.Estado FROM dbo.PresupuestoRevision AS revision WITH (UPDLOCK,HOLDLOCK) WHERE revision.RevisionId=@RevisionId AND revision.VersionFila=@VersionOriginal;
+        SELECT @Estado=revision.Estado FROM dbo.PresupuestoRevision AS revision WITH (UPDLOCK,HOLDLOCK)
+        INNER JOIN dbo.Presupuesto AS p WITH (HOLDLOCK) ON p.PresupuestoId=revision.PresupuestoId AND p.FechaEliminacion IS NULL
+        WHERE revision.RevisionId=@RevisionId AND revision.VersionFila=@VersionOriginal;
         IF @Estado IS NULL THROW 51309,N'[HYT_CONCURRENCIA] La revisión cambió mientras se generaba la impresión. Vuelve a consultarla.',1;
-        DECLARE @Huella CHAR(64)=CONVERT(CHAR(64),HASHBYTES('SHA2_256',CONVERT(VARBINARY(MAX),@ContenidoHTML)),2);
-        INSERT INTO dbo.ImpresionPresupuesto (RevisionId,Formato,VersionFormato,ContenidoHTML,SHA256,UsuarioRegistro)
-        VALUES (@RevisionId,@Formato,@VersionFormato,@ContenidoHTML,@Huella,@UsuarioId);
-        DECLARE @ImpresionId BIGINT=CONVERT(BIGINT,SCOPE_IDENTITY()),@Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@RevisionId),@Cambios NVARCHAR(MAX);
-        SET @Cambios=(SELECT @ImpresionId AS ImpresionId,@Formato AS Formato,@VersionFormato AS VersionFormato,@Huella AS SHA256 FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
+        DECLARE @Registro NVARCHAR(100)=CONVERT(NVARCHAR(100),@RevisionId),@Cambios NVARCHAR(MAX);
+        SET @Cambios=(SELECT @Formato AS Formato,@VersionFormato AS VersionFormato FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
         EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@CorrelacionId,N'PresupuestoRevision',@Registro,N'GENERAR_IMPRESION',@Estado,@Estado,NULL,NULL,@Cambios;
         COMMIT TRANSACTION;
-        SELECT @ImpresionId AS ImpresionId;
     END TRY
     BEGIN CATCH
         IF @Propia=1 AND XACT_STATE()<>0 ROLLBACK TRANSACTION;
@@ -1254,7 +1251,6 @@ BEGIN
     END CATCH
 END;
 GO
-
 
 -- Fuente: StoreProcedure/spu_ConfiguracionHYT_Guardar.sql
 USE [SistemaWebHYT];
@@ -1353,9 +1349,7 @@ GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_CambiarEstado TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_DatosIniciales TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Guardar TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Listar TO hyt_app_executor;
-GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_ListarImpresiones TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_Obtener TO hyt_app_executor;
-GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_ObtenerImpresion TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_Presupuesto_RegistrarImpresion TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_ConfiguracionHYT_Guardar TO hyt_app_executor;
 GRANT EXECUTE ON OBJECT::dbo.spu_ConfiguracionHYT_Obtener TO hyt_app_executor;

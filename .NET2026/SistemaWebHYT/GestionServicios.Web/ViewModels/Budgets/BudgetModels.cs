@@ -35,3 +35,29 @@ public sealed class BudgetStateInput
     public string? Reason { get; set; }
     public string? ReturnUrl { get; set; }
 }
+
+public sealed record BudgetCorrection(BudgetRecord Record, string Operation, string ReturnUrl)
+{
+    public const string ChangeType = "CAMBIAR_TIPO";
+    public const string Delete = "ELIMINAR";
+    public bool IsDelete => Operation == Delete;
+    public bool IsEmergency => Record.Text("TipoAtencion") == "EMERGENCIA";
+    public bool ReleaseNumber => Record.Data.GetProperty("LiberaNumero").ValueKind == JsonValueKind.True;
+    public string? NextNumber => IsDelete ? null : Record.Text("NumeroDestino");
+
+    public static bool Allows(BudgetRecord record, string operation)
+    {
+        var revision = record.Revision;
+        if (BudgetStates.Current(record) != "BORRADOR" || BudgetRecord.Text(revision, "Estado") != "BORRADOR"
+            || BudgetRecord.Text(revision, "FechaEnvio") != "" || record.Text("GuiaId") != "" || record.Text("OrdenCompraId") != ""
+            || record.Data.GetProperty("Revisiones")[0].GetProperty("RevisionId").GetInt64() != revision.GetProperty("RevisionId").GetInt64()
+            || !record.Data.TryGetProperty("LiberaNumero", out var release) || release.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return false;
+        return operation switch
+        {
+            ChangeType => !string.IsNullOrWhiteSpace(record.Text("NumeroDestino")),
+            Delete => record.Data.TryGetProperty("PuedeEliminar", out var allowed) && allowed.ValueKind == JsonValueKind.True,
+            _ => false
+        };
+    }
+}

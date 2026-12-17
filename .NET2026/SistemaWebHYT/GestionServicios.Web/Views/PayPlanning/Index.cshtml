@@ -1,4 +1,4 @@
-@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra trabajadores, banco e importes en la selección BCP y habilita la constancia individual cuando se confirma el abono. Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Muestra trabajadores, banco e importes en la selección BCP y habilita la constancia individual cuando se confirma el abono. Permite elegir dónde guardar el archivo. Usa el atributo exclusivo de descarga. Actualiza la explicación de la precarga quincenal sin cargos previsionales automáticos. *@
 @* Firma: FRANCO LARA | Create date: 09/12/2026 | Selecciona períodos semanales completos según la hora de Perú y conserva la base del sueldo original para los ajustes previsionales. *@
 @* Firma: FRANCO LARA - 03/12/2026 | Presenta el período y los pagos confirmados en tarjetas separadas. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Aplica el aviso verde a las confirmaciones de guardado. Ofrece Visualizar y Descargar para cada adjunto del pago. Reabre la confirmación con el detalle de la validación. *@
@@ -131,7 +131,7 @@
         <p data-plan-confirm-warning role="status" hidden>Guarda los cambios antes de imprimir, exportar o confirmar el pago.</p>
         @if (plan.PlanId is null && quincenal)
         {
-            <p>La precarga divide el sueldo mensual en dos pagos. La asignación familiar y el descuento AFP u ONP se aplican en la segunda quincena.</p>
+            <p>La precarga divide el sueldo mensual en dos pagos. La asignación familiar se aplica en la segunda quincena.</p>
         }
         else if (plan.PlanId is null)
         {

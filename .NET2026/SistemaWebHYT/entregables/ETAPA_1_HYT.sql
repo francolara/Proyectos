@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Retira el almacenamiento de copias y el historial de impresiones de presupuestos.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Exige posiciones enteras.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -1168,32 +1169,6 @@ BEGIN
         CONSTRAINT PK_ConfirmacionArchivo PRIMARY KEY (ConfirmacionId, ArchivoId),
         CONSTRAINT FK_ConfirmacionArchivo_Owner FOREIGN KEY (ConfirmacionId) REFERENCES dbo.ConfirmacionFacturacion(ConfirmacionId),
         CONSTRAINT FK_ConfirmacionArchivo_Archivo FOREIGN KEY (ArchivoId) REFERENCES dbo.ArchivoAdjunto(ArchivoId)
-    );
-END;
-GO
-
-
--- Fuente: Tablas/ImpresionPresupuesto.sql
-USE [SistemaWebHYT];
-GO
-SET NOCOUNT ON;
-IF OBJECT_ID(N'dbo.ImpresionPresupuesto', N'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.ImpresionPresupuesto
-    (
-        ImpresionId BIGINT IDENTITY NOT NULL CONSTRAINT PK_ImpresionPresupuesto PRIMARY KEY,
-        RevisionId BIGINT NOT NULL,
-        Formato NVARCHAR(10) NOT NULL,
-        VersionFormato NVARCHAR(20) NOT NULL,
-        CONSTRAINT FK_Impresion_Revision FOREIGN KEY (RevisionId) REFERENCES dbo.PresupuestoRevision(RevisionId),
-        CONSTRAINT CK_Impresion_Formato CHECK (Formato IN (N'ANTERIOR', N'NUEVO')),
-        FechaRegistro DATETIME2(3) NOT NULL CONSTRAINT DF_ImpresionPresupuesto_Registro DEFAULT SYSUTCDATETIME(),
-        UsuarioRegistro NVARCHAR(128) NOT NULL,
-        FechaActualizacion DATETIME2(3) NULL,
-        UsuarioActualizacion NVARCHAR(128) NULL,
-        VersionFila ROWVERSION NOT NULL,
-        CONSTRAINT FK_ImpresionPresupuesto_Autor FOREIGN KEY (UsuarioRegistro) REFERENCES dbo.AspNetUsers(Id),
-        CONSTRAINT FK_ImpresionPresupuesto_Editor FOREIGN KEY (UsuarioActualizacion) REFERENCES dbo.AspNetUsers(Id)
     );
 END;
 GO

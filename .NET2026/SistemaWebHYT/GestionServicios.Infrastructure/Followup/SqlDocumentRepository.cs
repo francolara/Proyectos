@@ -24,16 +24,19 @@ public sealed class SqlDocumentRepository(SqlConnectionFactory connections):IDoc
         {throw new MaintenanceException("Un importe o texto excede su longitud permitida. Revisa los datos.");}
     }
     private static string? Text(SqlDataReader reader,int index)=>reader.IsDBNull(index)?null:reader.GetString(index);
-    public Task<DocumentPage> ListAsync(DocumentKind kind,string actor,DateTimeOffset from,DateTimeOffset until,string? search,int page,string? state,bool? confirmed,CancellationToken ct,string? client=null,string? store=null,bool pendingConfirmation=false,bool pendingInvoice=false)
+    public Task<DocumentPage> ListAsync(DocumentKind kind,string actor,DateTimeOffset from,DateTimeOffset until,string? search,int page,string? state,bool? confirmed,CancellationToken ct,string? client=null,string? store=null,bool pendingConfirmation=false,bool pendingInvoice=false,long? clientId=null,long? storeId=null,bool pendingUpload=false)
         =>Execute(kind,"Listar",actor,p=>
         {
             p.Add("@Desde",SqlDbType.DateTime2).Value=from.UtcDateTime;p.Add("@HastaExclusiva",SqlDbType.DateTime2).Value=until.UtcDateTime;
             p.Add("@Cliente",SqlDbType.NVarChar,200).Value=(object?)client??DBNull.Value;p.Add("@Tienda",SqlDbType.NVarChar,200).Value=(object?)store??DBNull.Value;
             p.Add("@Busqueda",SqlDbType.NVarChar,200).Value=(object?)search??DBNull.Value;p.Add("@Pagina",SqlDbType.Int).Value=page;
             p.Add("@Estado",SqlDbType.NVarChar,40).Value=(object?)state??DBNull.Value;p.Add("@Confirmada",SqlDbType.Bit).Value=(object?)confirmed??DBNull.Value;
+            if (clientId.HasValue) p.Add("@ClienteId",SqlDbType.BigInt).Value=clientId.Value;
+            if (storeId.HasValue) p.Add("@TiendaId",SqlDbType.BigInt).Value=storeId.Value;
             if(kind.Code=="OC"){
                 p.Add("@PendienteConfirmacion",SqlDbType.Bit).Value=pendingConfirmation;
                 p.Add("@PendienteFacturar",SqlDbType.Bit).Value=pendingInvoice;
+                if (pendingUpload) p.Add("@PendienteSubida",SqlDbType.Bit).Value=true;
             }
         },async command=>
         {
@@ -69,6 +72,14 @@ public sealed class SqlDocumentRepository(SqlConnectionFactory connections):IDoc
             await using var reader=await command.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
             return new DocumentSaved(reader.GetInt64(0),reader.IsDBNull(1)?null:reader.GetInt64(1));
         },ct);
+    public Task<int> MarkUploadAsync(string actor, DateOnly date, IReadOnlyList<OrderVersion> orders, CancellationToken ct) =>
+        Execute(DocumentKind.Resolve("oc-cliente"), "MarcarSubida", actor, parameters =>
+        {
+            parameters.Add("@Fecha", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
+            parameters.Add("@Seleccion", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(
+                orders.Select(order => new { order.Id, Version = Convert.ToHexString(order.Version) }));
+        }, async command => Convert.ToInt32(await command.ExecuteScalarAsync(ct)), ct);
+
     public Task ChangeStateAsync(DocumentKind kind,string actor,long id,long parentId,byte[] parentVersion,byte[] originalVersion,Guid operation,string state,DateOnly eventDate,string responsible,string? reason,CancellationToken ct)
         =>Execute(kind,"CambiarEstado",actor,p=>
         {

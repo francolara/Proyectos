@@ -1,3 +1,4 @@
+// Firma: FRANCO LARA | Create date: 13/12/2026 | Envía el nombre elegido en Unir PDF al diálogo Guardar como.
 // Firma: FRANCO LARA | Create date: 10/12/2026 | Permite elegir el destino del PDF unificado.
 // Firma: FRANCO LARA | Create date: 08/12/2026 | Ordena los PDF y permite elegir o editar el nombre del archivo descargado.
 const utility = document.querySelector("[data-pdf-merge]");
@@ -168,7 +169,7 @@ downloadButton.addEventListener("click", async () => {
     const downloadName = (name || "PDF-unificado") + ".pdf";
     downloadButton.disabled = true;
     try {
-        const destination = await window.hytSaveFile.choose(downloadName);
+        const destination = await window.hytSaveFile.choosePdfDestination(downloadName);
         if (!destination) { finish(); return; }
         status.textContent = "Preparando el PDF…";
         worker = new Worker(utility.dataset.workerUrl);

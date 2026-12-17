@@ -1,18 +1,34 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | El listado de OC abre la preparación para confirmación en una pestaña y el marcado de subida a plataforma en un diálogo. Usa el sombreado alterno común en los listados de seguimiento. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Separa los parámetros de impresión de la paginación. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Agrega la impresión del listado filtrado. *@
 @* Firma: FRANCO LARA - 06/11/2026 | KPI por estado OC bajo el título y controles de pendientes. *@
 @{ViewData["Wide"]=true;}
 @using GestionServicios.Web.ViewModels.Followup
+@using GestionServicios.Web.Security
 @model DocumentListModel
 @* Firma: FRANCO LARA - 03/11/2026 | Listado documental con grilla compartida, fechas y responsables. *@
 @* Firma: FRANCO LARA - 05/11/2026 | Listado al ancho disponible y acciones uniformes. *@
 @{ViewData["Title"]=Model.Kind.Title;}
 <header class="hyt-page-header"><div><h1>@Model.Kind.Title</h1><p>Documentos registrados por cliente y tienda.</p></div>
+<div class="hyt-filters-actions">
+@if (Model.Kind.Code == "OC" && User.HasClaim(AccessService.PermissionClaim, "OC_CLIENTE.MODIFICAR"))
+{
+    var upload = Model.Grid.QueryFor(Model.Grid.Page);
+    upload["uploadBatch"] = "true";
+    upload["returnUrl"] = Context.Request.Path + Context.Request.QueryString;
+    <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@upload" data-document-open>Marcar subida a plataforma</a>
+}
 @if ((Model.Kind.Code is "OC" or "GUIA") && User.HasClaim(GestionServicios.Web.Security.AccessService.PermissionClaim, "REPORTES.IMPRIMIR"))
 {
     <a class="hyt-button-secondary" asp-action="Index" asp-all-route-data="@Model.Grid.PrintQuery()" target="_blank" rel="noopener">Imprimir listado</a>
 }
-</header>
+</div></header>
 @if(Model.Kpis is {Count:>0}){<partial name="_StateKpis" model="Model.Kpis" />}
 <partial name="_Filters" model="Model.Filter" />
 <partial name="_Grid" model="Model.Grid" />
+@section Scripts {
+    @if (Model.Kind.Code == "OC" && User.HasClaim(AccessService.PermissionClaim, "OC_CLIENTE.MODIFICAR"))
+    {
+        <script type="module" src="~/hyt-oc-platform-upload.js" asp-append-version="true"></script>
+    }
+}

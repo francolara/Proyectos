@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- Firma: FRANCO LARA | Create date: 10/12/2026 | Fija ANSI_NULLS y QUOTED_IDENTIFIER al instalar el procedimiento para evitar el error 1934.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Protege los datos financieros de facturas con cobros registrados. Usa el correlativo de clientes para el alta desde comprobantes.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Permite editar ventas con versión de fila, conserva XML y audita los cambios. Extiende edición a compras, protege saldos y valida las series configuradas de venta.
@@ -173,7 +174,7 @@ BEGIN
                 EXEC dbo.spu_RegistrarAuditoria @UsuarioId,@OperacionCliente,N'Cliente',@RegistroCliente,N'CREAR';
             END;
             IF @ClienteId IS NULL THROW 51601,N'[HYT_VALIDACION] El cliente del comprobante debe existir y estar activo.',1;
-            IF EXISTS(SELECT 1 FROM OPENJSON(@Presupuestos) AS seleccionado LEFT JOIN dbo.Presupuesto AS p ON p.PresupuestoId=TRY_CONVERT(BIGINT,seleccionado.value)
+            IF EXISTS(SELECT 1 FROM OPENJSON(@Presupuestos) AS seleccionado LEFT JOIN dbo.Presupuesto AS p WITH (HOLDLOCK) ON p.FechaEliminacion IS NULL AND p.PresupuestoId=TRY_CONVERT(BIGINT,seleccionado.value)
                 WHERE p.PresupuestoId IS NULL OR p.ClienteId<>@ClienteId)
                 THROW 51601,N'[HYT_VALIDACION] Los presupuestos deben pertenecer al cliente del comprobante.',1;
         END

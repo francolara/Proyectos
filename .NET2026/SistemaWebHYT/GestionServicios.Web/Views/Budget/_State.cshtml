@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 17/12/2026 | Muestra la observación como opcional para ambos cambios de estado. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Pide fecha y observación para el único cambio disponible en cada caso. Pide la hora local al marcar Enviada. *@
 @using GestionServicios.Web.ViewModels.Budgets
 @model BudgetStateModel
@@ -27,8 +28,8 @@
                 </div>
             }
             <div class="hyt-field">
-                <label for="budget-state-reason">Observación *</label>
-                <textarea id="budget-state-reason" name="Reason" maxlength="2000" rows="3" required></textarea>
+                <label for="budget-state-reason">Observación (opcional)</label>
+                <textarea id="budget-state-reason" name="Reason" maxlength="2000" rows="3"></textarea>
             </div>
         </div>
         <p data-document-error role="alert"></p>

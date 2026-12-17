@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Invalida la versión de edición al agregar presupuestos vinculados.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Operaciones de provisiones de compras y comprobantes de venta.
 -- Firma: FRANCO LARA | Create date: 11/11/2026 | Asocia o retira la orden de compra de una venta registrada.
@@ -32,7 +33,7 @@ BEGIN
         ELSE IF @EsVenta=1
         BEGIN
             IF NOT EXISTS(SELECT 1 FROM OPENJSON(@Ids)) OR EXISTS(
-                SELECT 1 FROM OPENJSON(@Ids) AS elegido LEFT JOIN dbo.Presupuesto AS p ON p.PresupuestoId=TRY_CONVERT(BIGINT,elegido.value)
+                SELECT 1 FROM OPENJSON(@Ids) AS elegido LEFT JOIN dbo.Presupuesto AS p WITH (HOLDLOCK) ON p.FechaEliminacion IS NULL AND p.PresupuestoId=TRY_CONVERT(BIGINT,elegido.value)
                 WHERE p.PresupuestoId IS NULL OR p.ClienteId<>@Cliente)
                 THROW 51601,N'[HYT_VALIDACION] Selecciona presupuestos del cliente.',1;
             INSERT INTO dbo.ComprobanteHYTPresupuesto(ComprobanteId,PresupuestoId)
@@ -60,7 +61,7 @@ BEGIN
                     RETURN;
                 END;
                 IF @Importe IS NULL OR @Importe<=0 OR NULLIF(LTRIM(RTRIM(@Descripcion)),N'') IS NULL
-                    OR NOT EXISTS(SELECT 1 FROM dbo.Presupuesto WHERE PresupuestoId=@PresupuestoId)
+                    OR NOT EXISTS(SELECT 1 FROM dbo.Presupuesto WITH (HOLDLOCK) WHERE PresupuestoId=@PresupuestoId AND FechaEliminacion IS NULL)
                     OR @Importe+COALESCE((SELECT SUM(costo.Importe) FROM dbo.ComprobanteHYTCosto AS v INNER JOIN dbo.CostoProveedorPresupuesto AS costo ON costo.CostoProveedorId=v.CostoProveedorId WHERE v.ComprobanteId=@Id),0)>@Total
                     THROW 51601,N'[HYT_VALIDACION] Revisa el presupuesto, la descripción y el saldo disponible para registrar el costo.',1;
                 DECLARE @OperacionCosto UNIQUEIDENTIFIER=COALESCE(@OperacionId,NEWID()),@CostoId BIGINT;

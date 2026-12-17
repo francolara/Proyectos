@@ -1,3 +1,5 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
+-- Firma: FRANCO LARA | Create date: 12/12/2026 | Incluye el FICO de la tienda en las filas de expedientes pendientes.
 -- Firma: FRANCO LARA | Create date: 02/12/2026 | Cuenta los estados comerciales y la cobertura de los presupuestos ganados. Presenta el avance de OC con las mismas fuentes del listado.
 -- Firma: FRANCO LARA | Create date: 17/11/2026 | Consulta la referencia vigente como fuente de facturación de la OC.
 -- Firma: FRANCO LARA | Create date: 10/11/2026 | Incluye comprobantes de venta vinculados en los indicadores de facturación. Consolida los eventos de facturación por OC sin duplicados.
@@ -31,7 +33,7 @@ BEGIN
         SELECT p.PresupuestoId,p.NumeroPresupuesto AS NumeroInterno,p.FechaRegistro,p.TipoAtencion,revision.RevisionId,revision.NumeroRevision,revision.ClienteNombre,revision.TiendaNombre,flujo.Estado,revision.CodigoMoneda,revision.Total
         INTO #Presupuestos FROM dbo.Presupuesto AS p CROSS APPLY(SELECT TOP(1) r.RevisionId,r.NumeroRevision,r.ClienteNombre,r.TiendaNombre,r.Estado,r.FechaEnvio,r.CodigoMoneda,r.Total FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS revision
         CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,revision.Estado,revision.FechaEnvio) AS flujo
-        WHERE @VerPresupuesto=1 AND p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva AND (@Cliente IS NULL OR revision.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR revision.TiendaNombre LIKE N'%'+@Tienda+N'%');
+        WHERE p.FechaEliminacion IS NULL AND @VerPresupuesto=1 AND p.FechaRegistro>=@Desde AND p.FechaRegistro<@HastaExclusiva AND (@Cliente IS NULL OR revision.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR revision.TiendaNombre LIKE N'%'+@Tienda+N'%');
         SELECT oc.OrdenCompraId,oc.PresupuestoId,oc.NumeroRegistroInterno,oc.NumeroOCCliente,oc.FechaRegistro,oc.Estado,flujoOC.Estado AS EstadoComercial,revision.CodigoMoneda,revision.Total,revision.ClienteNombre,revision.TiendaNombre,p.NumeroPresupuesto AS PresupuestoNumero,
             guia.GuiaId,guia.NumeroActa,guia.Estado AS EstadoGuia,ejecucion.Estado AS EstadoEjecucion,confirmacion.ConfirmacionId,referencia.ReferenciaId
         INTO #Ordenes FROM dbo.OrdenCompraCliente AS oc INNER JOIN dbo.Presupuesto AS p ON p.PresupuestoId=oc.PresupuestoId INNER JOIN dbo.PresupuestoRevision AS revision ON revision.RevisionId=oc.RevisionId
@@ -48,16 +50,17 @@ BEGIN
         IF @PaginaPendientes<1 OR @PaginaPendientes>100000000 THROW 51601,N'[HYT_VALIDACION] Página no válida.',1;
         DECLARE @VerPendientes BIT=0;
         IF @VerPresupuesto=1 AND @VerOC=1 AND @VerGuia=1 SET @VerPendientes=1;
-        SELECT p.PresupuestoId AS Id,p.NumeroPresupuesto AS Numero,p.FechaRegistro,p.TipoAtencion,revision.ClienteNombre,revision.TiendaNombre,
+        SELECT p.PresupuestoId AS Id,p.NumeroPresupuesto AS Numero,p.FechaRegistro,p.TipoAtencion,revision.ClienteNombre,revision.TiendaNombre,tienda.CentroSAPFICO AS TiendaCentroSAPFICO,
             CONVERT(BIT,CASE WHEN oc.OrdenCompraId IS NULL THEN 1 ELSE 0 END) AS SinOC,CONVERT(BIT,CASE WHEN guia.GuiaId IS NULL THEN 1 ELSE 0 END) AS SinGuia,
             CONVERT(BIT,CASE WHEN p.TipoAtencion=N'EMERGENCIA' AND flujo.Estado IN (N'BORRADOR',N'ENVIADO') THEN 1 ELSE 0 END) AS EmergenciaPorRegularizar,
             DATEDIFF(DAY,CONVERT(DATE,DATEADD(HOUR,-5,p.FechaRegistro)),CONVERT(DATE,DATEADD(HOUR,-5,SYSUTCDATETIME()))) AS DiasPendiente
         INTO #Pendientes FROM dbo.Presupuesto AS p
         CROSS APPLY(SELECT TOP(1) r.ClienteNombre,r.TiendaNombre,r.Estado,r.FechaEnvio FROM dbo.PresupuestoRevision AS r WHERE r.PresupuestoId=p.PresupuestoId ORDER BY r.NumeroRevision DESC) AS revision
         CROSS APPLY dbo.fn_Presupuesto_Estado(p.PresupuestoId,revision.Estado,revision.FechaEnvio) AS flujo
+        LEFT JOIN dbo.Tienda AS tienda ON tienda.TiendaId=p.TiendaId
         LEFT JOIN dbo.OrdenCompraCliente AS oc ON oc.PresupuestoId=p.PresupuestoId AND oc.Estado<>N'CANCELADA'
         LEFT JOIN dbo.GuiaConformidad AS guia ON guia.PresupuestoId=p.PresupuestoId
-        WHERE @VerPendientes=1 AND flujo.Estado<>N'CANCELADO' AND p.FechaRegistro<@HastaExclusiva
+        WHERE p.FechaEliminacion IS NULL AND @VerPendientes=1 AND flujo.Estado<>N'CANCELADO' AND p.FechaRegistro<@HastaExclusiva
             AND (@Cliente IS NULL OR revision.ClienteNombre LIKE N'%'+@Cliente+N'%') AND (@Tienda IS NULL OR revision.TiendaNombre LIKE N'%'+@Tienda+N'%')
             AND (oc.OrdenCompraId IS NULL OR guia.GuiaId IS NULL OR (p.TipoAtencion=N'EMERGENCIA' AND flujo.Estado IN (N'BORRADOR',N'ENVIADO')));
         SELECT evento.FechaRegistro,evento.Tipo INTO #Eventos
@@ -71,7 +74,7 @@ BEGIN
         SELECT (SELECT @VerPresupuesto AS VerPresupuestos,@VerOC AS VerOC,@VerPendientes AS VerPendientes,SYSUTCDATETIME() AS ActualizadoUTC,@Desde AS DesdeUTC,@HastaExclusiva AS HastaExclusivaUTC,
             (SELECT COUNT_BIG(1) FROM #Pendientes) AS TotalPendientes,
             (SELECT COUNT_BIG(1) FROM #Pendientes AS pendiente WHERE pendiente.FechaRegistro>=@Desde) AS PendientesPeriodo,
-            JSON_QUERY(COALESCE((SELECT pendiente.Id,pendiente.Numero,pendiente.FechaRegistro,pendiente.TipoAtencion,pendiente.ClienteNombre,pendiente.TiendaNombre,pendiente.SinOC,pendiente.SinGuia,pendiente.EmergenciaPorRegularizar,pendiente.DiasPendiente FROM #Pendientes AS pendiente ORDER BY pendiente.FechaRegistro,pendiente.Id OFFSET (CONVERT(BIGINT,@PaginaPendientes)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY FOR JSON PATH),N'[]')) AS Pendientes,
+            JSON_QUERY(COALESCE((SELECT pendiente.Id,pendiente.Numero,pendiente.FechaRegistro,pendiente.TipoAtencion,pendiente.ClienteNombre,pendiente.TiendaNombre,pendiente.TiendaCentroSAPFICO,pendiente.SinOC,pendiente.SinGuia,pendiente.EmergenciaPorRegularizar,pendiente.DiasPendiente FROM #Pendientes AS pendiente ORDER BY pendiente.FechaRegistro,pendiente.Id OFFSET (CONVERT(BIGINT,@PaginaPendientes)-1)*20 ROWS FETCH NEXT 20 ROWS ONLY FOR JSON PATH),N'[]')) AS Pendientes,
             JSON_QUERY(COALESCE((SELECT presupuesto.Estado,COUNT_BIG(1) AS Cantidad FROM #Presupuestos AS presupuesto GROUP BY presupuesto.Estado FOR JSON PATH),N'[]')) AS EstadosPresupuesto,
             JSON_QUERY(COALESCE((SELECT orden.EstadoComercial AS Estado,COUNT_BIG(1) AS Cantidad FROM #Ordenes AS orden GROUP BY orden.EstadoComercial FOR JSON PATH),N'[]')) AS EstadosOC,
             (SELECT COUNT_BIG(1) FROM #Presupuestos) AS Presupuestos,

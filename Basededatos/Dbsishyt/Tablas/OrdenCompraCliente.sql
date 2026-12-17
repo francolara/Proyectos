@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 10/12/2026 | Agrega la cantidad decimal y la fecha de subida a plataforma de la OC.
 -- Firma: FRANCO LARA | Create date: 08/12/2026 | Conserva la posicion de la OC como texto para preservar ceros iniciales.
 -- =============================================
 -- Author:        FRANCO LARA
@@ -15,10 +16,12 @@ BEGIN
         NumeroRegistroInterno NVARCHAR(40) NOT NULL CONSTRAINT UQ_OC_Interno UNIQUE,
         NumeroOCCliente NVARCHAR(100) NOT NULL,
         Posicion NVARCHAR(30) NULL,
+        Cantidad DECIMAL(19,2) NULL,
         PresupuestoId BIGINT NOT NULL CONSTRAINT UQ_OC_Presupuesto UNIQUE,
         RevisionId BIGINT NOT NULL,
         FechaEmisionOC DATE NOT NULL,
         FechaRecepcionOC DATE NOT NULL,
+        FechaSubidaPlataforma DATE NULL,
         CodigoMoneda NVARCHAR(3) NOT NULL DEFAULT N'PEN',
         Importe DECIMAL(19,2) NULL,
         Observacion NVARCHAR(2000) NULL,

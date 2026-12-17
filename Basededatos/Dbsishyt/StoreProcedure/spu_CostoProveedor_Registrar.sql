@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Excluye los presupuestos eliminados.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   09/11/2026
@@ -52,6 +53,10 @@ BEGIN
             IF NOT EXISTS (SELECT 1 FROM dbo.ProveedorHYT AS proveedor WITH (HOLDLOCK)
                            WHERE proveedor.ProveedorId = @ProveedorId AND proveedor.Activo = 1)
                 THROW 51000, N'Seleccione un proveedor activo.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM dbo.Presupuesto AS p WITH (HOLDLOCK)
+                           WHERE p.PresupuestoId=@PresupuestoId AND p.FechaEliminacion IS NULL)
+                THROW 51000, N'Seleccione un presupuesto vigente.', 1;
 
             INSERT INTO dbo.CostoProveedorPresupuesto
                 (PresupuestoId, ProveedorId, Descripcion, Importe, MonedaCodigo, DocumentoSustento, OperacionId, UsuarioRegistro)

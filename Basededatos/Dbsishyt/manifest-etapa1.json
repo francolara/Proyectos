@@ -47,7 +47,6 @@
     "Tablas/OrdenCompraArchivo.sql",
     "Tablas/GuiaArchivo.sql",
     "Tablas/ConfirmacionArchivo.sql",
-    "Tablas/ImpresionPresupuesto.sql",
     "Tablas/NumeracionInterna.sql",
     "Script/002_CargarTiposDocumento.sql",
     "Script/003_CargarTiposIGV.sql",

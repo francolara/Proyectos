@@ -27,6 +27,7 @@ builder.Services.AddScoped(_ => new SqlConnectionFactory(builder.Configuration.G
 builder.Services.AddScoped<IAccessRepository, SqlAccessRepository>();
 builder.Services.AddScoped<ISecurityAdministrationRepository, SqlSecurityAdministrationRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Maintenance.IMaintenanceRepository, GestionServicios.Infrastructure.Maintenance.SqlMaintenanceRepository>();
+builder.Services.AddScoped<GestionServicios.Application.Maintenance.ICustomerStoreFilters, GestionServicios.Infrastructure.Maintenance.SqlCustomerStoreFilters>();
 builder.Services.AddScoped<GestionServicios.Application.Maintenance.ITaxRateRepository, GestionServicios.Infrastructure.Maintenance.SqlTaxRateRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Maintenance.ICompanySettingsRepository, GestionServicios.Infrastructure.Maintenance.SqlCompanySettingsRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Followup.IDocumentFileRepository, GestionServicios.Infrastructure.Followup.SqlDocumentFileRepository>();
@@ -48,7 +49,6 @@ builder.Services.AddScoped<GestionServicios.Application.Payroll.IPayPlanningRepo
 builder.Services.AddScoped<GestionServicios.Application.Payroll.IPayrollCatalogRepository, GestionServicios.Infrastructure.Payroll.SqlSupplierPaymentsRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Followup.IDocumentRepository, GestionServicios.Infrastructure.Followup.SqlDocumentRepository>();
 builder.Services.AddScoped<GestionServicios.Application.Budgets.IBudgetRepository, GestionServicios.Infrastructure.Budgets.SqlBudgetRepository>();
-builder.Services.AddScoped<GestionServicios.Application.Budgets.IBudgetPrintRepository, GestionServicios.Infrastructure.Budgets.SqlBudgetPrintRepository>();
 builder.Services.AddScoped<GestionServicios.Web.Services.BudgetPrintRenderer>();
 builder.Services.AddScoped<GestionServicios.Web.Services.BudgetExcelExporter>();
 builder.Services.AddScoped<IPasswordHasher<AccessAccount>, PasswordHasher<AccessAccount>>();

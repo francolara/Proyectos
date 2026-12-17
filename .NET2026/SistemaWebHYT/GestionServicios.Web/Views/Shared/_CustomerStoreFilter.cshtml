@@ -1,0 +1,51 @@
+@* Firma: FRANCO LARA | Create date: 12/12/2026 | Usa el FICO opcional en los nombres de tienda y respeta la presentación de los cuadros. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Selecciona por código o nombre un cliente y opcionalmente una de sus tiendas. *@
+@model CustomerStoreFilterModel
+<div class="hyt-field" data-customer-store-filter data-options-url="@Url.Action("Options", "CustomerStoreFilters", new { showFico = Model.ShowFico ? (bool?)null : false })">
+    <label for="customer-store-open">Cliente / tienda</label>
+    <input type="hidden" name="clientId" value="@Model.Selection.Client?.Id" />
+    <input type="hidden" name="storeId" value="@Model.Selection.Store?.Id" />
+    @if (!string.IsNullOrEmpty(Model.ClientText)) { <input type="hidden" name="client" value="@Model.ClientText" /> }
+    @if (!string.IsNullOrEmpty(Model.StoreText)) { <input type="hidden" name="store" value="@Model.StoreText" /> }
+    <button type="button" id="customer-store-open" class="hyt-button-secondary" data-customer-store-open
+            aria-label="Elegir cliente / tienda" aria-haspopup="dialog" aria-controls="customer-store-dialog">Elegir cliente / tienda</button>
+    @if (Model.ClientLabel is not null || Model.StoreLabel is not null)
+    {
+        <small>Cliente: @(Model.ClientLabel ?? "Todos") · Tienda: @(Model.StoreLabel ?? "Todas")</small>
+    }
+    <dialog id="customer-store-dialog" class="hyt-modal" aria-labelledby="customer-store-title">
+        <header class="hyt-modal-header">
+            <h2 id="customer-store-title">Filtrar por cliente y tienda</h2>
+            <button type="button" class="hyt-modal-close" data-hyt-close aria-label="Cerrar ventana">×</button>
+        </header>
+        <div class="hyt-modal-body">
+            <div class="hyt-filters-actions" role="group" aria-label="Tipo de búsqueda">
+                <button type="button" class="hyt-button-secondary" data-filter-mode="client" aria-pressed="true">Clientes</button>
+                <button type="button" class="hyt-button-secondary" data-filter-mode="store" aria-pressed="false" disabled>Tiendas del cliente</button>
+                <button type="button" class="hyt-button-secondary" data-filter-all-stores hidden>Todas las tiendas</button>
+            </div>
+            <p role="status"><strong>Cliente</strong> <span data-filter-client>@(Model.Selection.Client?.Name ?? "Todos")</span> ·
+                <strong>Tienda</strong> <span data-filter-store>@(Model.StoreLabel ?? "Todas")</span></p>
+            <div class="hyt-field">
+                <label for="customer-store-search" data-filter-search-label>Buscar cliente</label>
+                <input type="search" maxlength="200" id="customer-store-search" placeholder="Código, nombre o documento" autofocus />
+            </div>
+            <p role="status" data-filter-status></p>
+            <div class="hyt-table-wrap">
+                <table class="hyt-table" aria-label="Resultados para seleccionar">
+                    <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Selección</th></tr></thead>
+                    <tbody data-filter-options></tbody>
+                </table>
+            </div>
+            <nav class="hyt-pagination" aria-label="Páginas del selector">
+                <button type="button" class="hyt-button-secondary" data-filter-previous disabled>Anterior</button>
+                <button type="button" class="hyt-button-secondary" data-filter-next disabled>Siguiente</button>
+            </nav>
+        </div>
+        <footer class="hyt-modal-footer">
+            <button type="button" class="hyt-button-secondary" data-filter-clear>Quitar filtro</button>
+            <button type="button" class="hyt-button-primary" data-filter-apply>Aplicar filtro</button>
+        </footer>
+    </dialog>
+</div>
+<script type="module" src="~/hyt-customer-store-filter.js" asp-append-version="true"></script>

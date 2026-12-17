@@ -104,13 +104,11 @@ try {
     const results=[];
     for(const [caseName,budget,format] of [['nuevo-una',1,'NUEVO'],['anterior-una',1,'ANTERIOR'],['nuevo-varias',50,'NUEVO'],['anterior-varias',50,'ANTERIOR'],['nuevo-vacio',51,'NUEVO'],['nuevo-usd',52,'NUEVO'],['nuevo-descripcion-larga',54,'NUEVO'],['anterior-vacio',51,'ANTERIOR'],['anterior-usd',52,'ANTERIOR'],['anterior-descripcion-larga',54,'ANTERIOR']]){
         await navigate('/Presupuestos/'+budget);
-        const result=await evaluate(`(async()=>{
-            const token=document.querySelector('input[name="__RequestVerificationToken"]').value;
-            const response=await fetch('/Presupuestos/Impresiones/Generar',{method:'POST',body:new URLSearchParams({__RequestVerificationToken:token,budgetId:'${budget}',revisionId:'${budget}',version:btoa(String.fromCharCode(...new Uint8Array(8))),format:'${format}'})});
-            return {url:response.url,status:response.status};
-        })()`);
-        if(result.status!==200||!result.url.includes('/Presupuestos/Impresiones/'))throw new Error('No se generó '+caseName+': '+JSON.stringify(result));
-        await navigate(new URL(result.url).pathname);
+        const loaded = new Promise(resolve => events.set('Page.loadEventFired', resolve));
+        await evaluate("document.querySelector('.hyt-budget-print-card form').target='_self'");
+        await click('button[name=format][value="' + format + '"]');
+        await loaded;
+        await wait("location.pathname==='/Presupuestos/Impresiones/Generar' && !!document.querySelector('[data-report-print]')");
         await evaluate('Promise.all([...document.images].map(image=>image.decode()))');
         const state=await evaluate(`({columns:document.querySelector('.report-detail thead tr').cells.length,rows:document.querySelectorAll('tbody tr').length,text:document.body.innerText,images:[...document.images].every(image=>image.complete&&image.naturalWidth>0)})`);
         if(state.columns!==(format==='NUEVO'?11:7)||!state.images||state.text.includes('#N/A'))throw new Error('Estructura incorrecta: '+caseName);

@@ -1,17 +1,18 @@
+// Firma: FRANCO LARA | Create date: 12/12/2026 | Unifica el nombre de tienda con FICO en los documentos impresos y en Excel.
 // Firma: FRANCO LARA - 06/11/2026 | Formato conforme al PDF, firma R2, subtítulo configurable y posición como código interno de material. Cabecera y cuadros ampliados; descripción del trabajo solo interna. Ancho transferido de Tienda a Centro SAP FICO. Arial y separación roja del subtítulo. Formato anterior adaptado al Excel con valores netos, sin filas IGV/total final y tienda descriptiva y contacto activo de tienda como Coordinador/Encargado.
-// Firma: FRANCO LARA | Create date: 10/12/2026 | Une FICO y tienda con un espacio y usa el código inicial de tienda en los títulos de impresión y Excel. Agrega PPTO a todos los nombres y conserva PS para emergencias.
+// Firma: FRANCO LARA | Create date: 10/12/2026 | Une FICO y tienda con un espacio y usa el código inicial de tienda en los títulos de impresión y Excel. Agrega PPTO a todos los nombres, conserva PS para emergencias y comparte la regla de tienda con el envío para confirmación.
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GestionServicios.Application.Budgets;
 using GestionServicios.Application.Maintenance;
+using GestionServicios.Web.ViewModels.Shared;
 namespace GestionServicios.Web.ViewModels.Budgets;
 
 public sealed record BudgetPrintGroup(string Name,IReadOnlyList<JsonElement> Lines);
-public sealed record BudgetPrintHistory(BudgetRecord Record,BudgetPrintPage Data);
 public sealed class BudgetPrintModel
 {
-    public const string Version="HYT-2026.12";
+    public const string Version="HYT-2026.13";
     public required BudgetRecord Record {get;init;}
     public required string Format {get;init;}
     public required JsonElement Company {get;init;}
@@ -67,18 +68,20 @@ public sealed class BudgetPrintModel
     public static string FormatNumber(string number, string separator) =>
         Regex.Replace(number.Trim(), @"^(PS|PPTO)[ -]+0*(?=[0-9]+$)", "$1" + separator);
 
-    public string StoreLabel => FormatStore(Record);
-
-    private static string FormatStore(BudgetRecord record) =>
-        string.Join(" - ", new[] { record.Text("TiendaCentroSAPFICO").Trim(),
-            BudgetRecord.Text(record.Revision, "TiendaNombre").Trim() }
-            .Where(part => !string.IsNullOrWhiteSpace(part)));
+    public string StoreLabel
+    {
+        get
+        {
+            var name = Text("TiendaNombre");
+            return StoreDisplay.Label(string.IsNullOrWhiteSpace(name) ? Text("TiendaCodigo") : name,
+                Record.Text("TiendaCentroSAPFICO"));
+        }
+    }
 
     public static string Title(BudgetRecord record)
     {
         var storeName = BudgetRecord.Text(record.Revision, "TiendaNombre").Trim();
-        var storeCode = Regex.Match(storeName, @"^(?:[0-9]{3,4}|[A-Za-z][0-9]{2,3})(?=[\s-])");
-        var store = string.Join(" ", new[] { record.Text("TiendaCentroSAPFICO").Trim(), storeCode.Success ? storeCode.Value : storeName }
+        var store = string.Join(" ", new[] { record.Text("TiendaCentroSAPFICO").Trim(), StoreCodeOrName(storeName) }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
         var number = FormatNumber(record, "");
         var reference = Regex.Replace(number, @"^PPTO[ -]*(?=[0-9])", "");
@@ -86,6 +89,13 @@ public sealed class BudgetPrintModel
         var title = string.Join(" - ", new[] { "H Y T", budgetName, store }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
         return SafeFileName(title);
+    }
+
+    internal static string StoreCodeOrName(string storeName)
+    {
+        storeName = storeName.Trim();
+        var storeCode = Regex.Match(storeName, @"^(?:[0-9]{3,4}|[A-Za-z][0-9]{2,3})(?=[\s-])");
+        return storeCode.Success ? storeCode.Value : storeName;
     }
 
     internal static string SafeFileName(string title)

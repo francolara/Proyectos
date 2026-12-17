@@ -1,8 +1,11 @@
+@* Firma: FRANCO LARA | Create date: 12/12/2026 | Muestra el FICO junto al nombre de tienda solo en los reportes integrales. Restablece la presentación de los cuadros de envío y pendientes. *@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Presenta el símbolo junto al importe y la subida pendiente en los reportes y cuadros de OC y de envío. Identifica el subtotal sin IGV en el reporte integral de OC. *@
 @* Firma: FRANCO LARA | Create date: 09/12/2026 | Muestra la fecha de emisión en consulta e impresión del reporte Presupuesto. *@
 @* Firma: FRANCO LARA | Create date: 08/12/2026 | Identifica el total sin IGV en consulta e impresion del reporte Presupuesto. Muestra la posicion junto a la OC del cliente y el importe del presupuesto vinculado. Ordena el seguimiento e incluye la fecha de envio en el reporte de OC. *@
 @* Firma: FRANCO LARA | Create date: 04/12/2026 | Muestra Cuadro de envío en consulta e impresión con el nombre de tienda y un espacio después de la serie. Incluye Cuadro de pendientes de OC y Cuadro de pendientes HES con selección de filas. *@
 @using System.Globalization
 @using GestionServicios.Web.ViewModels.Budgets
+@using GestionServicios.Web.Security
 @* Firma: FRANCO LARA - 06/11/2026 | Referencias documentales y fecha de registro de cada relación; mismo contenido para consulta y HTML impreso. *@
 @* Firma: FRANCO LARA - 07/11/2026 | Encabezado Guía en el listado y la impresión HTML de reportes. *@
 @using GestionServicios.Application.Budgets
@@ -10,12 +13,21 @@
 @using GestionServicios.Web.ViewModels.Reporting
 @model ReportModel
 @{string Text(System.Text.Json.JsonElement row,string key){var value=BudgetRecord.Text(row,key);return string.IsNullOrWhiteSpace(value)?"—":value;} }
-<section class="hyt-report-summary"><h2>@ReportKinds.All[Model.Kind]</h2><p>@ReportDisplay.Filters(Model)</p><p><strong>@Model.Data.Total registros</strong> · @if (Model.Kind == "PRESUPUESTO" && Model.Data.Amounts.Count > 0){<span>Total sin IGV </span>}@foreach(var amount in Model.Data.Amounts){<span>@amount.Currency @ReportingDates.Number(amount.Amount) (@amount.Count documentos) </span>}</p></section>
-@if (ReportKinds.IsWorksheet(Model.Kind))
+<section class="hyt-report-summary"><h2>@ReportKinds.All[Model.Kind]</h2><p>@ReportDisplay.Filters(Model)</p><p><strong>@Model.Data.Total registros</strong> · @if (Model.Kind is ("PRESUPUESTO" or "OC_CLIENTE" or ReportKinds.OrderTracking or ReportKinds.BudgetTracking) && Model.Data.Amounts.Count > 0){<span>Total sin IGV </span>}@foreach(var amount in Model.Data.Amounts){<span>@ReportDisplay.Money(amount.Currency, amount.Amount) (@amount.Count documentos) </span>}</p></section>
+@if (Model.Kind == ReportKinds.OrderTracking)
+{
+    <partial name="_OrderTracking" model="Model" />
+}
+else if (Model.Kind == ReportKinds.BudgetTracking)
+{
+    <partial name="_BudgetTracking" model="Model" />
+}
+else if (ReportKinds.IsWorksheet(Model.Kind))
 {
     var pendingOc = Model.Kind == ReportKinds.PendingOrders;
     var pendingHes = Model.Kind == ReportKinds.PendingHes;
-    var columns = pendingHes ? 10 : pendingOc ? 11 : 12;
+    var showUpload = Model.Kind == ReportKinds.Dispatch && User.HasClaim(AccessService.PermissionClaim,"OC_CLIENTE.CONSULTAR");
+    var columns = (pendingHes ? 10 : pendingOc ? 11 : 12) + (showUpload ? 1 : 0);
     <div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="@ReportKinds.All[Model.Kind]">
         <table class="hyt-table hyt-report-table hyt-dispatch-table @(pendingOc || pendingHes ? "hyt-pending-oc-table" : "")">
             <thead><tr>@if (ViewData["SelectDispatchRows"] is true) { <th scope="col">Incluir</th> }@if (pendingOc)
@@ -28,7 +40,7 @@
             }
             else
             {
-                <th>Coordinador</th><th>Encargado</th><th>Fecha</th><th>FICO</th><th>Tienda/Centro PEW</th><th>PPTO</th><th>Monto sin IGV</th><th>Descripción breve del trabajo</th><th>Fecha ejecución</th><th>Mes de ejecución</th><th>Año ejecución</th><th>Guía</th>
+                <th>Coordinador</th><th>Encargado</th><th>Fecha</th><th>FICO</th><th>Tienda/Centro PEW</th><th>PPTO</th><th>Monto sin IGV</th><th>Descripción breve del trabajo</th><th>Fecha ejecución</th><th>Mes de ejecución</th><th>Año ejecución</th><th>Guía</th>@if (showUpload) { <th>Subida a plataforma</th> }
             }</tr></thead>
             <tbody>
             @foreach (var row in Model.Data.Rows)
@@ -38,7 +50,7 @@
                 var culture = CultureInfo.GetCultureInfo("es-PE");
                 var amount = row.TryGetProperty("Total", out var net) && net.ValueKind == System.Text.Json.JsonValueKind.Number ? net.GetDecimal() : (decimal?)null;
                 var number = BudgetPrintModel.FormatNumber(Text(row,"PresupuestoNumero")," ");
-                var amountText = amount.HasValue ? $"{Text(row,"CodigoMoneda")} {ReportingDates.Number(amount)}" : "—";
+                var amountText = ReportDisplay.Money(BudgetRecord.Text(row, "CodigoMoneda"), amount, "—");
                 <tr>
                     @if (ViewData["SelectDispatchRows"] is true)
                     {
@@ -68,6 +80,7 @@
                         @if (pendingOc) { <td>@ReportDisplay.BusinessDate(row,"FechaEjecucion")</td> }
                         <td>@Text(row,"Guia")</td>
                         @if (pendingOc) { <td>@Text(row,"Coordinador")</td><td>FALTA OC</td> }
+                        @if (showUpload) { <td>@ReportDisplay.PlatformUpload(row)</td> }
                     }
                 </tr>
             }
@@ -78,13 +91,13 @@
 }
 else
 {
-<div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Expediente y referencias"><table class="hyt-table hyt-report-table"><thead><tr><th>Presupuesto</th><th>Cliente / tienda</th>@if (Model.Kind == "PRESUPUESTO"){<th scope="col">Fecha de emisión</th>}<th>Tipo</th><th>Estado</th><th>@(Model.Kind == "PRESUPUESTO" ? "Total sin IGV" : "Importe del presupuesto")</th><th>Confirmación del cliente</th><th>Ejecución</th><th>Guía</th>@if (Model.Kind == "OC_CLIENTE"){<th>Fecha de envío</th>}<th>OC del cliente</th>@if (Model.Kind == "OC_CLIENTE"){<th>Posición</th>}<th>Facturado / comprobante</th></tr></thead><tbody>
+<div class="hyt-panel hyt-table-wrap" tabindex="0" role="region" aria-label="Expediente y referencias"><table class="hyt-table hyt-report-table"><thead><tr><th>Presupuesto</th><th>Cliente / tienda</th>@if (Model.Kind == "PRESUPUESTO"){<th scope="col">Fecha de emisión</th>}<th>Tipo</th><th>Estado</th><th>@(Model.Kind == "PRESUPUESTO" ? "Total sin IGV" : "Importe del presupuesto sin IGV")</th><th>Confirmación del cliente</th><th>Ejecución</th><th>Guía</th>@if (Model.Kind == "OC_CLIENTE"){<th>Fecha de envío</th>}<th>OC del cliente</th>@if (Model.Kind == "OC_CLIENTE"){<th>Posición</th><th>Subida a plataforma</th>}<th>Facturado / comprobante</th></tr></thead><tbody>
 @foreach(var row in Model.Data.Rows){
 <tr><td><strong>@Text(row,"PresupuestoNumero")</strong><small>Registro: @ReportDisplay.Date(row,"PresupuestoRegistro")</small>@if(Model.Kind=="OC_CLIENTE"){<small>Estado: @ReportDisplay.State(Text(row,"EstadoPresupuesto"),true)</small>}</td>
-<td>@Text(row,"ClienteNombre")<small>@Text(row,"TiendaNombre")</small></td>
+<td>@Text(row,"ClienteNombre")<small>@StoreDisplay.FromRow(row, "—")</small></td>
 @if (Model.Kind == "PRESUPUESTO"){<td>@ReportDisplay.BusinessDate(row,"FechaEmision")</td>}
 <td>@(Text(row,"TipoAtencion")=="INVITACION"?"Invitación":Text(row,"TipoAtencion")=="EMERGENCIA"?"Emergencia":"—")</td>
-<td>@ReportDisplay.State(Text(row,"Estado"),Model.Kind=="PRESUPUESTO")</td><td class="hyt-report-money">@Text(row,"CodigoMoneda")<br />@ReportingDates.Number(row.TryGetProperty("Total",out var total)&&total.ValueKind==System.Text.Json.JsonValueKind.Number?total.GetDecimal():null)</td>
+<td>@ReportDisplay.State(Text(row,"Estado"),Model.Kind=="PRESUPUESTO")</td><td class="hyt-report-money">@ReportDisplay.Money(BudgetRecord.Text(row,"CodigoMoneda"),ListingReport.Amount(row,"Total"))</td>
 <td>@Text(row,"Confirmacion")<small>Registro: @ReportDisplay.Date(row,"ConfirmacionRegistro")</small><small>Fecha: @ReportDisplay.BusinessDate(row,"ConfirmacionFecha")</small></td>
 <td>@(Text(row,"EjecucionId")=="—"?"—":"EJE-"+Text(row,"EjecucionId"))<small>Registro: @ReportDisplay.Date(row,"EjecucionRegistro")</small><small>Inicio: @ReportDisplay.BusinessDate(row,"EjecucionInicio")</small><small>Término: @ReportDisplay.BusinessDate(row,"EjecucionTermino")</small></td>
 <td>@Text(row,"Guia")<small>@Text(row,"TipoGuia")</small><small>Registro: @ReportDisplay.Date(row,"GuiaRegistro")</small><small>Fecha: @ReportDisplay.BusinessDate(row,"GuiaFecha")</small></td>
@@ -95,10 +108,10 @@ else
     <td>@(hasSentDate ? BudgetStates.FormatSendDate(sentDate, sentTime) : "—")</td>
 }
 <td>@Text(row,"NumeroCliente")<small>@(Text(row,"OCInterno")=="—"?"":"OC-"+Text(row,"OCInterno"))</small><small>Registro: @ReportDisplay.Date(row,"OCRegistro")</small><small>@ReportDisplay.State(Text(row,"EstadoOC"))</small></td>
-@if (Model.Kind == "OC_CLIENTE"){<td>@Text(row,"PosicionOC")</td>}
+@if (Model.Kind == "OC_CLIENTE"){<td>@Text(row,"PosicionOC")</td><td>@ReportDisplay.PlatformUpload(row)</td>}
 <td>@(Text(row,"NumeroComprobante")=="—"?"—":"Sí · "+(Text(row,"TipoComprobante")=="01"?"Factura":"Boleta"))<strong>@(Text(row,"NumeroComprobante")=="—"?"":Text(row,"Serie")+"-"+Text(row,"NumeroComprobante"))</strong><small>Registro: @ReportDisplay.Date(row,"FacturadoRegistro")</small><small>Fecha: @ReportDisplay.BusinessDate(row,"ComprobanteFecha")</small></td></tr>
 }
-@if(Model.Data.Rows.Count==0){<tr><td colspan="@(Model.Kind == "OC_CLIENTE" ? 12 : Model.Kind == "PRESUPUESTO" ? 11 : 10)">Sin registros para los filtros seleccionados.</td></tr>}
+@if(Model.Data.Rows.Count==0){<tr><td colspan="@(Model.Kind == "OC_CLIENTE" ? 13 : Model.Kind == "PRESUPUESTO" ? 11 : 10)">Sin registros para los filtros seleccionados.</td></tr>}
 </tbody></table></div>
 
 }

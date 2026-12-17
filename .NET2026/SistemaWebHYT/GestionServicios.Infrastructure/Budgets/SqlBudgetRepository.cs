@@ -31,6 +31,28 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
         catch (SqlException error) when (error.Number is 8115 or 2628 or 8152)
         { throw new MaintenanceException("Un importe o texto excede su longitud permitida. Revisa los datos."); }
     }
+    public Task RegisterPrintAsync(string actor, long revisionId, byte[] version, string format, string templateVersion, CancellationToken ct)
+        => Execute("dbo.spu_Presupuesto_RegistrarImpresion", actor, p =>
+        {
+            p.Add("@CorrelacionId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+            p.Add("@RevisionId", SqlDbType.BigInt).Value = revisionId;
+            p.Add("@VersionOriginal", SqlDbType.Binary, 8).Value = version;
+            p.Add("@Formato", SqlDbType.NVarChar, 10).Value = format;
+            p.Add("@VersionFormato", SqlDbType.NVarChar, 20).Value = templateVersion;
+        }, async command => { await command.ExecuteNonQueryAsync(ct); return true; }, ct);
+
+    public Task CorrectAsync(string actor, BudgetVersion original, string action, string reason, bool releaseNumber, string? nextNumber, DateOnly? executionDate, CancellationToken ct)
+        => Execute("dbo.spu_Presupuesto_Corregir", actor, p =>
+        {
+            Original(p, original);
+            p.Add("@CorrelacionId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+            p.Add("@Accion", SqlDbType.NVarChar, 20).Value = action;
+            p.Add("@Motivo", SqlDbType.NVarChar, 1000).Value = reason;
+            p.Add("@LiberaNumero", SqlDbType.Bit).Value = releaseNumber;
+            p.Add("@NumeroDestino", SqlDbType.NVarChar, 40).Value = (object?)nextNumber ?? DBNull.Value;
+            p.Add("@FechaEjecucion", SqlDbType.Date).Value = (object?)executionDate?.ToDateTime(TimeOnly.MinValue) ?? DBNull.Value;
+        }, async command => { await command.ExecuteNonQueryAsync(ct); return true; }, ct);
+
     public Task SetSignatureAsync(string actor,long budgetId,long revisionId,byte[] version,long signatureId,CancellationToken ct)
         => Execute("dbo.spu_Presupuesto_FirmaGuardar",actor,p=>
         {
@@ -51,7 +73,7 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
         p.Add("@VersionOriginal",SqlDbType.Binary,8).Value=(object?)version?.RevisionVersion??DBNull.Value;
         p.Add("@VersionPresupuesto",SqlDbType.Binary,8).Value=(object?)version?.HeaderVersion??DBNull.Value;
     }
-    public Task<BudgetPage> ListAsync(string actor,DateTimeOffset from,DateTimeOffset until,string? search,int page,string? state,CancellationToken ct,string? client=null,string? store=null,string? type=null,bool pendingGuide=false,bool pendingOrder=false)
+    public Task<BudgetPage> ListAsync(string actor,DateTimeOffset from,DateTimeOffset until,string? search,int page,string? state,CancellationToken ct,string? client=null,string? store=null,string? type=null,bool pendingGuide=false,bool pendingOrder=false,long? clientId=null,long? storeId=null)
         => Execute("dbo.spu_Presupuesto_Listar",actor,p=>
         {
             p.Add("@Desde",SqlDbType.DateTime2).Value=from.UtcDateTime;p.Add("@HastaExclusiva",SqlDbType.DateTime2).Value=until.UtcDateTime;
@@ -60,6 +82,8 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
             p.Add("@Estado",SqlDbType.NVarChar,20).Value=(object?)state??DBNull.Value;
             p.Add("@TipoAtencion",SqlDbType.NVarChar,20).Value=(object?)type??DBNull.Value;
             p.Add("@PendienteGuia",SqlDbType.Bit).Value=pendingGuide;
+            if (clientId.HasValue) p.Add("@ClienteId",SqlDbType.BigInt).Value=clientId.Value;
+            if (storeId.HasValue) p.Add("@TiendaId",SqlDbType.BigInt).Value=storeId.Value;
             p.Add("@PendienteOC",SqlDbType.Bit).Value=pendingOrder;
         },async command=>
         {
@@ -71,7 +95,8 @@ public sealed class SqlBudgetRepository(SqlConnectionFactory connections) : IBud
                 reader.FieldCount>30&&!reader.IsDBNull(30)?TimeOnly.FromTimeSpan(reader.GetTimeSpan(30)):null,
                 reader.FieldCount>31&&reader.GetBoolean(31),
                 reader.FieldCount>32&&!reader.IsDBNull(32)?DateOnly.FromDateTime(reader.GetDateTime(32)):null,
-                reader.FieldCount>33&&!reader.IsDBNull(33)?DateOnly.FromDateTime(reader.GetDateTime(33)):null));
+                reader.FieldCount>33&&!reader.IsDBNull(33)?DateOnly.FromDateTime(reader.GetDateTime(33)):null,
+                reader.FieldCount>34?Text(reader,34):null));
             await reader.NextResultAsync(ct);await reader.ReadAsync(ct);var total=reader.GetInt64(0);
             var counts=new Dictionary<string,long>();
             if(await reader.NextResultAsync(ct))while(await reader.ReadAsync(ct))counts[reader.GetString(0)]=reader.GetInt64(1);

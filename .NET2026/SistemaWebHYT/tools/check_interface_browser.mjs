@@ -80,7 +80,7 @@ try {
     await evaluate(`document.querySelector('#UserName').value=${JSON.stringify(fixture.user)};document.querySelector('#Password').value=${JSON.stringify(fixture.password)};document.querySelector('form').requestSubmit()`);await wait("location.pathname==='/'");
     await navigate('/OCCliente/1/Facturado');
     check(await evaluate(`(async()=>{const form=document.querySelector('[data-document-form]'),data=new FormData(form);data.set('Date','2026-11-05');data.set('Series','F001');data.set('Number','0001-UI');if(data.get('ReferenceId'))data.set('Reason','Verificación de interfaz');const response=await fetch(form.action,{method:'POST',body:data});return response.ok;})()`),'Preparación de referencia existente para comprobar responsables de Facturado');
-    const listRoutes=['/Maestros/clientes','/Maestros/tiendas','/Maestros/contactos','/Maestros/materiales','/Presupuestos','/Seguimiento/oc-cliente','/Seguimiento/guias','/Configuracion/TasasIGV','/Reportes','/Presupuestos/Impresiones?budgetId=1&revisionId=1'];
+    const listRoutes=['/Maestros/clientes','/Maestros/tiendas','/Maestros/contactos','/Maestros/materiales','/Presupuestos','/Seguimiento/oc-cliente','/Seguimiento/guias','/Configuracion/TasasIGV','/Reportes'];
     for(const theme of ['light','dark']){
         await navigate('/Maestros/clientes');if(await evaluate('document.documentElement.dataset.hytTheme')!==theme)await click('[data-hyt-theme-toggle]');
         check(await evaluate(`localStorage.getItem('hyt.theme')===${JSON.stringify(theme)}`),'Preferencia guardada '+theme);

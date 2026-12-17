@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 12/12/2026 | Muestra la tienda con su FICO en el listado de expedientes por completar. *@
 @* Firma: FRANCO LARA - 10/12/2026 | Saludo con fecha de hoy y resumen de pendientes. Atajos de período y filtros removibles; agrupación segmentada, series como botones con total y lienzo con guía flotante en la tendencia. *@
 @* Firma: FRANCO LARA - 17/11/2026 | Jerarquía de pendientes y gráfico con detalle por punto y rango del filtro superior. *@
 @* Firma: FRANCO LARA - 11/11/2026 | Rediseña Inicio con indicadores compactos, gráficos de gestión y expedientes junto a la tendencia y cobertura de guía y OC en presupuestos aceptados. Consolida el rediseño con filtros, prioridades y minigráficos del período. *@
@@ -183,7 +184,7 @@ else
     <tr>
         <td>
             <a class="hyt-dashboard-case-link" asp-controller="Budget" asp-action="Details" asp-route-id="@row.GetProperty("Id").GetInt64()" asp-route-returnUrl="@(Context.Request.Path+Context.Request.QueryString)">@row.GetProperty("Numero").GetString()</a>
-            <span>@row.GetProperty("ClienteNombre").GetString() / @row.GetProperty("TiendaNombre").GetString()</span>
+            <span>@row.GetProperty("ClienteNombre").GetString() / @StoreDisplay.FromRow(row)</span>
             <small>@PeruDate.Display(new DateTimeOffset(DateTime.SpecifyKind(row.GetProperty("FechaRegistro").GetDateTime(),DateTimeKind.Utc))) · @row.GetProperty("DiasPendiente").GetInt32() días</small>
         </td>
         <td><div class="hyt-dashboard-alerts">

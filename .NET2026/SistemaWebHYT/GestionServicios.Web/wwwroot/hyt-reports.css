@@ -68,7 +68,7 @@
 @media screen { .hyt-report-print .hyt-report-pay-plan { min-width: 720px; } }
 .hyt-report-print .hyt-report-pay-adjustment td { background: #f5f5f5; }
 
-/* Firma: FRANCO LARA | Create date: 10/12/2026 | Estiliza grupos, netos y totales de planilla e incorpora el formato A5 de la constancia individual. */
+/* Firma: FRANCO LARA | Create date: 10/12/2026 | Estiliza grupos, netos y totales de planilla incorpora el formato A5 de la constancia individual y ajusta los cuadros de seguimiento de OC y presupuestos. */
 .hyt-report-pay-heading {
     display: flex;
     justify-content: space-between;
@@ -161,4 +161,18 @@
 @media print{
 .hyt-report .hyt-dispatch-table:not(.hyt-pending-oc-table) th:nth-child(8),.hyt-report .hyt-pending-oc-table th:nth-child(5){width:22%}
 .hyt-report .hyt-dispatch-table .hyt-report-money{white-space:normal}
+}
+
+.hyt-budget-tracking-table { min-width: 1260px; }
+.hyt-budget-tracking-table td { overflow-wrap: anywhere; }
+.hyt-budget-tracking-table .hyt-tracking-description { width: 24%; }
+.hyt-budget-tracking-table td.hyt-tracking-date { white-space: nowrap; }
+.hyt-order-tracking-table td { overflow-wrap: anywhere; }
+.hyt-order-tracking-table th:nth-child(6) { width: 14%; }
+.hyt-order-tracking-table th:nth-child(16) { width: 16%; }
+.hyt-order-tracking-table th:is(:nth-child(9), :nth-child(12), :nth-child(13)) { width: 6%; }
+.hyt-order-tracking-table td:is(:nth-child(9), :nth-child(12), :nth-child(13)) { white-space: nowrap; }
+@media print {
+    .hyt-report-print .hyt-order-tracking-table { table-layout: fixed; font-size: 8px; }
+    .hyt-report-print .hyt-order-tracking-table td.hyt-report-money { white-space: normal; }
 }

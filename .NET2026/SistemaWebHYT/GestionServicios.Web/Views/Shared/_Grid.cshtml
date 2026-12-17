@@ -1,3 +1,4 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Admite acciones de grilla en una pestaña nueva. *@
 @* Firma: FRANCO LARA - 04/12/2026 | Las acciones de celda admiten una clase de estilo propia. *@
 @* Firma: FRANCO LARA - 02/12/2026 | Permite la acción única Consultar con el modo de ficha según permisos. Admite una ayuda junto al encabezado de una columna. *@
 @* Firma: FRANCO LARA - 06/11/2026 | Botones Ver y Editar con ancho uniforme; acciones informativas en celdas con pop-up y acceso por teclado; tarjetas enlazadas a documentos relacionados; borde rojo identifica acciones con registro existente. *@
@@ -27,7 +28,21 @@ else {
         @if (row.CanView) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Details" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Ver</a> }
         @if (row.CanEdit) { <a class="hyt-button-secondary hyt-action-button hyt-record-action" asp-controller="@Model.Controller" asp-action="Edit" asp-all-route-data="@Model.RowQuery" asp-route-id="@row.Id">Editar</a> }
     }
-    @foreach(var action in row.Actions??[]){if(action.Popup){<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url" data-document-open>@action.Label</a>}else{<a class="hyt-button-secondary hyt-action-button @(action.HasRecord?"hyt-action-registered":"")" title="@(action.HasRecord?"Registrado · Ver detalle y adjuntos":action.Label)" href="@action.Url">@action.Label</a>}}</div></td></tr> }
+    @foreach (var action in row.Actions ?? [])
+    {
+        var css = "hyt-button-secondary hyt-action-button" + (action.HasRecord ? " hyt-action-registered" : "");
+        var title = action.HasRecord ? "Registrado · Ver detalle y adjuntos" : action.Label;
+        if (action.Popup)
+        {
+            <a class="@css" title="@title" href="@action.Url" data-document-open>@action.Label</a>
+        }
+        else
+        {
+            <a class="@css" title="@title" href="@action.Url" target="@(action.NewTab ? "_blank" : null)"
+               rel="@(action.NewTab ? "noopener" : null)">@action.Label</a>
+        }
+    }
+</div></td></tr> }
 </tbody></table></div>
 <footer class="hyt-pagination"><span>@Model.TotalRecords registros · Página @(Model.TotalPages == 0 ? 0 : Model.Page) de @Model.TotalPages · 20 por página</span><nav aria-label="Páginas de resultados">@if (Model.Page > 1) { <a class="hyt-button-secondary" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@Model.QueryFor(Model.Page - 1)">Anterior</a> } else { <span class="hyt-button-secondary" aria-disabled="true">Anterior</span> } @if (Model.Page < Model.TotalPages) { <a class="hyt-button-secondary" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@Model.QueryFor(Model.Page + 1)">Siguiente</a> } else { <span class="hyt-button-secondary" aria-disabled="true">Siguiente</span> }</nav></footer>
 }

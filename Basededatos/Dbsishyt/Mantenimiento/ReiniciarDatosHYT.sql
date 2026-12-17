@@ -1,4 +1,5 @@
-﻿-- =============================================
+﻿-- Firma: FRANCO LARA | Create date: 17/12/2026 | Retira la dependencia del archivo de impresiones.
+-- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/12/2026
 -- Description:   Limpia datos de operación y los maestros de zonas, especialidades y tipos de servicio, reinicia sus correlativos y conserva los conceptos de planilla y la cuenta web indicada.
@@ -52,7 +53,7 @@ FROM (VALUES
     (N'ComprobanteHYT'), (N'ComprobanteHYTCosto'), (N'ComprobanteHYTPago'), (N'ComprobanteHYTPresupuesto'),
     (N'ConfirmacionArchivo'), (N'ConfirmacionFacturacion'), (N'ContactoCliente'),
     (N'CostoProveedorPresupuesto'), (N'DocumentoOperacion'), (N'Ejecucion'), (N'FactoringFacturaHYT'),
-    (N'FactoringLoteHYT'), (N'GuiaArchivo'), (N'GuiaConformidad'), (N'GuiaPartida'), (N'ImpresionPresupuesto'),
+    (N'FactoringLoteHYT'), (N'GuiaArchivo'), (N'GuiaConformidad'), (N'GuiaPartida'),
     (N'JornadaHYT'), (N'MovimientoPersonalHYT'), (N'ObligacionPersonalHYT'), (N'OrdenCompraArchivo'),
     (N'OrdenCompraCliente'), (N'PagoProveedorHYT'), (N'PeriodoVacacionesHYT'), (N'PlanPagoDetalleHYT'),
     (N'PlanPagoHYT'), (N'PlanPensionHYT'), (N'PolizaSctrHYT'), (N'PolizaSctrTrabajadorHYT'), (N'Presupuesto'),

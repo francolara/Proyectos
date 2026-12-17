@@ -1,0 +1,113 @@
+@* Firma: FRANCO LARA | Create date: 10/12/2026 | Selección y orden de páginas de OC y Guía, vista previa con zoom y descarga en una pestaña independiente. *@
+@* Firma: FRANCO LARA | Create date: 15/12/2026 | Destaca los adjuntos y el nombre editable del PDF, y agrega ayuda contextual a las acciones de resaltado. *@
+@using GestionServicios.Web.ViewModels.Followup
+@model ConfirmationPacketModel
+
+@{
+    ViewData["Title"] = "Preparar envío para confirmación";
+    ViewData["Wide"] = true;
+}
+
+<header class="hyt-page-header">
+    <h1>Preparar envío para confirmación</h1>
+    <p>OC @Model.Number</p>
+</header>
+
+<section data-confirmation-packet
+         data-position="@Model.Position" data-guide-mark="@Model.GuideMark" data-order-mark="@Model.OrderMark"
+         data-worker-url="@Url.Content("~/hyt-pdf-merge-worker.js")">
+    <div class="hyt-packet-output">
+        <div class="hyt-packet-output-caption">
+            <label for="confirmation-packet-name">Nombre del PDF</label>
+            <span id="confirmation-packet-name-hint">Puedes editar el nombre antes de descargar.</span>
+        </div>
+        <div class="hyt-packet-name">
+            <input id="confirmation-packet-name" type="text" data-packet-name value="@Model.SuggestedName" maxlength="200"
+                   spellcheck="false" aria-describedby="confirmation-packet-name-hint" />
+            <span aria-hidden="true">.pdf</span>
+        </div>
+        <button type="button" class="hyt-button-primary" data-packet-download disabled>Unir y descargar</button>
+        <p data-packet-status role="status"></p>
+        <p data-packet-error role="alert" class="hyt-validation" hidden></p>
+    </div>
+    @if (Model.MissingFields.Count > 0)
+    {
+        <p class="hyt-packet-note">Datos pendientes en el registro: @string.Join(", ", Model.MissingFields). El nombre y las marcas usan los datos disponibles.</p>
+    }
+    <div class="hyt-packet-workspace">
+        <aside class="hyt-packet-sources" aria-label="Adjuntos y páginas seleccionadas">
+            @foreach (var group in new[] { (Kind: "order", Label: "Adjuntos de la OC", Files: Model.OrderFiles),
+                                           (Kind: "guide", Label: "Adjuntos de la guía", Files: Model.GuideFiles) })
+            {
+                <section>
+                    <h2>@group.Label</h2>
+                    @if (group.Files.Count == 0)
+                    {
+                        <p class="hyt-packet-note">Sin adjuntos vigentes.</p>
+                    }
+                    @foreach (var file in group.Files)
+                    {
+                        if (file.Url is null)
+                        {
+                            <p class="hyt-packet-note">@file.Name · Solo se pueden unir PDF.</p>
+                        }
+                        else
+                        {
+                            <details data-packet-file data-kind="@group.Kind" data-url="@file.Url" data-name="@file.Name">
+                                <summary>@file.Name</summary>
+                                <div data-packet-file-pages></div>
+                            </details>
+                        }
+                    }
+                </section>
+            }
+            <section>
+                <h2>Orden de las páginas</h2>
+                <p class="hyt-packet-note" data-packet-empty>Selecciona páginas de los adjuntos para agregarlas.</p>
+                <ol data-packet-selection></ol>
+            </section>
+        </aside>
+        <section class="hyt-packet-viewer" aria-label="Vista previa de la página">
+            <h2 data-packet-page-title>Vista previa</h2>
+            <p data-packet-page-note class="hyt-packet-note" role="status">Abre un PDF para ver sus páginas y las marcas amarillas.</p>
+            <div class="hyt-packet-tools" data-packet-tools hidden>
+                <div class="hyt-packet-zoom" role="group" aria-label="Zoom de la vista previa">
+                    <button type="button" class="hyt-button-secondary" data-packet-zoom-out aria-label="Reducir zoom">−</button>
+                    <output data-packet-zoom-value aria-live="polite">100 %</output>
+                    <button type="button" class="hyt-button-secondary" data-packet-zoom-in aria-label="Aumentar zoom">+</button>
+                    <button type="button" class="hyt-button-secondary" data-packet-zoom-fit>Ajustar página</button>
+                </div>
+                <div class="hyt-packet-mark-tools" data-packet-mark-tools>
+                    <div class="hyt-packet-mark-action">
+                        <button type="button" class="hyt-button-secondary" data-packet-highlight aria-pressed="false">Marcar detalle</button>
+                        <button type="button" class="hyt-status-legend-trigger" popovertarget="packet-mark-help"
+                                aria-label="Ayuda para marcar el detalle">?</button>
+                        <section id="packet-mark-help" class="hyt-status-legend hyt-packet-action-help" popover="auto" aria-labelledby="packet-mark-help-title">
+                            <h3 id="packet-mark-help-title" class="hyt-status-legend-title">Marcar detalle</h3>
+                            <p>Haz clic en dos esquinas opuestas del detalle. El área entre ellas quedará resaltada en amarillo en el PDF. Puedes cancelar pulsando de nuevo «Marcar detalle».</p>
+                        </section>
+                    </div>
+                    <div class="hyt-packet-mark-action">
+                        <button type="button" class="hyt-button-secondary" data-packet-clear>Quitar resaltado</button>
+                        <button type="button" class="hyt-status-legend-trigger" popovertarget="packet-clear-help"
+                                aria-label="Ayuda para quitar el resaltado">?</button>
+                        <section id="packet-clear-help" class="hyt-status-legend hyt-packet-action-help" popover="auto" aria-labelledby="packet-clear-help-title">
+                            <h3 id="packet-clear-help-title" class="hyt-status-legend-title">Quitar resaltado</h3>
+                            <p>Elimina el resaltado amarillo del detalle en la página de OC que estás viendo. Puedes volver a dibujarlo con «Marcar detalle».</p>
+                        </section>
+                    </div>
+                </div>
+            </div>
+            <div class="hyt-packet-canvas" data-packet-paper role="region" aria-label="Página ampliable" tabindex="0" hidden>
+                <canvas data-packet-preview aria-label="Vista previa de la página y sus marcas" hidden></canvas>
+            </div>
+        </section>
+    </div>
+</section>
+
+@section Styles {
+    <link rel="stylesheet" href="~/hyt-confirmation-packet.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script type="module" src="~/hyt-confirmation-packet.js" asp-append-version="true"></script>
+}

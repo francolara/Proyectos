@@ -1,3 +1,4 @@
+-- Firma: FRANCO LARA | Create date: 17/12/2026 | Retira la dependencia del archivo de impresiones.
 -- =============================================
 -- Author:        FRANCO LARA
 -- Create date:   03/11/2026
@@ -26,10 +27,6 @@ IF COL_LENGTH(N'dbo.PresupuestoPartida',N'OrigenPrecio') IS NULL
     ALTER TABLE dbo.PresupuestoPartida ADD OrigenPrecio NVARCHAR(20) NOT NULL CONSTRAINT DF_Partida_Origen DEFAULT N'MANUAL' WITH VALUES;
 IF COL_LENGTH(N'dbo.PresupuestoPartida',N'MotivoPrecioManual') IS NULL
     ALTER TABLE dbo.PresupuestoPartida ADD MotivoPrecioManual NVARCHAR(300) NULL;
-IF COL_LENGTH(N'dbo.ImpresionPresupuesto',N'ContenidoHTML') IS NULL
-    ALTER TABLE dbo.ImpresionPresupuesto ADD ContenidoHTML NVARCHAR(MAX) NULL;
-IF COL_LENGTH(N'dbo.ImpresionPresupuesto',N'SHA256') IS NULL
-    ALTER TABLE dbo.ImpresionPresupuesto ADD SHA256 CHAR(64) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Revision_EmpresaJSON')
     ALTER TABLE dbo.PresupuestoRevision WITH CHECK ADD CONSTRAINT CK_Revision_EmpresaJSON CHECK (EmpresaSnapshotJson IS NULL OR ISJSON(EmpresaSnapshotJson)=1);

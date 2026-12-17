@@ -1,0 +1,70 @@
+@* Firma: FRANCO LARA | Create date: 17/12/2026 | Confirma el presupuesto, el efecto sobre su número y su ejecución y solicita el motivo. *@
+@using GestionServicios.Application.Budgets
+@using GestionServicios.Web.ViewModels.Budgets
+@using GestionServicios.Web.ViewModels.Reporting
+@model BudgetCorrection
+@{
+    var record = Model.Record;
+    var revision = record.Revision;
+    var number = record.Text("NumeroInterno");
+    var store = StoreDisplay.Label(BudgetRecord.Text(revision, "TiendaNombre"), record.Text("TiendaCentroSAPFICO"));
+    var net = revision.GetProperty("Subtotal");
+    var amount = ReportDisplay.Money(BudgetRecord.Text(revision, "CodigoMoneda"),
+        net.ValueKind == System.Text.Json.JsonValueKind.Number ? net.GetDecimal() : null, "Precio pendiente");
+    var title = Model.IsDelete ? "Eliminar presupuesto" : "Cambiar tipo de atención";
+    var type = Model.IsEmergency ? "Emergencia" : "Invitación";
+}
+<section data-document-title="@title" class="hyt-budget-correction">
+    <p><strong>@number</strong> · @type</p>
+    <p>@BudgetRecord.Text(revision, "ClienteNombre") / @store</p>
+    <p>Total sin IGV <strong>@amount</strong></p>
+    <div class="hyt-budget-effect">
+        @if (Model.IsDelete)
+        {
+            <strong>Se eliminará el presupuesto @number. Esta acción no se puede deshacer desde la aplicación.</strong>
+        }
+        else
+        {
+            <strong>Pasará a @(Model.IsEmergency ? "Invitación" : "Emergencia") con el número @Model.NextNumber.</strong>
+        }
+        @if (Model.ReleaseNumber)
+        {
+            <p>El número @number quedará disponible para la próxima @(Model.IsEmergency ? "emergencia" : "invitación").</p>
+        }
+        else
+        {
+            <p>El número @number quedará sin usar. Se mantendrá la numeración de los demás presupuestos.</p>
+        }
+        @if (record.Text("EjecucionAutomaticaId") != "" || BudgetRecord.Text(revision, "FechaEjecucion") != "" && Model.IsEmergency)
+        {
+            <p>Se retirará la ejecución registrada.</p>
+        }
+        else if (!Model.IsDelete && !Model.IsEmergency)
+        {
+            <p>Se registrará la ejecución como terminada en la fecha que indiques.</p>
+        }
+    </div>
+    <form method="post" asp-action="Correct" asp-route-id='@record.Text("PresupuestoId")' asp-route-operation="@Model.Operation" data-document-form>
+        <input type="hidden" name="RevisionId" value='@BudgetRecord.Text(revision, "RevisionId")' />
+        <input type="hidden" name="HeaderVersion" value='@record.Text("VersionFila")' />
+        <input type="hidden" name="RevisionVersion" value='@BudgetRecord.Text(revision, "VersionFila")' />
+        <input type="hidden" name="ReleaseNumber" value="@Model.ReleaseNumber.ToString()" />
+        <input type="hidden" name="NextNumber" value="@Model.NextNumber" />
+        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+        @if (!Model.IsDelete && !Model.IsEmergency)
+        {
+            <div class="hyt-field">
+                <partial name="_DatePicker" model='new DatePickerModel("ExecutionDate", "Fecha de ejecución *", Required: true)' />
+            </div>
+        }
+        <div class="hyt-field">
+            <label for="budget-correction-reason">Motivo @(Model.IsDelete ? "de la eliminación" : "del cambio") *</label>
+            <textarea id="budget-correction-reason" name="Reason" maxlength="1000" rows="3" required></textarea>
+        </div>
+        <p data-document-error role="alert"></p>
+        <div class="hyt-master-related">
+            <button class="hyt-button-secondary" type="button" data-hyt-close>Cancelar</button>
+            <button class="hyt-button-primary" type="submit">@(Model.IsDelete ? "Eliminar presupuesto" : "Confirmar cambio")</button>
+        </div>
+    </form>
+</section>
